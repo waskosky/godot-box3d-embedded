@@ -5,12 +5,39 @@ title: Web preview qualification
 # Web preview qualification
 
 Download the matching native editor addon, static bundle or ordinary Web package
-from [Web preview 6](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.6).
+from [Web preview 7](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.7).
 This is an experimental development milestone, not production, rendered-frame,
 hardware performance or physical-device certification. Earlier releases and
 their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
+
+## Web preview 7
+
+Normal trigger signals are unchanged, but monitor-only areas are no longer
+scanned when resolving gravity and damping overrides for each body. Repeated
+`get_rest_info()` and `collide_shape()` calls reuse prepared contact hulls
+until the shape data changes. The native Box3D pin and solver settings are
+unchanged from preview 6.
+
+[Native](https://github.com/waskosky/godot-box3d-embedded/actions/runs/45946938733),
+[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/45946938759),
+and [static Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/45942956348)
+tested the same [runtime source](https://github.com/waskosky/godot-box3d-embedded/commit/20387178cd37c7b67412f12965f400458fd24f24).
+Static Release and Debug passed all 20 physics checks in Chromium and
+Firefox; the Release workload also passed six cleanup cycles in each.
+
+The desktop comparison used both unmodified Release templates with the same
+scene data and eight Box3D workers in headed Chrome on Intel HD Graphics 530.
+All 24 cycles passed with trigger enter/exit, valid hit and miss queries, and
+stable node/resource counts after warm-up. Median per-cycle p95 for a batch of
+16 cylinder contact queries fell from 1.36 ms to 0.22 ms. Whole-frame pacing
+was effectively unchanged (p95 18.39 to 18.29 ms, p99 19.13 to 19.07 ms).
+This is one scripted scene on one desktop, not a startup, sustained-memory,
+visual, or mobile qualification. See the [receipt](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.7/QUALIFICATION.json)
+for both template hashes, measurement details, and the remaining gates.
+[Preview 6](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.6)
+is the rollback.
 
 ## Web preview 6
 

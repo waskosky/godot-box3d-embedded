@@ -19,13 +19,13 @@ and still affected. Do not combine an old static template with a new addon.
 
 ## Try the prebuilt Web preview
 
-Use **Godot 4.7** with [Web preview 6](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.6). Install its [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.6/godot-box3d-embedded-native-editor.zip) by copying `addons/godot-box3d/` into your project, then select **Box3D Physics** and the Compatibility renderer.
+Use **Godot 4.7** with [Web preview 7](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.7). Install its [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.7/godot-box3d-embedded-native-editor.zip) by copying `addons/godot-box3d/` into your project, then select **Box3D Physics** and the Compatibility renderer.
 
-For worker-main execution, download the [static Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.6/godot-box3d-embedded-static-web.zip) and follow [static embedding](docs/static-embedding.md#use-the-prebuilt-preview) to select its Debug/Release templates. For an ordinary extension export, use the [ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.6/godot-box3d-web-release.zip) and [Web quick start](WEB_QUICKSTART.md). Keep the files from the same release together and verify the accompanying checksums.
+For worker-main execution, download the [static Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.7/godot-box3d-embedded-static-web.zip) and follow [static embedding](docs/static-embedding.md#use-the-prebuilt-preview) to select its Debug/Release templates. For an ordinary extension export, use the [ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.7/godot-box3d-web-release.zip) and [Web quick start](WEB_QUICKSTART.md). Keep the files from the same release together and verify the accompanying checksums.
 
-Preview 6 handles invalid, very thin convex hulls without hanging, restores first contact on moving triangle-mesh platforms, and refreshes reused contacts after live material edits. It retains preview 5's CCD and rigid-body wake fixes. Each package records the exact source and native engine pin; see [Web preview qualification](docs/web-preview.md#web-preview-6).
+Preview 7 skips monitor-only areas when evaluating body overrides and reuses hulls for repeated contact queries. It keeps [preview 6's thin-hull and live physics fixes](docs/web-preview.md#web-preview-6). Each package records the exact runtime source and native engine pin.
 
-The release includes [qualification evidence](docs/web-preview.md): bounded physics and cleanup pass in Chromium and Firefox on Linux software GL. Intermittent text artifacts, WebKit shader failures, hardware performance and physical mobile acceptance remain explicit limits. A submitted smoke-result frame does not certify pixel correctness.
+The [qualification record](docs/web-preview.md#web-preview-7) includes Chromium and Firefox functional results and a bounded desktop WebGL2 comparison. Neither certifies pixel correctness, app-specific performance budgets, WebKit/Safari, or physical mobile devices.
 
 When upgrading from preview 2, revisit [material tuning](docs/behavior-differences.md#physics-materials)
 and [hinge motor limits](docs/behavior-differences.md#hinge-motor-impulse-budget).
