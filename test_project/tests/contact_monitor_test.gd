@@ -86,6 +86,20 @@ func _run() -> void:
 	_check(state.get_contact_count() == 1 and state.get_contact_collider(0) == ground.get_rid(),
 		"enabling live reports observes the existing contact with the new limit")
 
+	# A contact belongs to its space, even between the move and the next physics tick.
+	var home_space := body.get_world_3d().space
+	var other_space := PhysicsServer3D.space_create()
+	PhysicsServer3D.body_set_space(body.get_rid(), other_space)
+	var moved := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	_check(moved.get_contact_count() == 0, "a space transfer immediately drops contacts from the old space")
+	PhysicsServer3D.body_set_space(body.get_rid(), home_space)
+	PhysicsServer3D.free_rid(other_space)
+	for _frame in 6:
+		await physics_frame
+	var returned := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	_check(returned.get_contact_count() == 1 and returned.get_contact_collider(0) == ground.get_rid(),
+		"the reporter resumes in the space it rejoins")
+
 	_finish()
 
 
