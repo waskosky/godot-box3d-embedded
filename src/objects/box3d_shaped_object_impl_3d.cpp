@@ -149,7 +149,7 @@ b3ShapeId create_box3d_shape(
 			if (local.origin == Vector3() && local.basis.is_equal_approx(Basis())) {
 				return b3CreateMeshShape(p_body_id, &def, mesh, b3Vec3{1.0f, 1.0f, 1.0f});
 			}
-			b3MeshData* baked = Box3DConcavePolygonShapeImpl3D::build_mesh(height_shape->get_faces(), local);
+			b3MeshData* baked = height_shape->build_mesh(local);
 			if (baked == nullptr) {
 				return b3_nullShapeId;
 			}

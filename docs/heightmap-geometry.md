@@ -11,7 +11,10 @@ The pinned Box3D heightfield API creates a corner-origin grid and cannot apply a
 fixture-local transform. The adapter therefore builds a centered static mesh:
 identity attachments share its geometry, and transformed attachments reuse the
 existing owned-mesh baking/lifetime path. The original height array remains the
-resource's data. Grid cells use Godot's diagonal and winding; triangles touching
+resource's data. The adapter feeds indexed grid triangles directly to Box3D,
+sharing vertices by sample index and retaining native edge identification. It
+does not keep a second copy of the grid as individual triangle faces.
+Grid cells use Godot's diagonal and winding; triangles touching
 non-finite heights are omitted, so NaN vertices create holes without entering
 the native mesh builder. An entirely empty grid creates no collision fixture.
 

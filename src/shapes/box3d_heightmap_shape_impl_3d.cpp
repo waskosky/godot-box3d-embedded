@@ -1,8 +1,12 @@
 #include "box3d_heightmap_shape_impl_3d.hpp"
 
-#include "box3d_concave_polygon_shape_impl_3d.hpp"
+#include "../misc/type_conversions.hpp"
 
 #include <box3d/collision.h>
+#include <godot_cpp/templates/local_vector.hpp>
+
+#include <algorithm>
+#include <limits>
 
 Box3DHeightMapShapeImpl3D::~Box3DHeightMapShapeImpl3D() {
 	if (mesh != nullptr) {
@@ -52,49 +56,66 @@ void Box3DHeightMapShapeImpl3D::set_data(const Variant& p_data) {
 void Box3DHeightMapShapeImpl3D::_rebuild() {
 	if (mesh != nullptr) {
 		b3DestroyMesh(mesh);
-		mesh = nullptr;
 	}
-	faces.clear();
-	aabb = AABB();
+	mesh = build_mesh(Transform3D());
+}
 
-	if (width < 2 || depth < 2 || heights.size() != width * depth) {
-		return;
+AABB Box3DHeightMapShapeImpl3D::get_aabb() const {
+	return mesh ? b3_to_godot(mesh->bounds) : AABB();
+}
+
+b3MeshData* Box3DHeightMapShapeImpl3D::build_mesh(const Transform3D& p_transform) const {
+	const int64_t samples = int64_t(width) * depth;
+	if (width < 2 || depth < 2 || heights.size() != samples || samples > std::numeric_limits<int32_t>::max()) {
+		return nullptr;
 	}
-
+	const int64_t cells = int64_t(width - 1) * (depth - 1);
+	if (cells > std::numeric_limits<int32_t>::max() / 6) {
+		return nullptr; // Box3D uses int for its triangle index buffer size.
+	}
+	const float* values = heights.ptr();
 	const real_t half_x = (real_t)(width - 1) * 0.5;
 	const real_t half_z = (real_t)(depth - 1) * 0.5;
-	faces.resize((width - 1) * (depth - 1) * 6);
-	int next = 0;
+	LocalVector<int32_t> vertex_ids;
+	vertex_ids.resize((uint32_t)samples);
+	std::fill_n(vertex_ids.ptr(), vertex_ids.size(), -1);
+	LocalVector<b3Vec3> vertices;
+	LocalVector<int32_t> indices;
+	auto vertex_id = [&](int32_t sample) {
+		int32_t& id = vertex_ids[sample];
+		if (id < 0) {
+			id = (int32_t)vertices.size();
+			Vector3 point(sample % width - half_x, values[sample], sample / width - half_z);
+			vertices.push_back(godot_to_b3(p_transform.xform(point)));
+		}
+		return id;
+	};
+	auto add_triangle = [&](int32_t a, int32_t b, int32_t c) {
+		if (Math::is_finite(values[a]) && Math::is_finite(values[b]) && Math::is_finite(values[c])) {
+			const int32_t first = vertex_id(a);
+			const int32_t second = vertex_id(b);
+			const int32_t third = vertex_id(c);
+			// Keep Godot's cell diagonal, reversing its winding for Box3D.
+			indices.push_back(first);
+			indices.push_back(third);
+			indices.push_back(second);
+		}
+	};
 	for (int z = 0; z < depth - 1; z++) {
 		for (int x = 0; x < width - 1; x++) {
-			const Vector3 a(x - half_x, heights[z * width + x], z - half_z);
-			const Vector3 b(x + 1 - half_x, heights[z * width + x + 1], z - half_z);
-			const Vector3 c(x - half_x, heights[(z + 1) * width + x], z + 1 - half_z);
-			const Vector3 d(x + 1 - half_x, heights[(z + 1) * width + x + 1], z + 1 - half_z);
-			// The same diagonal and winding as Godot's heightmap debug geometry.
-			// NaN vertices are holes, never inputs to the native mesh builder.
-			if (a.is_finite() && b.is_finite() && c.is_finite()) {
-				faces.set(next++, a);
-				faces.set(next++, b);
-				faces.set(next++, c);
-			}
-			if (b.is_finite() && d.is_finite() && c.is_finite()) {
-				faces.set(next++, b);
-				faces.set(next++, d);
-				faces.set(next++, c);
-			}
+			const int a = z * width + x;
+			add_triangle(a, a + 1, a + width);
+			add_triangle(a + 1, a + width + 1, a + width);
 		}
 	}
-	faces.resize(next);
-	if (faces.is_empty()) {
-		return;
+	if (indices.is_empty()) {
+		return nullptr;
 	}
-	Vector3 min_point = faces[0];
-	Vector3 max_point = faces[0];
-	for (int i = 1; i < faces.size(); i++) {
-		min_point = min_point.min(faces[i]);
-		max_point = max_point.max(faces[i]);
-	}
-	aabb = AABB(min_point, max_point - min_point);
-	mesh = Box3DConcavePolygonShapeImpl3D::build_mesh(faces, Transform3D());
+	b3MeshDef def{};
+	def.vertices = vertices.ptr();
+	def.vertexCount = (int)vertices.size();
+	def.indices = indices.ptr();
+	def.triangleCount = (int)(indices.size() / 3);
+	def.identifyEdges = true;
+	return b3CreateMesh(&def, nullptr, 0);
 }

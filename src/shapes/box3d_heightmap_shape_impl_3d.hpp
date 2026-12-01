@@ -19,11 +19,11 @@ public:
 
 	void set_data(const Variant& p_data) override;
 
-	AABB get_aabb() const override { return aabb; }
+	AABB get_aabb() const override;
 
 	const b3MeshData* get_mesh() const { return mesh; }
 
-	const PackedVector3Array& get_faces() const { return faces; }
+	b3MeshData* build_mesh(const Transform3D& p_transform) const;
 
 	int get_width() const { return width; }
 
@@ -35,7 +35,5 @@ private:
 	PackedFloat32Array heights;
 	int width = 0;
 	int depth = 0;
-	PackedVector3Array faces;
 	b3MeshData* mesh = nullptr;
-	AABB aabb;
 };
