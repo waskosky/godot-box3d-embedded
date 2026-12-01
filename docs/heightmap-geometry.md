@@ -63,3 +63,20 @@ not a comparative benchmark, Web timing budget or proof of leak freedom.
 The results support measuring real terrain sizes before choosing chunking,
 background construction or a native-heightfield path. No terrain representation
 or scheduling behavior is changed by this diagnostic.
+
+### Updating terrain at runtime
+
+Assigning a collision attachment its exact existing transform is a no-op: it
+keeps the fixture and any ongoing area overlap. Actually moving a transformed
+attachment, or replacing the height data, still rebuilds geometry synchronously.
+When edits are local, batch them into one height-data update per affected tile;
+measure that update in the target browser before choosing tile dimensions.
+
+On 2026-12-01, a one-worker desktop Chrome comparison of Preview 7 and the
+indexed-grid adapter used identical game data on both static Release hosts.
+For a 129×129 grid, median synchronous call times were 38.4 → 0.004 ms for an
+identical transform, 36.6 → 26.1 ms for a real attachment move, and 68.1 →
+50.6 ms for a shared height-data edit. These are paired-build diagnostics
+(two runs per build, software WebGL), not mobile timings or frame rates.
+The [matching Debug/Release host qualification](https://github.com/waskosky/godot-box3d-embedded/actions/runs/46755840120)
+separately exercises the standard physics scene in Chromium and Firefox.
