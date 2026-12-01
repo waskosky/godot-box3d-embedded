@@ -102,6 +102,27 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	_remove_object_from_overlaps(p_body);
 }
 
+int32_t Box3DSpace3D::get_active_body_count() const {
+	if (bodies.is_empty()) {
+		return 0;
+	}
+	int32_t count = b3World_GetAwakeBodyCount(world_id);
+	if (count == 0) {
+		return 0;
+	}
+	// Areas are represented by native kinematic bodies. The default area is
+	// created separately from the registered sensors; neither is a Godot body.
+	if (default_area != nullptr && b3Body_IsAwake(default_area->get_body_id())) {
+		--count;
+	}
+	for (const Box3DAreaImpl3D* area : areas) {
+		if (area != default_area && b3Body_IsAwake(area->get_body_id())) {
+			--count;
+		}
+	}
+	return count;
+}
+
 void Box3DSpace3D::register_area(Box3DAreaImpl3D* p_area) {
 	areas.insert(p_area);
 	update_area_override_membership(p_area);

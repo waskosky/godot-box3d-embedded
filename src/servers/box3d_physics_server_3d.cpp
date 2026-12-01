@@ -1424,16 +1424,15 @@ bool Box3DPhysicsServer3D::_is_flushing_queries() const {
 int32_t Box3DPhysicsServer3D::_get_process_info(PhysicsServer3D::ProcessInfo p_process_info) {
 	int32_t total = 0;
 	for (const Box3DSpace3D* space : active_spaces) {
-		const b3Counters counters = b3World_GetCounters(space->get_world_id());
 		switch (p_process_info) {
 			case PhysicsServer3D::INFO_ACTIVE_OBJECTS:
-				total += counters.bodyCount;
+				total += space->get_active_body_count();
 				break;
 			case PhysicsServer3D::INFO_COLLISION_PAIRS:
-				total += counters.contactCount;
+				total += b3World_GetCounters(space->get_world_id()).contactCount;
 				break;
 			case PhysicsServer3D::INFO_ISLAND_COUNT:
-				total += counters.islandCount;
+				total += b3World_GetCounters(space->get_world_id()).islandCount;
 				break;
 			default:
 				break;

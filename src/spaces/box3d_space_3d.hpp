@@ -59,6 +59,8 @@ public:
 
 	void unregister_body(Box3DBodyImpl3D* p_body);
 
+	int32_t get_active_body_count() const;
+
 	void register_area(Box3DAreaImpl3D* p_area);
 
 	void unregister_area(Box3DAreaImpl3D* p_area);
