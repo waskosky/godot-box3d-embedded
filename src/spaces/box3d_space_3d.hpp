@@ -55,9 +55,11 @@ public:
 
 	bool is_flushing_queries() const { return flushing_queries; }
 
-	void register_body(Box3DBodyImpl3D* p_body) { bodies.insert(p_body); }
+	void register_body(Box3DBodyImpl3D* p_body);
 
 	void unregister_body(Box3DBodyImpl3D* p_body);
+
+	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 
 	int32_t get_active_body_count() const;
 
@@ -154,6 +156,7 @@ private:
 	Box3DAreaImpl3D* default_area = nullptr;
 
 	HashSet<Box3DBodyImpl3D*> bodies;
+	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	HashSet<Box3DAreaImpl3D*> areas;
 	HashSet<Box3DAreaImpl3D*> override_areas;
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;

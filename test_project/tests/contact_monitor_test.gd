@@ -78,6 +78,14 @@ func _run() -> void:
 		"collider contact point is near the local contact point",
 	)
 
+	body.max_contacts_reported = 0
+	await physics_frame
+	_check(state.get_contact_count() == 0, "disabling live reports clears old contacts")
+	body.max_contacts_reported = 1
+	await physics_frame
+	_check(state.get_contact_count() == 1 and state.get_contact_collider(0) == ground.get_rid(),
+		"enabling live reports observes the existing contact with the new limit")
+
 	_finish()
 
 

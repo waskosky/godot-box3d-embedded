@@ -95,10 +95,24 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 	default_area = p_area;
 }
 
+void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
+	bodies.insert(p_body);
+	update_contact_reporting(p_body);
+}
+
+void Box3DSpace3D::update_contact_reporting(Box3DBodyImpl3D* p_body) {
+	if (p_body->get_max_contacts_reported() > 0) {
+		contact_reporters.insert(p_body);
+	} else {
+		contact_reporters.erase(p_body);
+	}
+}
+
 void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	if (!bodies.erase(p_body)) {
 		return;
 	}
+	contact_reporters.erase(p_body);
 	_remove_object_from_overlaps(p_body);
 }
 
@@ -234,8 +248,8 @@ void Box3DSpace3D::step(float p_step) {
 	_pull_body_events();
 	_pull_sensor_events();
 
-	// Manifold pointers are only valid until the next step, so cache contacts now.
-	for (Box3DBodyImpl3D* body : bodies) {
+	// Manifold pointers are transient. Snapshot them only for bodies that requested reports.
+	for (Box3DBodyImpl3D* body : contact_reporters) {
 		body->refresh_contacts();
 	}
 

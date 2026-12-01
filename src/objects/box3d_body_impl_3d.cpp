@@ -22,6 +22,7 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	if (get_space() == p_space) {
 		return;
 	}
+	contacts.clear();
 	Box3DShapedObjectImpl3D::set_space(p_space);
 	for (Box3DJointImpl3D* joint : joints) {
 		joint->rebuild();
@@ -446,6 +447,19 @@ void Box3DBodyImpl3D::set_constant_force(const Vector3& p_force) {
 
 void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 	constant_torque = p_torque;
+}
+
+void Box3DBodyImpl3D::set_max_contacts_reported(int32_t p_count) {
+	const bool was_reporting = max_contacts_reported > 0;
+	max_contacts_reported = p_count;
+	if (was_reporting != (p_count > 0)) {
+		if (p_count <= 0) {
+			contacts.clear();
+		}
+		if (get_space() != nullptr) {
+			get_space()->update_contact_reporting(this);
+		}
+	}
 }
 
 void Box3DBodyImpl3D::refresh_contacts() {

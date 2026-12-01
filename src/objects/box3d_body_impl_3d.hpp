@@ -190,7 +190,7 @@ public:
 
 	int32_t get_max_contacts_reported() const { return max_contacts_reported; }
 
-	void set_max_contacts_reported(int32_t p_count) { max_contacts_reported = p_count; }
+	void set_max_contacts_reported(int32_t p_count);
 
 	// Bodies this one is excepted from colliding with, keyed by RID.
 	HashMap<RID, Box3DFilterJointImpl3D*>& get_collision_exceptions() { return collision_exceptions; }
