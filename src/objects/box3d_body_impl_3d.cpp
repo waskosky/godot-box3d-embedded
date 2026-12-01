@@ -63,6 +63,9 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.linearDamping = omit_force_integration ? 0.0f : (float)linear_damping;
 	def.angularDamping = omit_force_integration ? 0.0f : (float)angular_damping;
 	def.gravityScale = omit_force_integration ? 0.0f : (float)gravity_scale;
+	native_linear_damping = def.linearDamping;
+	native_angular_damping = def.angularDamping;
+	native_gravity_scale = def.gravityScale;
 	def.sleepThreshold = (float)sleep_threshold;
 	def.userData = this;
 	def.enableSleep = sleep_enabled;
@@ -196,9 +199,7 @@ void Box3DBodyImpl3D::_refresh_mass_data() {
 
 void Box3DBodyImpl3D::set_linear_damping(real_t p_damping) {
 	linear_damping = p_damping;
-	if (has_body_id()) {
-		b3Body_SetLinearDamping(body_id, omit_force_integration ? 0.0f : (float)p_damping);
-	}
+	apply_damping_and_gravity(omit_force_integration ? 0.0f : (float)p_damping, native_angular_damping, native_gravity_scale);
 }
 
 void Box3DBodyImpl3D::set_friction(real_t p_friction) {
@@ -224,16 +225,12 @@ void Box3DBodyImpl3D::_update_material() {
 
 void Box3DBodyImpl3D::set_angular_damping(real_t p_damping) {
 	angular_damping = p_damping;
-	if (has_body_id()) {
-		b3Body_SetAngularDamping(body_id, omit_force_integration ? 0.0f : (float)p_damping);
-	}
+	apply_damping_and_gravity(native_linear_damping, omit_force_integration ? 0.0f : (float)p_damping, native_gravity_scale);
 }
 
 void Box3DBodyImpl3D::set_gravity_scale(real_t p_scale) {
 	gravity_scale = p_scale;
-	if (has_body_id()) {
-		b3Body_SetGravityScale(body_id, omit_force_integration ? 0.0f : (float)p_scale);
-	}
+	apply_damping_and_gravity(native_linear_damping, native_angular_damping, omit_force_integration ? 0.0f : (float)p_scale);
 }
 
 void Box3DBodyImpl3D::set_omit_force_integration(bool p_enabled) {
@@ -245,12 +242,27 @@ void Box3DBodyImpl3D::set_omit_force_integration(bool p_enabled) {
 }
 
 void Box3DBodyImpl3D::_sync_force_integration_settings() {
+	apply_damping_and_gravity(omit_force_integration ? 0.0f : (float)linear_damping,
+			omit_force_integration ? 0.0f : (float)angular_damping,
+			omit_force_integration ? 0.0f : (float)gravity_scale);
+}
+
+void Box3DBodyImpl3D::apply_damping_and_gravity(float p_linear, float p_angular, float p_gravity_scale) {
 	if (!has_body_id()) {
 		return;
 	}
-	b3Body_SetGravityScale(body_id, omit_force_integration ? 0.0f : (float)gravity_scale);
-	b3Body_SetLinearDamping(body_id, omit_force_integration ? 0.0f : (float)linear_damping);
-	b3Body_SetAngularDamping(body_id, omit_force_integration ? 0.0f : (float)angular_damping);
+	if (native_linear_damping != p_linear) {
+		b3Body_SetLinearDamping(body_id, p_linear);
+		native_linear_damping = p_linear;
+	}
+	if (native_angular_damping != p_angular) {
+		b3Body_SetAngularDamping(body_id, p_angular);
+		native_angular_damping = p_angular;
+	}
+	if (native_gravity_scale != p_gravity_scale) {
+		b3Body_SetGravityScale(body_id, p_gravity_scale);
+		native_gravity_scale = p_gravity_scale;
+	}
 }
 
 Vector3 Box3DBodyImpl3D::get_linear_velocity() const {

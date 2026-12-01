@@ -107,6 +107,9 @@ public:
 
 	void set_gravity_scale(real_t p_scale);
 
+	// Native values can differ from the body properties because of area overrides or a custom integrator.
+	void apply_damping_and_gravity(float p_linear, float p_angular, float p_gravity_scale);
+
 	bool is_omitting_force_integration() const { return omit_force_integration; }
 
 	void set_omit_force_integration(bool p_enabled);
@@ -236,6 +239,9 @@ private:
 
 	real_t linear_damping = 0.0;
 	real_t angular_damping = 0.0;
+	float native_linear_damping = 0.0f;
+	float native_angular_damping = 0.0f;
+	float native_gravity_scale = 1.0f;
 	BodyDampMode linear_damp_mode = PhysicsServer3D::BODY_DAMP_MODE_COMBINE;
 	BodyDampMode angular_damp_mode = PhysicsServer3D::BODY_DAMP_MODE_COMBINE;
 	real_t bounce = 0.0;

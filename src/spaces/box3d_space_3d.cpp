@@ -387,18 +387,15 @@ void Box3DSpace3D::_apply_area_overrides() {
 
 		const AreaOverrides overrides = compute_area_overrides(body);
 
-		b3Body_SetLinearDamping(body->get_body_id(), (float)overrides.linear_damp);
-		b3Body_SetAngularDamping(body->get_body_id(), (float)overrides.angular_damp);
+		const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)body->get_gravity_scale();
+		body->apply_damping_and_gravity((float)overrides.linear_damp, (float)overrides.angular_damp, world_scale);
 
 		if (!overrides.affects_gravity) {
-			b3Body_SetGravityScale(body->get_body_id(), (float)body->get_gravity_scale());
 			continue;
 		}
 
 		// Box3D has no per-body gravity vector, so contribute the area gravity as an
 		// equivalent velocity delta. A force would divide by mass and damp differently.
-		const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)body->get_gravity_scale();
-		b3Body_SetGravityScale(body->get_body_id(), world_scale);
 		const Vector3 delta = overrides.gravity * body->get_gravity_scale() * last_step;
 		const b3Vec3 velocity = b3Body_GetLinearVelocity(body->get_body_id());
 		b3Body_SetLinearVelocity(body->get_body_id(), b3Add(velocity, godot_to_b3(delta)));
