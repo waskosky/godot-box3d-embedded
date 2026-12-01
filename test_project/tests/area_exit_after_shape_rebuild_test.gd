@@ -6,8 +6,9 @@ var area: Area3D
 var body: CharacterBody3D
 var hull: CollisionShape3D
 var frames: int = 0
-var entered: bool = false
-var exited: bool = false
+var enters: int = 0
+var exits: int = 0
+var exits_before_move: int = 0
 
 
 func _initialize() -> void:
@@ -17,8 +18,8 @@ func _initialize() -> void:
 	area_box.size = Vector3(4.0, 4.0, 4.0)
 	area_shape.shape = area_box
 	area.add_child(area_shape)
-	area.body_entered.connect(func(_b: Node3D) -> void: entered = true)
-	area.body_exited.connect(func(_b: Node3D) -> void: exited = true)
+	area.body_entered.connect(func(_b: Node3D) -> void: enters += 1)
+	area.body_exited.connect(func(_b: Node3D) -> void: exits += 1)
 	root.add_child(area)
 
 	body = CharacterBody3D.new()
@@ -33,17 +34,24 @@ func _initialize() -> void:
 
 func _physics_process(_delta: float) -> bool:
 	frames += 1
-	# Moving the hull rebuilds its Box3D shape, like a crouch, while inside the area.
 	if frames == SETTLE_FRAMES:
+		PhysicsServer3D.body_set_shape_transform(body.get_rid(), 0, hull.transform)
+		PhysicsServer3D.area_set_shape_transform(area.get_rid(), 0, Transform3D.IDENTITY)
+	elif frames == SETTLE_FRAMES * 2:
+		if enters != 1 or exits != 0 or not area.overlaps_body(body):
+			print("RESULT: FAIL - rewriting unchanged shape transforms changed the overlap: ", enters, "/", exits)
+			quit(1)
+			return true
+		# A genuine edit still rebuilds the shape, like a crouch inside an area.
 		(hull.shape as BoxShape3D).size.y = 1.4
 		hull.position.y = 0.7
-	elif frames == SETTLE_FRAMES * 2:
-		body.global_position = Vector3(0.0, 20.0, 0.0)
 	elif frames == SETTLE_FRAMES * 3:
+		exits_before_move = exits
+		body.global_position = Vector3(0.0, 20.0, 0.0)
+	elif frames == SETTLE_FRAMES * 4:
 		var inside: bool = area.get_overlapping_bodies().has(body)
-		print("entered=", entered, " exited=", exited, " still_inside=", inside)
-		if entered and exited and not inside:
-			print("RESULT: PASS - body exit reported after its shape was rebuilt")
+		if exits == exits_before_move + 1 and not inside:
+			print("RESULT: PASS - unchanged transforms preserve overlaps and a real exit after a rebuild is reported")
 			quit(0)
 		else:
 			print("RESULT: FAIL - area kept a body whose shape was rebuilt")

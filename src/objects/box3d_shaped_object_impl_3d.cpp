@@ -378,6 +378,9 @@ int32_t Box3DShapedObjectImpl3D::get_input_face_index(b3ShapeId p_shape_id, int3
 void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transform3D& p_transform) {
 	ERR_FAIL_INDEX(p_index, (int32_t)shapes.size());
 	Box3DShapeInstance3D& instance = shapes[p_index];
+	if (instance.get_transform() == p_transform) {
+		return; // Preserve live contacts and sensor overlaps for an unchanged attachment.
+	}
 	instance.set_transform(p_transform);
 	if (instance.has_shape_id()) {
 		_destroy_shape_instance(instance);
