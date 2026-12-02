@@ -6,6 +6,7 @@
 #include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
+#include <godot_cpp/templates/self_list.hpp>
 #include <godot_cpp/variant/callable.hpp>
 
 #include <box3d/types.h>
@@ -85,7 +86,7 @@ public:
 
 	BodyDampMode get_linear_damp_mode() const { return linear_damp_mode; }
 
-	void set_linear_damp_mode(BodyDampMode p_mode) { linear_damp_mode = p_mode; }
+	void set_linear_damp_mode(BodyDampMode p_mode);
 
 	real_t get_bounce() const { return bounce; }
 
@@ -101,7 +102,7 @@ public:
 
 	BodyDampMode get_angular_damp_mode() const { return angular_damp_mode; }
 
-	void set_angular_damp_mode(BodyDampMode p_mode) { angular_damp_mode = p_mode; }
+	void set_angular_damp_mode(BodyDampMode p_mode);
 
 	real_t get_gravity_scale() const { return gravity_scale; }
 
@@ -170,9 +171,10 @@ public:
 
 	void set_constant_torque(const Vector3& p_torque);
 
-	// Called before b3World_Step to apply transient and constant force accumulators when
-	// standard force integration is enabled, then clear the transient accumulators.
-	void pre_step();
+	// Returns true if another tick is needed (constant force or a target's stop tick).
+	bool pre_step();
+	void queue_target_velocity_reset();
+	void mark_environment_dirty();
 
 	bool needs_state_sync() const { return state_sync_pending; }
 
@@ -212,6 +214,11 @@ protected:
 	void _apply_mass_overrides() override;
 
 private:
+	void _queue_pre_step();
+	bool _has_constant_load() const;
+	SelfList<Box3DBodyImpl3D> pre_step_link{this};
+	SelfList<Box3DBodyImpl3D> environment_link{this};
+
 	void _update_material();
 
 	void _update_motion_locks();

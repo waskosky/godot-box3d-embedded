@@ -13,6 +13,7 @@ func _run() -> void:
 	await _test_linear_damp_replace()
 	await _test_angular_damp_replace()
 	await _test_live_override_modes()
+	await _test_live_point_gravity()
 
 	if failures == 0:
 		print("RESULT: PASS - area gravity and damping overrides are honored")
@@ -178,6 +179,26 @@ func _test_live_override_modes() -> void:
 	area.free()
 	await physics_frame
 	_check(is_equal_approx(state.total_angular_damp, default_angular_damp), "freeing an active area restores damping")
+	body.free()
+
+
+func _test_live_point_gravity() -> void:
+	var area := _make_area(Vector3.ZERO, Vector3(30, 30, 30))
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity_point = true
+	area.gravity_point_center = Vector3.ZERO
+	area.gravity = 12.0
+	var body := _make_body(Vector3(-3, 0, 0))
+	for frame in 8:
+		await physics_frame
+	_check(body.linear_velocity.x > 0.5, "point gravity accelerates toward the center on successive ticks")
+	# Move only the center, keeping the same overlapping body and override mode.
+	area.gravity_point_center = Vector3(-6, 0, 0)
+	body.linear_velocity = Vector3.ZERO
+	for frame in 8:
+		await physics_frame
+	_check(body.linear_velocity.x < -0.5, "an existing overlap uses the moved center on successive ticks")
+	area.free()
 	body.free()
 
 

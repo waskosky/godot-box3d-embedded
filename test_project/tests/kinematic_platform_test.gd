@@ -59,6 +59,20 @@ func _run() -> void:
 		await physics_frame
 	if platform.position.distance_to(stopped) > 0.001 or character.get_platform_velocity().length() > 0.03:
 		_fail("a stopped animation retained velocity or drifted")
+	var field := Area3D.new()
+	field.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	field.gravity_direction = Vector3.RIGHT
+	field.gravity = 6.0
+	var sensor := CollisionShape3D.new()
+	sensor.shape = box
+	field.position = stopped
+	field.add_child(sensor)
+	root.add_child(field)
+	for frame in 8:
+		await physics_frame
+	if not field.overlaps_body(platform) or platform.position.distance_to(stopped) > 0.001:
+		_fail("a stopped target-driven platform drifted in local area gravity")
+	field.free()
 	platform.speed = 0.02
 	platform.angular_speed = 0.2
 	platform.moving = true

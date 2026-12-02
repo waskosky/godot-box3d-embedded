@@ -107,6 +107,7 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 
 void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
+	p_body->mark_environment_dirty();
 	update_contact_reporting(p_body);
 	update_body_callbacks(p_body);
 }
@@ -135,6 +136,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	contact_reporters.erase(p_body);
 	bodies_with_callbacks.erase(p_body->get_rid());
 	_remove_object_from_overlaps(p_body);
+	body_override_areas.erase(p_body);
 }
 
 int32_t Box3DSpace3D::get_active_body_count() const {
@@ -178,15 +180,17 @@ void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
 	}
 	const bool enabled = p_area->has_space_override();
 	for (const KeyValue<RID, int32_t>& overlap : p_area->get_overlaps()) {
-		if (Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key) != nullptr) {
-			_set_body_override(overlap.key, p_area, enabled);
-		}
+		_set_body_override(Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key), p_area, enabled);
 	}
 }
 
-void Box3DSpace3D::_set_body_override(const RID& p_body, Box3DAreaImpl3D* p_area, bool p_enabled) {
+void Box3DSpace3D::_set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* p_area, bool p_enabled) {
+	if (p_body == nullptr) {
+		return;
+	}
 	if (p_enabled) {
 		auto& list = body_override_areas[p_body];
+		p_body->mark_environment_dirty();
 		if (!list.has(p_area)) {
 			list.push_back(p_area);
 		}
@@ -236,7 +240,7 @@ void Box3DSpace3D::_remove_sensor_pair(SensorPairKey p_key) {
 	Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair->area);
 	if (area != nullptr && area->remove_overlap(pair->other)) {
 		if (!pair->other_is_area && area->has_space_override()) {
-			_set_body_override(pair->other, area, false);
+			_set_body_override(Box3DPhysicsServer3D::get_singleton()->get_body(pair->other), area, false);
 		}
 		_queue_area_event(*area, *pair, PhysicsServer3D::AREA_BODY_REMOVED);
 	}
@@ -287,8 +291,12 @@ void Box3DSpace3D::step(float p_step) {
 
 	_apply_area_overrides();
 
-	for (Box3DBodyImpl3D* body : bodies) {
-		body->pre_step();
+	for (auto* link = pre_step_bodies.first(); link != nullptr;) {
+		auto* next = link->next();
+		if (!link->self()->pre_step()) {
+			link->remove_from_list();
+		}
+		link = next;
 	}
 
 	_update_hinge_motor_limits(p_step);
@@ -305,15 +313,18 @@ void Box3DSpace3D::step(float p_step) {
 }
 
 Box3DSpace3D::AreaOverrides Box3DSpace3D::compute_area_overrides(Box3DBodyImpl3D* p_body) const {
+	return _compute_area_overrides(p_body, body_override_areas.getptr(p_body));
+}
+
+Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const {
 	AreaOverrides result;
-	const auto* overlapping = body_override_areas.getptr(p_body->get_rid());
-	const uint32_t count = overlapping != nullptr ? overlapping->size() : 0;
+	const uint32_t count = p_areas != nullptr ? p_areas->size() : 0;
 	bool gravity_done = false;
 	bool linear_done = false;
 	bool angular_done = false;
 
 	for (uint32_t i = 0; i < count; ++i) {
-		Box3DAreaImpl3D* area = (*overlapping)[i];
+		Box3DAreaImpl3D* area = (*p_areas)[i];
 		const PhysicsServer3D::AreaSpaceOverrideMode gravity_mode = area->get_gravity_mode();
 		if (!gravity_done && gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED) {
 			const Vector3 gravity = area->compute_gravity(p_body->get_transform().origin);
@@ -410,26 +421,42 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::compute_area_overrides(Box3DBodyImpl3D
 }
 
 void Box3DSpace3D::_apply_area_overrides() {
-	for (Box3DBodyImpl3D* body : bodies) {
-		if (!body->has_body_id() || body->is_omitting_force_integration()) {
-			continue;
+	const float linear = default_area != nullptr ? default_area->get_linear_damp() : 0.0f;
+	const float angular = default_area != nullptr ? default_area->get_angular_damp() : 0.0f;
+	if (linear != last_default_linear_damp || angular != last_default_angular_damp) {
+		last_default_linear_damp = linear;
+		last_default_angular_damp = angular;
+		for (Box3DBodyImpl3D* body : bodies) {
+			body->mark_environment_dirty();
 		}
-
-		const AreaOverrides overrides = compute_area_overrides(body);
-
-		const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)body->get_gravity_scale();
-		body->apply_damping_and_gravity((float)overrides.linear_damp, (float)overrides.angular_damp, world_scale);
-
-		if (!overrides.affects_gravity) {
-			continue;
-		}
-
-		// Box3D has no per-body gravity vector, so contribute the area gravity as an
-		// equivalent velocity delta. A force would divide by mass and damp differently.
-		const Vector3 delta = overrides.gravity * body->get_gravity_scale() * last_step;
-		const b3Vec3 velocity = b3Body_GetLinearVelocity(body->get_body_id());
-		b3Body_SetLinearVelocity(body->get_body_id(), b3Add(velocity, godot_to_b3(delta)));
 	}
+	for (auto* link = environment_bodies.first(); link != nullptr;) {
+		auto* next = link->next();
+		if (!_apply_body_environment(link->self())) {
+			link->remove_from_list();
+		}
+		link = next;
+	}
+}
+
+bool Box3DSpace3D::_apply_body_environment(Box3DBodyImpl3D* p_body) {
+	if (!p_body->has_body_id() || p_body->is_omitting_force_integration()) {
+		return false;
+	}
+	const auto* areas = body_override_areas.getptr(p_body);
+	const AreaOverrides overrides = _compute_area_overrides(p_body, areas);
+	const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)p_body->get_gravity_scale();
+	p_body->apply_damping_and_gravity((float)overrides.linear_damp, (float)overrides.angular_damp, world_scale);
+	if (overrides.affects_gravity) {
+		// Box3D has no per-body gravity vector; add the equivalent velocity delta.
+		const Vector3 delta = overrides.gravity * p_body->get_gravity_scale() * last_step;
+		const b3Vec3 velocity = b3Body_GetLinearVelocity(p_body->get_body_id());
+		b3Body_SetLinearVelocity(p_body->get_body_id(), b3Add(velocity, godot_to_b3(delta)));
+		p_body->queue_target_velocity_reset();
+	}
+	// Keep live priority, damping and position-dependent gravity for any local override.
+	// After the last exit, the next pass restores defaults and retires this body.
+	return areas != nullptr;
 }
 
 void Box3DSpace3D::_pull_body_events() {
@@ -481,7 +508,7 @@ void Box3DSpace3D::_pull_sensor_events() {
 
 		if (area->add_overlap(pair.other)) {
 			if (!pair.other_is_area && area->has_space_override()) {
-				_set_body_override(pair.other, area, true);
+				_set_body_override(static_cast<Box3DBodyImpl3D*>(other), area, true);
 			}
 			_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 		}

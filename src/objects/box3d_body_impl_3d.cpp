@@ -23,7 +23,12 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		return;
 	}
 	contacts.clear();
+	pre_step_link.remove_from_list();
+	environment_link.remove_from_list();
 	Box3DShapedObjectImpl3D::set_space(p_space);
+	if (target_driven || _has_constant_load() || applied_force != Vector3() || applied_torque != Vector3()) {
+		_queue_pre_step();
+	}
 	for (Box3DJointImpl3D* joint : joints) {
 		joint->rebuild();
 	}
@@ -106,6 +111,7 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 		kinematic_target = p_transform;
 		kinematic_target_pending = true;
 		target_driven = true;
+		_queue_pre_step();
 		return;
 	}
 	// Characters publish collision-tested transforms directly. Deferring those
@@ -202,6 +208,20 @@ void Box3DBodyImpl3D::_apply_mass_overrides() {
 void Box3DBodyImpl3D::set_linear_damping(real_t p_damping) {
 	linear_damping = p_damping;
 	apply_damping_and_gravity(omit_force_integration ? 0.0f : (float)p_damping, native_angular_damping, native_gravity_scale);
+	mark_environment_dirty();
+}
+
+void Box3DBodyImpl3D::set_linear_damp_mode(BodyDampMode p_mode) {
+	if (linear_damp_mode != p_mode) {
+		linear_damp_mode = p_mode;
+		mark_environment_dirty();
+	}
+}
+
+void Box3DBodyImpl3D::mark_environment_dirty() {
+	if (get_space() != nullptr && !environment_link.in_list()) {
+		get_space()->queue_environment(&environment_link);
+	}
 }
 
 void Box3DBodyImpl3D::set_friction(real_t p_friction) {
@@ -228,11 +248,20 @@ void Box3DBodyImpl3D::_update_material() {
 void Box3DBodyImpl3D::set_angular_damping(real_t p_damping) {
 	angular_damping = p_damping;
 	apply_damping_and_gravity(native_linear_damping, omit_force_integration ? 0.0f : (float)p_damping, native_gravity_scale);
+	mark_environment_dirty();
+}
+
+void Box3DBodyImpl3D::set_angular_damp_mode(BodyDampMode p_mode) {
+	if (angular_damp_mode != p_mode) {
+		angular_damp_mode = p_mode;
+		mark_environment_dirty();
+	}
 }
 
 void Box3DBodyImpl3D::set_gravity_scale(real_t p_scale) {
 	gravity_scale = p_scale;
 	apply_damping_and_gravity(native_linear_damping, native_angular_damping, omit_force_integration ? 0.0f : (float)p_scale);
+	mark_environment_dirty();
 }
 
 void Box3DBodyImpl3D::set_omit_force_integration(bool p_enabled) {
@@ -241,6 +270,10 @@ void Box3DBodyImpl3D::set_omit_force_integration(bool p_enabled) {
 	}
 	omit_force_integration = p_enabled;
 	_sync_force_integration_settings();
+	mark_environment_dirty();
+	if (_has_constant_load()) {
+		_queue_pre_step();
+	}
 }
 
 void Box3DBodyImpl3D::_sync_force_integration_settings() {
@@ -419,6 +452,7 @@ void Box3DBodyImpl3D::apply_torque_impulse(const Vector3& p_impulse) {
 void Box3DBodyImpl3D::apply_central_force(const Vector3& p_force) {
 	if (has_body_id()) {
 		applied_force += p_force;
+		_queue_pre_step();
 		b3Body_SetAwake(body_id, true);
 	}
 }
@@ -427,6 +461,7 @@ void Box3DBodyImpl3D::apply_force(const Vector3& p_force, const Vector3& p_posit
 	if (has_body_id()) {
 		applied_force += p_force;
 		applied_torque += (p_position - get_transform().basis.xform(get_center_of_mass())).cross(p_force);
+		_queue_pre_step();
 		b3Body_SetAwake(body_id, true);
 	}
 }
@@ -434,12 +469,13 @@ void Box3DBodyImpl3D::apply_force(const Vector3& p_force, const Vector3& p_posit
 void Box3DBodyImpl3D::apply_torque(const Vector3& p_torque) {
 	if (has_body_id()) {
 		applied_torque += p_torque;
+		_queue_pre_step();
 		b3Body_SetAwake(body_id, true);
 	}
 }
 
 void Box3DBodyImpl3D::add_constant_central_force(const Vector3& p_force) {
-	constant_force += p_force;
+	set_constant_force(constant_force + p_force);
 }
 
 void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& p_position) {
@@ -449,18 +485,21 @@ void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& 
 	constant_force += p_force;
 	const Vector3 com_offset = p_position - get_transform().basis.xform(get_center_of_mass());
 	constant_torque += com_offset.cross(p_force);
+	_queue_pre_step();
 }
 
 void Box3DBodyImpl3D::add_constant_torque(const Vector3& p_torque) {
-	constant_torque += p_torque;
+	set_constant_torque(constant_torque + p_torque);
 }
 
 void Box3DBodyImpl3D::set_constant_force(const Vector3& p_force) {
 	constant_force = p_force;
+	_queue_pre_step();
 }
 
 void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 	constant_torque = p_torque;
+	_queue_pre_step();
 }
 
 void Box3DBodyImpl3D::set_state_sync_callback(const Callable& p_callable) {
@@ -566,14 +605,28 @@ void Box3DBodyImpl3D::refresh_contacts() {
 	}
 }
 
-void Box3DBodyImpl3D::pre_step() {
-	if (!has_body_id()) {
-		applied_force = Vector3();
-		applied_torque = Vector3();
-		return;
+void Box3DBodyImpl3D::_queue_pre_step() {
+	if (get_space() != nullptr && !pre_step_link.in_list()) {
+		get_space()->queue_pre_step(&pre_step_link);
 	}
+}
+
+bool Box3DBodyImpl3D::_has_constant_load() const {
+	return !omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
+}
+
+void Box3DBodyImpl3D::queue_target_velocity_reset() {
+	// Local area gravity can write velocity even on a stopped, target-driven platform.
+	if (target_driven) {
+		_queue_pre_step();
+	}
+}
+
+bool Box3DBodyImpl3D::pre_step() {
+	bool stop_next_tick = false;
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && target_driven) {
 		if (kinematic_target_pending && get_space()->get_last_step() > 0.0f) {
+			stop_next_tick = true;
 			// Animated targets must not inherit the mover API's sleep dead zone.
 			b3Body_SetSleepThreshold(body_id, 0.0f);
 			b3Body_SetTargetTransform(body_id, godot_to_b3_transform(kinematic_target), get_space()->get_last_step(), true);
@@ -596,4 +649,5 @@ void Box3DBodyImpl3D::pre_step() {
 	}
 	applied_force = Vector3();
 	applied_torque = Vector3();
+	return stop_next_tick || _has_constant_load();
 }

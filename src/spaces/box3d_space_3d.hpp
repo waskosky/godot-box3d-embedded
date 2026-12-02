@@ -4,6 +4,7 @@
 #include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
+#include <godot_cpp/templates/self_list.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
@@ -61,6 +62,8 @@ public:
 
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 	void update_body_callbacks(Box3DBodyImpl3D* p_body);
+	void queue_pre_step(SelfList<Box3DBodyImpl3D>* p_link) { pre_step_bodies.add_last(p_link); }
+	void queue_environment(SelfList<Box3DBodyImpl3D>* p_link) { environment_bodies.add_last(p_link); }
 
 	int32_t get_active_body_count() const;
 
@@ -145,11 +148,13 @@ private:
 	void _remove_sensor_pair(SensorPairKey p_key);
 	static void _link_sensor_shape(b3ShapeId p_shape, SensorLink& p_link, const SensorPairKey& p_key);
 	static void _unlink_sensor_shape(b3ShapeId p_shape, SensorLink& p_link);
-	void _set_body_override(const RID& p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
+	void _set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
 
 	void _call_body_queries();
 
 	void _apply_area_overrides();
+	bool _apply_body_environment(Box3DBodyImpl3D* p_body);
+	AreaOverrides _compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const;
 
 	void _pull_body_events();
 
@@ -169,11 +174,15 @@ private:
 	Box3DAreaImpl3D* default_area = nullptr;
 
 	HashSet<Box3DBodyImpl3D*> bodies;
+	SelfList<Box3DBodyImpl3D>::List pre_step_bodies;
+	SelfList<Box3DBodyImpl3D>::List environment_bodies;
+	float last_default_linear_damp = 0.0f;
+	float last_default_angular_damp = 0.0f;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	HashSet<RID> bodies_with_callbacks;
 	HashSet<Box3DAreaImpl3D*> areas;
 	// Populated on first overlap, removed on last. Lists stay in evaluation order.
-	HashMap<RID, LocalVector<Box3DAreaImpl3D*>> body_override_areas;
+	HashMap<Box3DBodyImpl3D*, LocalVector<Box3DAreaImpl3D*>> body_override_areas;
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
