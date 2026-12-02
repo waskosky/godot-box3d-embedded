@@ -14,8 +14,15 @@ from pathlib import Path
 from run_web_smoke import SmokeHandler, required_checks
 
 
-PAGE_TIMING = """() => {
+PAGE_TIMING = """(probeInput) => {
     const gaps = {startup: [], active: []};
+    const pointer = [];
+    if (probeInput) {
+        addEventListener('pointermove', e => {
+            if (e.isTrusted && window.__box3dWebStress?.phase === 'active' && pointer.length < 12000)
+                pointer.push(Math.max(0, performance.now() - e.timeStamp));
+        }, {capture: true, passive: true});
+    }
     let previous = performance.now();
     setInterval(() => {
         const now = performance.now();
@@ -30,6 +37,7 @@ PAGE_TIMING = """() => {
         return {samples: values.length, p50: at(.5), p95: at(.95), p99: at(.99), max: at(1)};
     };
     window.__box3dPageTiming = () => ({
+        ...(probeInput ? {synthetic_pointer_dispatch_ms: quantiles([...pointer])} : {}),
         page_timer_gap_ms: {startup: quantiles([...gaps.startup]), active: quantiles([...gaps.active])},
         resources: performance.getEntriesByType('resource')
             .filter(r => /\\.(wasm|pck)$/.test(new URL(r.name).pathname))
@@ -49,6 +57,7 @@ def main() -> int:
     parser.add_argument("--browser-executable", default="")
     parser.add_argument("--browser-arg", action="append", default=[], help="Explicit Chromium launch flag; retained in the report.")
     parser.add_argument("--headed", action="store_true")
+    parser.add_argument("--probe-input", action="store_true", help="Sample synthetic pointer dispatch delay during active physics.")
     parser.add_argument("--warmup", action="store_true", help="First pass the ordinary smoke in the same browser context to warm caches.")
     parser.add_argument("--timeout", type=float, default=180)
     args = parser.parse_args()
@@ -81,7 +90,7 @@ def main() -> int:
             browser = getattr(playwright, args.browser).launch(**options)
             report["browser_version"] = browser.version
             page = browser.new_page(viewport={"width": 1280, "height": 720})
-            page.add_init_script(f"({PAGE_TIMING})()")
+            page.add_init_script(f"({PAGE_TIMING})({json.dumps(args.probe_input)})")
             page.on("pageerror", lambda error: errors.append(str(error)))
 
             def console(message: object) -> None:
@@ -115,6 +124,8 @@ def main() -> int:
                 }""")
                 snapshot["seconds"] = round(time.monotonic() - started, 3)
                 samples.append(snapshot)
+                if args.probe_input and snapshot["state"] and snapshot["state"].get("phase") == "active":
+                    page.mouse.move(430 + len(samples) % 2 * 23, 350)
                 if snapshot["state"] and snapshot["state"].get("phase") == "active" and first_active is None:
                     first_active = snapshot["seconds"]
                     page.screenshot(path=str(args.output.with_suffix(".loaded.png")))

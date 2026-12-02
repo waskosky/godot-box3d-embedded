@@ -27,6 +27,15 @@ python3 scripts/run_web_stress.py --dir build/web-smoke --headed --profile stres
 
 For a cache-warm comparison, add `--warmup`. The runner first requires all ordinary smoke checks, including the submitted result frame, to pass in the same browser context, then opens the unchanged workload. `warmup_seconds_to_result_frame` includes that fence, not just console physics PASS. Without that flag, each run uses a fresh browser context; this does not flush the operating system's disk cache.
 
+To compare physics workers, export the same static Release template separately with
+`scripts/export_web_smoke.py --workers 1`, `2`, `4` or `8`, then run the same
+workload on each export. Add `--probe-input` to move a synthetic pointer while
+physics is active: `synthetic_pointer_dispatch_ms` measures the browser event
+timestamp to its page listener, not physical input-to-display latency. Report
+this separately from page timer gaps, character query time and the physics
+monitor. Keep browser, renderer and fixture hashes fixed and repeat before
+choosing a worker count for a particular device.
+
 Export equivalent candidates with `scripts/export_web_smoke.py --profile static|extension --template /path/to/template.zip --output /new/export/directory`. Its optional `--workers N` changes only the copied project's requested Box3D worker count. The ordinary extension clamps that request to one worker. Compare static hosts with one worker first to distinguish worker-main execution from additional physics workers, then measure the intended worker setting. Export manifests retain the template/application hashes and unchanged fixture hashes.
 
 Reports include asset transfer timing, first observed active workload, host load averages, and 20 ms browser-page timer gaps during startup and active physics. Timer gaps measure page scheduling responsiveness, not input-to-display latency; asset durations do not isolate Wasm compilation time. Cold/warm labels refer to the browser context and explicit warm-up, not a freshly rebooted device. Keep these limits with comparisons.

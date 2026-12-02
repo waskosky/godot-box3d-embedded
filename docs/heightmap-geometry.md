@@ -74,6 +74,12 @@ Writing identical samples (including matching NaN holes) keeps the existing
 fixtures. Comparing an independent copy still costs a pass over the samples.
 When edits are local, batch them into one height-data update per affected tile;
 measure that update in the target browser before choosing tile dimensions.
+For example, 16 separate 33×33-sample tiles cover the same 128×128 cells as
+one 129×129-sample tile. Place the shapes by their centers and update the
+duplicated boundary samples in every adjacent tile (up to four at a corner).
+Give each editable tile its own shape resource. This reduces the rebuild for a
+small brush; more fixtures can increase steady-state or broad-phase cost, so it
+is not a reason to subdivide terrain that stays unchanged.
 
 On 2026-12-01, a one-worker desktop Chrome comparison of Preview 7 and the
 indexed-grid adapter used identical game data on both static Release hosts.
