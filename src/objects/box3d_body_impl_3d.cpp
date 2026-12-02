@@ -9,6 +9,9 @@
 #include <box3d/box3d.h>
 
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
+	if (pre_step_index != UINT32_MAX) {
+		get_space()->remove_pre_step(this);
+	}
 	while (!joints.is_empty()) {
 		(*joints.begin())->remove_body(this);
 	}
@@ -23,7 +26,9 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		return;
 	}
 	contacts.clear();
-	pre_step_link.remove_from_list();
+	if (pre_step_index != UINT32_MAX) {
+		get_space()->remove_pre_step(this);
+	}
 	environment_link.remove_from_list();
 	Box3DShapedObjectImpl3D::set_space(p_space);
 	if (target_driven || _has_constant_load() || applied_force != Vector3() || applied_torque != Vector3()) {
@@ -606,8 +611,8 @@ void Box3DBodyImpl3D::refresh_contacts() {
 }
 
 void Box3DBodyImpl3D::_queue_pre_step() {
-	if (get_space() != nullptr && !pre_step_link.in_list()) {
-		get_space()->queue_pre_step(&pre_step_link);
+	if (get_space() != nullptr && pre_step_index == UINT32_MAX) {
+		get_space()->queue_pre_step(this);
 	}
 }
 

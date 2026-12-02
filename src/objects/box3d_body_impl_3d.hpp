@@ -216,7 +216,8 @@ protected:
 private:
 	void _queue_pre_step();
 	bool _has_constant_load() const;
-	SelfList<Box3DBodyImpl3D> pre_step_link{this};
+	friend class Box3DSpace3D; // Maintains the index when compacting its dense pre-step list.
+	uint32_t pre_step_index = UINT32_MAX;
 	SelfList<Box3DBodyImpl3D> environment_link{this};
 
 	void _update_material();

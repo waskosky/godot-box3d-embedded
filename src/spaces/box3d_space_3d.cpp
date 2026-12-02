@@ -112,6 +112,18 @@ void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	update_body_callbacks(p_body);
 }
 
+void Box3DSpace3D::queue_pre_step(Box3DBodyImpl3D* p_body) {
+	p_body->pre_step_index = pre_step_bodies.size();
+	pre_step_bodies.push_back(p_body);
+}
+
+void Box3DSpace3D::remove_pre_step(Box3DBodyImpl3D* p_body) {
+	const uint32_t index = p_body->pre_step_index;
+	pre_step_bodies[pre_step_bodies.size() - 1]->pre_step_index = index;
+	pre_step_bodies.remove_at_unordered(index);
+	p_body->pre_step_index = UINT32_MAX;
+}
+
 void Box3DSpace3D::update_body_callbacks(Box3DBodyImpl3D* p_body) {
 	const RID rid = p_body->get_rid();
 	if (!p_body->get_force_integration_callback().is_null() || !p_body->get_state_sync_callback().is_null()) {
@@ -291,12 +303,13 @@ void Box3DSpace3D::step(float p_step) {
 
 	_apply_area_overrides();
 
-	for (auto* link = pre_step_bodies.first(); link != nullptr;) {
-		auto* next = link->next();
-		if (!link->self()->pre_step()) {
-			link->remove_from_list();
+	for (uint32_t i = 0; i < pre_step_bodies.size();) {
+		Box3DBodyImpl3D* body = pre_step_bodies[i];
+		if (body->pre_step()) {
+			++i;
+		} else {
+			remove_pre_step(body); // The swapped-in body still needs its turn.
 		}
-		link = next;
 	}
 
 	_update_hinge_motor_limits(p_step);

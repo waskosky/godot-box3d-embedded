@@ -62,7 +62,8 @@ public:
 
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 	void update_body_callbacks(Box3DBodyImpl3D* p_body);
-	void queue_pre_step(SelfList<Box3DBodyImpl3D>* p_link) { pre_step_bodies.add_last(p_link); }
+	void queue_pre_step(Box3DBodyImpl3D* p_body);
+	void remove_pre_step(Box3DBodyImpl3D* p_body);
 	void queue_environment(SelfList<Box3DBodyImpl3D>* p_link) { environment_bodies.add_last(p_link); }
 
 	int32_t get_active_body_count() const;
@@ -174,7 +175,7 @@ private:
 	Box3DAreaImpl3D* default_area = nullptr;
 
 	HashSet<Box3DBodyImpl3D*> bodies;
-	SelfList<Box3DBodyImpl3D>::List pre_step_bodies;
+	LocalVector<Box3DBodyImpl3D*> pre_step_bodies;
 	SelfList<Box3DBodyImpl3D>::List environment_bodies;
 	float last_default_linear_damp = 0.0f;
 	float last_default_angular_damp = 0.0f;
