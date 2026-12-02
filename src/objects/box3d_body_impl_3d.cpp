@@ -461,6 +461,24 @@ void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 	constant_torque = p_torque;
 }
 
+void Box3DBodyImpl3D::set_state_sync_callback(const Callable& p_callable) {
+	state_sync_callback = p_callable;
+	if (p_callable.is_null()) {
+		state_sync_pending = false;
+	}
+	if (get_space() != nullptr) {
+		get_space()->update_body_callbacks(this);
+	}
+}
+
+void Box3DBodyImpl3D::set_force_integration_callback(const Callable& p_callable, const Variant& p_userdata) {
+	force_integration_callback = p_callable;
+	force_integration_userdata = p_userdata;
+	if (get_space() != nullptr) {
+		get_space()->update_body_callbacks(this);
+	}
+}
+
 void Box3DBodyImpl3D::set_max_contacts_reported(int32_t p_count) {
 	const bool was_reporting = max_contacts_reported > 0;
 	max_contacts_reported = p_count;

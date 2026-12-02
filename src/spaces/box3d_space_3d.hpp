@@ -60,6 +60,7 @@ public:
 	void unregister_body(Box3DBodyImpl3D* p_body);
 
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
+	void update_body_callbacks(Box3DBodyImpl3D* p_body);
 
 	int32_t get_active_body_count() const;
 
@@ -158,6 +159,7 @@ private:
 
 	HashSet<Box3DBodyImpl3D*> bodies;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
+	HashSet<RID> bodies_with_callbacks;
 	HashSet<Box3DAreaImpl3D*> areas;
 	// Populated on first overlap, removed on last. Lists stay in evaluation order.
 	HashMap<RID, LocalVector<Box3DAreaImpl3D*>> body_override_areas;

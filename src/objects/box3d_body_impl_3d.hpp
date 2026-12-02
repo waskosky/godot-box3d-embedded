@@ -178,14 +178,11 @@ public:
 
 	void set_needs_state_sync(bool p_needed) { state_sync_pending = p_needed; }
 
-	void set_state_sync_callback(const Callable& p_callable) { state_sync_callback = p_callable; }
+	void set_state_sync_callback(const Callable& p_callable);
 
 	const Callable& get_state_sync_callback() const { return state_sync_callback; }
 
-	void set_force_integration_callback(const Callable& p_callable, const Variant& p_userdata) {
-		force_integration_callback = p_callable;
-		force_integration_userdata = p_userdata;
-	}
+	void set_force_integration_callback(const Callable& p_callable, const Variant& p_userdata);
 
 	const Callable& get_force_integration_callback() const { return force_integration_callback; }
 

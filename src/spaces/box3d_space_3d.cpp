@@ -108,6 +108,16 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
 	update_contact_reporting(p_body);
+	update_body_callbacks(p_body);
+}
+
+void Box3DSpace3D::update_body_callbacks(Box3DBodyImpl3D* p_body) {
+	const RID rid = p_body->get_rid();
+	if (!p_body->get_force_integration_callback().is_null() || !p_body->get_state_sync_callback().is_null()) {
+		bodies_with_callbacks.insert(rid);
+	} else {
+		bodies_with_callbacks.erase(rid);
+	}
 }
 
 void Box3DSpace3D::update_contact_reporting(Box3DBodyImpl3D* p_body) {
@@ -123,6 +133,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	bodies_with_callbacks.erase(p_body->get_rid());
 	_remove_object_from_overlaps(p_body);
 }
 
@@ -493,9 +504,9 @@ void Box3DSpace3D::_queue_area_event(
 // node that applies forces from its state-sync callback has them picked up by the next step.
 void Box3DSpace3D::_call_body_queries() {
 	LocalVector<RID> body_rids;
-	body_rids.reserve(bodies.size());
-	for (Box3DBodyImpl3D* body : bodies) {
-		body_rids.push_back(body->get_rid());
+	body_rids.reserve(bodies_with_callbacks.size());
+	for (const RID& rid : bodies_with_callbacks) {
+		body_rids.push_back(rid);
 	}
 
 	// Callbacks may detach or free bodies, so re-resolve each RID instead of holding a
@@ -519,25 +530,23 @@ void Box3DSpace3D::_call_body_queries() {
 				arguments[1] = userdata;
 			}
 			integration_callback.callv(arguments);
-		}
-
-		body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
-		if (body == nullptr || body->get_space() != this) {
-			continue;
+			body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
+			if (body == nullptr || body->get_space() != this) {
+				continue;
+			}
 		}
 		// Godot syncs every awake body, not just ones Box3D reported as moved: nodes like
 		// VehicleBody3D drive themselves from this callback and would never start moving.
-		if (body->is_sleeping() && !body->needs_state_sync()) {
+		const Callable sync_callback = body->get_state_sync_callback();
+		if (!sync_callback.is_valid() || (body->is_sleeping() && !body->needs_state_sync())) {
 			continue;
 		}
-		const Callable sync_callback = body->get_state_sync_callback();
-		if (sync_callback.is_valid()) {
-			Array arguments;
-			arguments.resize(1);
-			arguments[0] = body->get_direct_state_or_null();
-			sync_callback.callv(arguments);
-		}
+		// Consume this notification before user code can move the body or queue a new one.
 		body->set_needs_state_sync(false);
+		Array arguments;
+		arguments.resize(1);
+		arguments[0] = body->get_direct_state_or_null();
+		sync_callback.callv(arguments);
 	}
 }
 
