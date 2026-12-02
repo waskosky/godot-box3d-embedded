@@ -72,9 +72,43 @@ func _run() -> void:
 	for fixture in fixtures:
 		if fixture.body.position.x - fixture.start < 0.5 or fixture.grounded < 145:
 			_fail("%s stalled or lost its grounded state (%d/150 frames)" % [fixture.kind, fixture.grounded])
+	await _layered_mesh_sweep(fixtures[0].body)
 	if failures == 0:
 		print("RESULT: PASS - move_and_slide stays grounded while climbing slopes and crossing mesh/heightfield seams")
 	quit(1 if failures else 0)
+
+
+func _layered_mesh_sweep(character: CharacterBody3D) -> void:
+	for high_first: bool in [false, true]:
+		var mesh := ConcavePolygonShape3D.new()
+		var faces := PackedVector3Array()
+		for height: float in ([0.5, 0.0] if high_first else [0.0, 0.5]):
+			faces.append_array(PackedVector3Array([Vector3(-3, height, -3),
+				Vector3(3, height, -3), Vector3(0, height, 3)]))
+		mesh.set_faces(faces)
+		var target := StaticBody3D.new()
+		target.position.x = 80.0
+		var solid := CollisionShape3D.new()
+		solid.shape = mesh
+		target.add_child(solid)
+		root.add_child(target)
+		await physics_frame
+		var q := PhysicsTestMotionParameters3D.new()
+		q.from = Transform3D(Basis(), Vector3(80, 2.5, 0))
+		q.motion = Vector3.DOWN * 3.0
+		q.margin = 0.001
+		var result := PhysicsTestMotionResult3D.new()
+		if (not PhysicsServer3D.body_test_motion(character.get_rid(), q, result)
+				or absf(result.get_collision_point().y - 0.5) > 0.002
+				or absf(result.get_travel().y + 1.1) > 0.01 or result.get_collision_normal().y < 0.99):
+			_fail("layered mesh sweep must stop at the nearer surface in either triangle order")
+		q.from.origin.y = 1.42
+		q.motion = Vector3.DOWN * 0.0191
+		if PhysicsServer3D.body_test_motion(character.get_rid(), q, result):
+			_fail("entering the margin without touching the upper surface is not a collision")
+		target.queue_free()
+		await process_frame
+		await physics_frame
 
 
 func _fail(message: String) -> void:

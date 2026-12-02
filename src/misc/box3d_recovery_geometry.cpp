@@ -141,6 +141,12 @@ void advance_to_contact(b3ShapeProxy p_target, b3ShapeProxy p_query, b3Transform
 	float fraction = 0.0f;
 	float margin_fraction = -1.0f;
 	for (int i = 0; i < 20 && fraction <= 1.0f; i++) {
+		// Fractions only advance. Once another triangle has won, this one must
+		// enter the margin earlier to improve it. If it already did, keep going
+		// through the full motion: reaching the margin alone is not a touch.
+		if (margin_fraction < 0.0f && r_best.fraction >= 0.0f && fraction >= r_best.fraction) {
+			return;
+		}
 		input.transform.p = b3MulAdd(p_query_to_target.p, fraction, p_motion);
 		const b3DistanceOutput output = b3ShapeDistance(&input, &cache, nullptr, 0);
 		const float closing = -b3Dot(output.normal, p_motion);
