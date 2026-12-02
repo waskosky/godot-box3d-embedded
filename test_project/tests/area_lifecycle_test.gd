@@ -14,6 +14,7 @@ func _run() -> void:
 	await _test_shape_disable_clears_override()
 	await _test_free_body_during_area_callback()
 	await _test_free_area_during_area_callback()
+	await _test_shared_fixture_pairs()
 
 	if failures == 0:
 		print("RESULT: PASS - area overlap lifecycle survives detach and callback frees")
@@ -100,6 +101,38 @@ func _test_free_area_during_area_callback() -> void:
 	_check(not is_instance_valid(visitor), "callback-freed area leaves no live instance")
 
 	monitor.queue_free()
+	await physics_frame
+
+
+func _test_shared_fixture_pairs() -> void:
+	var a := _make_area(Vector3.ZERO)
+	var b := _make_area(Vector3.ZERO)
+	var c := _make_area(Vector3.ZERO)
+	var visitor := _make_body(Vector3.ZERO)
+	visitor.gravity_scale = 0
+	var first := visitor.get_child(0) as CollisionShape3D
+	var second := CollisionShape3D.new()
+	second.shape = first.shape
+	second.position.x = 0.5
+	visitor.add_child(second)
+	var signals := [0, 0]
+	a.body_entered.connect(func(_body): signals[0] += 1)
+	a.body_exited.connect(func(_body): signals[1] += 1)
+	for frame in 3: await physics_frame
+	_check(a.overlaps_area(b) and b.overlaps_area(a) and a.overlaps_area(c) and signals == [1, 0], "bidirectional area pairs and one object enter")
+	(b.get_child(0) as CollisionShape3D).disabled = true
+	first.disabled = true
+	for frame in 3: await physics_frame
+	_check(not a.overlaps_area(b) and a.overlaps_area(c) and c.overlaps_area(a) and a.overlaps_body(visitor) and signals == [1, 0],
+			"removing interleaved fixtures leaves unrelated pairs and the second visitor fixture")
+	second.disabled = true
+	for frame in 3: await physics_frame
+	_check(not a.overlaps_body(visitor) and signals == [1, 1], "only the last fixture produces an exit")
+	first.disabled = false
+	for frame in 3: await physics_frame
+	_check(a.overlaps_body(visitor) and signals == [2, 1], "recreated fixture is a new overlap generation")
+	for node in [a, b, c, visitor]: node.queue_free()
+	await process_frame
 	await physics_frame
 
 

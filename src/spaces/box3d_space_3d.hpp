@@ -130,10 +130,13 @@ private:
 		RID area;
 		RID other;
 		uint64_t other_instance_id = 0;
+		uint32_t sensor_slot = 0;
+		uint32_t visitor_slot = 0;
 		bool other_is_area = false;
 	};
 
-	void _remove_sensor_pair(const SensorPairKey& p_key);
+	void _remove_sensor_pair(SensorPairKey p_key);
+	void _unlink_sensor_shape(uint64_t p_shape, uint32_t p_slot);
 	void _set_body_override(const RID& p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
 
 	void _call_body_queries();
@@ -166,6 +169,9 @@ private:
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
+	// Only participating fixtures have a bucket. The two slots in each pair
+	// allow swap-removal even when one sensor overlaps thousands of visitors.
+	HashMap<uint64_t, LocalVector<SensorPairKey>> pairs_by_shape;
 	LocalVector<PendingAreaEvent> pending_area_events;
 
 	float last_step = 0.0f;
