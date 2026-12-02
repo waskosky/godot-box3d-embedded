@@ -29,7 +29,6 @@ b3ShapeId create_box3d_shape(
 		uint32_t p_layer,
 		uint32_t p_mask,
 		bool p_is_sensor,
-		void* p_user_data,
 		float p_friction,
 		float p_restitution) {
 	Box3DShapeImpl3D* shape = p_instance.get_shape();
@@ -41,7 +40,8 @@ b3ShapeId create_box3d_shape(
 	const bool is_concave = (type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || type == PhysicsServer3D::SHAPE_HEIGHTMAP);
 
 	b3ShapeDef def = b3DefaultShapeDef();
-	def.userData = p_user_data;
+	// The body stores the Godot object. The fixture's userData is the space's
+	// sensor-overlap list head; it stays null unless this fixture overlaps a sensor.
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
@@ -457,7 +457,7 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	if (p_instance.has_shape_id() || !has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), this, _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
 }
 

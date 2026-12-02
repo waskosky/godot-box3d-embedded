@@ -208,22 +208,28 @@ void Box3DSpace3D::_remove_object_from_overlaps(Box3DShapedObjectImpl3D* p_objec
 	}
 }
 
-void Box3DSpace3D::_unlink_sensor_shape(uint64_t p_shape, uint32_t p_slot) {
-	auto& keys = pairs_by_shape[p_shape];
-	const uint32_t last = keys.size() - 1;
-	if (p_slot != last) {
-		const SensorPairKey& moved_key = keys[last];
-		SensorPair* moved = sensor_pairs.getptr(moved_key);
-		(moved_key.sensor == p_shape ? moved->sensor_slot : moved->visitor_slot) = p_slot;
+void Box3DSpace3D::_link_sensor_shape(b3ShapeId p_shape, SensorLink& p_link, const SensorPairKey& p_key) {
+	p_link.key = &p_key;
+	p_link.next = static_cast<SensorLink*>(b3Shape_GetUserData(p_shape));
+	if (p_link.next != nullptr) {
+		p_link.next->prev = &p_link;
 	}
-	keys.remove_at_unordered(p_slot);
-	if (keys.is_empty()) {
-		pairs_by_shape.erase(p_shape);
+	b3Shape_SetUserData(p_shape, &p_link);
+}
+
+void Box3DSpace3D::_unlink_sensor_shape(b3ShapeId p_shape, SensorLink& p_link) {
+	if (p_link.prev != nullptr) {
+		p_link.prev->next = p_link.next;
+	} else if (b3Shape_IsValid(p_shape)) {
+		b3Shape_SetUserData(p_shape, p_link.next);
+	}
+	if (p_link.next != nullptr) {
+		p_link.next->prev = p_link.prev;
 	}
 }
 
 void Box3DSpace3D::_remove_sensor_pair(SensorPairKey p_key) {
-	const SensorPair* pair = sensor_pairs.getptr(p_key);
+	SensorPair* pair = sensor_pairs.getptr(p_key);
 	if (pair == nullptr) {
 		return;
 	}
@@ -234,15 +240,14 @@ void Box3DSpace3D::_remove_sensor_pair(SensorPairKey p_key) {
 		}
 		_queue_area_event(*area, *pair, PhysicsServer3D::AREA_BODY_REMOVED);
 	}
-	_unlink_sensor_shape(p_key.sensor, pair->sensor_slot);
-	_unlink_sensor_shape(p_key.visitor, pair->visitor_slot);
+	_unlink_sensor_shape(b3LoadShapeId(p_key.sensor), pair->sensor_link);
+	_unlink_sensor_shape(b3LoadShapeId(p_key.visitor), pair->visitor_link);
 	sensor_pairs.erase(p_key);
 }
 
 void Box3DSpace3D::remove_shape_overlaps(b3ShapeId p_shape_id) {
-	const uint64_t shape_id = b3StoreShapeId(p_shape_id);
-	while (const auto* keys = pairs_by_shape.getptr(shape_id)) {
-		_remove_sensor_pair((*keys)[keys->size() - 1]);
+	while (const auto* head = static_cast<const SensorLink*>(b3Shape_GetUserData(p_shape_id))) {
+		_remove_sensor_pair(*head->key);
 	}
 }
 
@@ -470,13 +475,9 @@ void Box3DSpace3D::_pull_sensor_events() {
 		pair.other = other->get_rid();
 		pair.other_instance_id = other->get_instance_id();
 		pair.other_is_area = dynamic_cast<Box3DAreaImpl3D*>(other) != nullptr;
-		auto& sensor_keys = pairs_by_shape[key.sensor];
-		pair.sensor_slot = sensor_keys.size();
-		sensor_keys.push_back(key);
-		auto& visitor_keys = pairs_by_shape[key.visitor];
-		pair.visitor_slot = visitor_keys.size();
-		visitor_keys.push_back(key);
-		sensor_pairs.insert(key, pair);
+		auto inserted = sensor_pairs.insert(key, pair);
+		_link_sensor_shape(event.sensorShapeId, inserted->value.sensor_link, inserted->key);
+		_link_sensor_shape(event.visitorShapeId, inserted->value.visitor_link, inserted->key);
 
 		if (area->add_overlap(pair.other)) {
 			if (!pair.other_is_area && area->has_space_override()) {
