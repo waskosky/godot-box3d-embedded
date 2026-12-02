@@ -18,8 +18,13 @@ Variant Box3DConvexPolygonShapeImpl3D::get_data() const {
 
 void Box3DConvexPolygonShapeImpl3D::set_data(const Variant& p_data) {
 	ERR_FAIL_COND(p_data.get_type() != Variant::PACKED_VECTOR3_ARRAY);
-	points = p_data;
-	_rebuild_hull();
+	const PackedVector3Array new_points = p_data;
+	if (points != new_points) {
+		change_geometry([&] {
+			points = new_points;
+			_rebuild_hull();
+		});
+	}
 }
 
 void Box3DConvexPolygonShapeImpl3D::_rebuild_hull() {

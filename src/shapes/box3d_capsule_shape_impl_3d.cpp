@@ -12,8 +12,14 @@ void Box3DCapsuleShapeImpl3D::set_data(const Variant& p_data) {
 	const Dictionary data = p_data;
 	ERR_FAIL_COND(!data.has("radius"));
 	ERR_FAIL_COND(!data.has("height"));
-	radius = data["radius"];
-	height = data["height"];
+	const real_t new_radius = data["radius"];
+	const real_t new_height = data["height"];
+	if (radius != new_radius || height != new_height) {
+		change_geometry([&] {
+			radius = new_radius;
+			height = new_height;
+		});
+	}
 }
 
 AABB Box3DCapsuleShapeImpl3D::get_aabb() const {

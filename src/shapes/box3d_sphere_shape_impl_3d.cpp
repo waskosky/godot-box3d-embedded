@@ -2,7 +2,7 @@
 
 void Box3DSphereShapeImpl3D::set_data(const Variant& p_data) {
 	ERR_FAIL_COND(p_data.get_type() != Variant::FLOAT && p_data.get_type() != Variant::INT);
-	radius = p_data;
+	set_geometry_value(radius, (real_t)p_data);
 }
 
 AABB Box3DSphereShapeImpl3D::get_aabb() const {

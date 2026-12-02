@@ -42,17 +42,31 @@ public:
 
 	void remove_owner(Box3DShapedObjectImpl3D* p_owner);
 
-	void notify_owners_shape_data_will_change();
-
-	void notify_owners_shape_data_changed();
-
 	void remove_self();
 
 protected:
+	// Validate and compare the canonical shape data first. Live fixtures may borrow
+	// its hull or mesh, so detach them before changing geometry and reattach afterwards.
+	template <typename F>
+	void change_geometry(F p_change) {
+		notify_owners_shape_data_will_change();
+		p_change();
+		notify_owners_shape_data_changed();
+	}
+
+	template <typename T>
+	void set_geometry_value(T& r_value, const T& p_value) {
+		if (r_value != p_value) {
+			change_geometry([&] { r_value = p_value; });
+		}
+	}
+
 	RID rid;
 	HashMap<Box3DShapedObjectImpl3D*, int32_t> owner_ref_counts;
 
 private:
+	void notify_owners_shape_data_will_change();
+	void notify_owners_shape_data_changed();
 	void _clear_contact_query_hull();
 
 	mutable std::atomic<b3HullData*> contact_query_hull{nullptr};

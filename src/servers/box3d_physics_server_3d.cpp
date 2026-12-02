@@ -150,9 +150,7 @@ RID Box3DPhysicsServer3D::_custom_shape_create() {
 void Box3DPhysicsServer3D::_shape_set_data(const RID& p_shape, const Variant& p_data) {
 	Box3DShapeImpl3D* shape = shape_owner.get_or_null(p_shape);
 	ERR_FAIL_NULL(shape);
-	shape->notify_owners_shape_data_will_change();
 	shape->set_data(p_data);
-	shape->notify_owners_shape_data_changed();
 }
 
 void Box3DPhysicsServer3D::_shape_set_custom_solver_bias(const RID& p_shape, double p_bias) {

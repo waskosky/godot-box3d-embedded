@@ -2,7 +2,7 @@
 
 void Box3DWorldBoundaryShapeImpl3D::set_data(const Variant& p_data) {
 	ERR_FAIL_COND(p_data.get_type() != Variant::PLANE);
-	plane = p_data;
+	set_geometry_value(plane, (Plane)p_data);
 }
 
 AABB Box3DWorldBoundaryShapeImpl3D::get_aabb() const {

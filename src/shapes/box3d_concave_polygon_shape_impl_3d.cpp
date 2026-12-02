@@ -22,17 +22,24 @@ Variant Box3DConcavePolygonShapeImpl3D::get_data() const {
 }
 
 void Box3DConcavePolygonShapeImpl3D::set_data(const Variant& p_data) {
+	PackedVector3Array new_faces;
+	bool new_backface_collision = false;
 	if (p_data.get_type() == Variant::DICTIONARY) {
 		const Dictionary data = p_data;
 		ERR_FAIL_COND(!data.has("faces"));
-		faces = data["faces"];
-		backface_collision = data.get("backface_collision", false);
+		new_faces = data["faces"];
+		new_backface_collision = data.get("backface_collision", false);
 	} else {
 		ERR_FAIL_COND(p_data.get_type() != Variant::PACKED_VECTOR3_ARRAY);
-		faces = p_data;
-		backface_collision = false;
+		new_faces = p_data;
 	}
-	_rebuild_mesh();
+	if (backface_collision != new_backface_collision || faces != new_faces) {
+		change_geometry([&] {
+			faces = new_faces;
+			backface_collision = new_backface_collision;
+			_rebuild_mesh();
+		});
+	}
 }
 
 b3MeshData* Box3DConcavePolygonShapeImpl3D::build_mesh(

@@ -2,7 +2,7 @@
 
 void Box3DBoxShapeImpl3D::set_data(const Variant& p_data) {
 	ERR_FAIL_COND(p_data.get_type() != Variant::VECTOR3);
-	half_extents = p_data;
+	set_geometry_value(half_extents, (Vector3)p_data);
 }
 
 AABB Box3DBoxShapeImpl3D::get_aabb() const {

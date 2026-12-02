@@ -8,6 +8,25 @@
 #include <algorithm>
 #include <limits>
 
+namespace {
+bool same_height_samples(const PackedFloat32Array& p_a, const PackedFloat32Array& p_b) {
+	const int64_t size = p_a.size();
+	if (size != p_b.size()) {
+		return false;
+	}
+	const float* a = p_a.ptr();
+	const float* b = p_b.ptr();
+	if (a != b) {
+		for (int64_t i = 0; i < size; ++i) {
+			if (a[i] != b[i] && !(Math::is_nan(a[i]) && Math::is_nan(b[i]))) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+} // namespace
+
 Box3DHeightMapShapeImpl3D::~Box3DHeightMapShapeImpl3D() {
 	if (mesh != nullptr) {
 		b3DestroyMesh(mesh);
@@ -37,20 +56,27 @@ void Box3DHeightMapShapeImpl3D::set_data(const Variant& p_data) {
 	const Variant maybe_depth = data.get("depth", Variant());
 	ERR_FAIL_COND(maybe_depth.get_type() != Variant::INT);
 
+	PackedFloat32Array new_heights;
 	if (maybe_heights.get_type() == Variant::PACKED_FLOAT64_ARRAY) {
 		const PackedFloat64Array heights64 = maybe_heights;
-		heights.resize(heights64.size());
-		for (int i = 0; i < heights64.size(); i++) {
-			heights.set(i, (float)heights64[i]);
+		new_heights.resize(heights64.size());
+		if (!heights64.is_empty()) {
+			std::copy_n(heights64.ptr(), heights64.size(), new_heights.ptrw());
 		}
 	} else {
-		heights = maybe_heights;
+		new_heights = maybe_heights;
 	}
 
-	width = maybe_width;
-	depth = maybe_depth;
-
-	_rebuild();
+	const int new_width = maybe_width;
+	const int new_depth = maybe_depth;
+	if (width != new_width || depth != new_depth || !same_height_samples(heights, new_heights)) {
+		change_geometry([&] {
+			width = new_width;
+			depth = new_depth;
+			heights = new_heights;
+			_rebuild();
+		});
+	}
 }
 
 void Box3DHeightMapShapeImpl3D::_rebuild() {

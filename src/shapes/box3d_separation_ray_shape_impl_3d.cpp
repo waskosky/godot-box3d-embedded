@@ -16,8 +16,14 @@ void Box3DSeparationRayShapeImpl3D::set_data(const Variant& p_data) {
 	const Variant maybe_slide_on_slope = data.get("slide_on_slope", Variant());
 	ERR_FAIL_COND(maybe_length.get_type() != Variant::FLOAT && maybe_length.get_type() != Variant::INT);
 	ERR_FAIL_COND(maybe_slide_on_slope.get_type() != Variant::BOOL);
-	length = maybe_length;
-	slide_on_slope = maybe_slide_on_slope;
+	const real_t new_length = maybe_length;
+	const bool new_slide = maybe_slide_on_slope;
+	if (length != new_length || slide_on_slope != new_slide) {
+		change_geometry([&] {
+			length = new_length;
+			slide_on_slope = new_slide;
+		});
+	}
 }
 
 AABB Box3DSeparationRayShapeImpl3D::get_aabb() const {

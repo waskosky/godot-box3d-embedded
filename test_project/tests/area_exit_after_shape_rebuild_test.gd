@@ -37,9 +37,11 @@ func _physics_process(_delta: float) -> bool:
 	if frames == SETTLE_FRAMES:
 		PhysicsServer3D.body_set_shape_transform(body.get_rid(), 0, hull.transform)
 		PhysicsServer3D.area_set_shape_transform(area.get_rid(), 0, Transform3D.IDENTITY)
+		var same_size := (hull.shape as BoxShape3D).size
+		(hull.shape as BoxShape3D).size = same_size
 	elif frames == SETTLE_FRAMES * 2:
 		if enters != 1 or exits != 0 or not area.overlaps_body(body):
-			print("RESULT: FAIL - rewriting unchanged shape transforms changed the overlap: ", enters, "/", exits)
+			print("RESULT: FAIL - rewriting unchanged shape data or transforms changed the overlap: ", enters, "/", exits)
 			quit(1)
 			return true
 		# A genuine edit still rebuilds the shape, like a crouch inside an area.
