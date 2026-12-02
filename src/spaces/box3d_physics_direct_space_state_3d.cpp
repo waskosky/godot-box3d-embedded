@@ -511,8 +511,7 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 
 	b3World_CastRay(space->get_world_id(), origin, translation, filter.filter, cast_result_fcn, &context);
 	if (p_hit_back_faces) {
-		const b3Vec3 end = b3MulAdd(origin, context.fraction, translation);
-		b3World_OverlapAABB(space->get_world_id(), {b3Min(origin, end), b3Max(origin, end)},
+		b3World_OverlapRay(space->get_world_id(), origin, b3MulSV(context.fraction, translation),
 				filter.filter, backface_ray_result_fcn, &context);
 	}
 
