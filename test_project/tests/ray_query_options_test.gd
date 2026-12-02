@@ -11,6 +11,7 @@ func _run() -> void:
 	await _inside_hits()
 	await _mesh_hits()
 	await _shared_mesh_faces()
+	await _layered_mesh_hits()
 	await _heightmap_hits()
 	if failures == 0:
 		print("RESULT: PASS - ray inside/backface flags, input face indices and filtering")
@@ -155,6 +156,39 @@ func _shared_mesh_faces() -> void:
 			_check(hit.get("face_index", -1) == (2 if edit == 0 else 1), "backface fallback preserves the same input face")
 	for body in bodies:
 		body.queue_free()
+	await process_frame
+	await physics_frame
+
+
+func _layered_mesh_hits() -> void:
+	var body := StaticBody3D.new()
+	body.position.x = 45
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(PackedVector3Array([
+		Vector3(-1,0,-1), Vector3(1,0,-1), Vector3(0,0,1),
+		Vector3(-1,2,-1), Vector3(0,2,1), Vector3(1,2,-1)]))
+	mesh.backface_collision = true
+	var collision := CollisionShape3D.new()
+	collision.shape = mesh
+	body.add_child(collision)
+	root.add_child(body)
+	await physics_frame
+	await physics_frame
+	var state := root.world_3d.direct_space_state
+	for up: bool in [true, false]:
+		var near_face := 0 if up else 1
+		var start := body.position + Vector3.UP * (-1 if up else 3)
+		var direction := Vector3.UP if up else Vector3.DOWN
+		var q := PhysicsRayQueryParameters3D.create(start, start + direction * 4)
+		q.hit_back_faces = false
+		_check(state.intersect_ray(q).get("face_index", -1) == 1 - near_face, "front-only layered ray reaches the far front face")
+		q.hit_back_faces = true
+		for length: float in [4.0, 1.0]:
+			q.to = start + direction * length
+			var hit := state.intersect_ray(q)
+			_check(hit.get("face_index", -1) == near_face and hit.get("normal") == -direction
+					and hit.get("position") == start + direction, "two-sided layered ray keeps nearest input face and endpoint")
+	body.queue_free()
 	await process_frame
 	await physics_frame
 

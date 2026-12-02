@@ -252,12 +252,23 @@ bool backface_ray_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 	const b3Transform transform = b3Body_GetTransform(body);
 	MeshRayContext ctx{&ray, object, p_shape_id, transform,
 			b3InvTransformPoint(transform, ray.origin), b3InvRotateVector(transform.q, ray.translation)};
-	const b3Vec3 end = b3MulAdd(ctx.origin, ray.fraction, ctx.translation);
-	const b3AABB bounds{b3Min(ctx.origin, end), b3Max(ctx.origin, end)};
 	if (native_type == b3_meshShape) {
+		// Long oblique rays must traverse the mesh along the segment, not enumerate
+		// every triangle in its enclosing box. The native result is in body space.
 		const b3Mesh mesh = b3Shape_GetMesh(p_shape_id);
-		b3QueryMesh(&mesh, bounds, mesh_ray_triangle, &ctx);
+		const b3RayCastInput input{ctx.origin, ctx.translation, ray.fraction};
+		const b3CastOutput hit = b3RayCastMeshTwoSided(&mesh, &input);
+		if (hit.hit && (!ray.has_hit || hit.fraction < ray.fraction)) {
+			ray.has_hit = true;
+			ray.shape_id = p_shape_id;
+			ray.fraction = hit.fraction;
+			ray.point = b3MulAdd(ray.origin, hit.fraction, ray.translation);
+			ray.normal = b3RotateVector(transform.q, hit.normal);
+			ray.face_index = input_face_index(p_shape_id, object, hit.triangleIndex);
+		}
 	} else {
+		const b3Vec3 end = b3MulAdd(ctx.origin, ray.fraction, ctx.translation);
+		const b3AABB bounds{b3Min(ctx.origin, end), b3Max(ctx.origin, end)};
 		b3QueryHeightField(b3Shape_GetHeightField(p_shape_id), bounds, mesh_ray_triangle, &ctx);
 	}
 	return true;
