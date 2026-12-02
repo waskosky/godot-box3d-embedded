@@ -61,6 +61,11 @@ func _cycle() -> Dictionary:
 		record["identity_owner_ms" if index == 0 else "baked_owner_ms"] = (Time.get_ticks_usec() - start) / 1000.0
 	record.godot_static_loaded = OS.get_static_memory_usage()
 	await physics_frame
+	var same_samples := heights.duplicate()
+	start = Time.get_ticks_usec()
+	terrain.map_data = same_samples
+	record.unchanged_update_ms = (Time.get_ticks_usec() - start) / 1000.0
+	same_samples.clear()
 	heights.fill(0.5)
 	start = Time.get_ticks_usec()
 	terrain.map_data = heights

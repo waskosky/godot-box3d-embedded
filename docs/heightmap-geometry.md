@@ -40,7 +40,8 @@ After building the native addon, run the opt-in profile outside the regression s
 ```
 
 It times resource construction, an identity owner, a translated/rotated attachment,
-live replacement of the shared height data and cleanup. Rays verify the updated
+and two separate writes to shared height data: an equal copy (`unchanged_update_ms`)
+and a real edit (`shared_update_ms`). It also times cleanup. Rays verify the updated
 surface placement for both owners. `TERRAIN_PROFILE` contains machine-readable
 results. Godot static-memory values exclude Box3D/GPU allocations; use an external
 process-memory measurement too, and do not interpret retained capacity as a leak.
@@ -68,7 +69,9 @@ or scheduling behavior is changed by this diagnostic.
 
 Assigning a collision attachment its exact existing transform is a no-op: it
 keeps the fixture and any ongoing area overlap. Actually moving a transformed
-attachment, or replacing the height data, still rebuilds geometry synchronously.
+attachment, or changing the height data, still rebuilds geometry synchronously.
+Writing identical samples (including matching NaN holes) keeps the existing
+fixtures. Comparing an independent copy still costs a pass over the samples.
 When edits are local, batch them into one height-data update per affected tile;
 measure that update in the target browser before choosing tile dimensions.
 
