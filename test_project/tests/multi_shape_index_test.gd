@@ -88,11 +88,38 @@ func _run() -> void:
 		_check(body_state.get_contact_local_shape(contact_index) == 1, "contact reports the body's active second shape")
 		_check(body_state.get_contact_collider_shape(contact_index) == 1, "contact reports the ground's active second shape")
 
+	await _large_compound_changes()
 	if failures == 0:
 		print("RESULT: PASS - queries and contacts report multi-shape indices")
 	else:
 		print("RESULT: FAIL - ", failures, " multi-shape index assertion(s) failed")
 	quit(1 if failures > 0 else 0)
+
+
+func _large_compound_changes() -> void:
+	var box := BoxShape3D.new()
+	var body := PhysicsServer3D.body_create()
+	var space := root.world_3d.space
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_space(body, space)
+	for i in 66:
+		PhysicsServer3D.body_add_shape(body, box.get_rid(), Transform3D(Basis(), Vector3(i * 2, 0, 50)))
+	var query := PhysicsRayQueryParameters3D.create(Vector3(130, 2, 50), Vector3(130, -2, 50))
+	var state := root.world_3d.direct_space_state
+	await physics_frame
+	_check(state.intersect_ray(query).get("shape", -1) == 65, "large compound reports the last attachment")
+	PhysicsServer3D.body_remove_shape(body, 1)
+	PhysicsServer3D.body_set_shape_disabled(body, 64, true)
+	_check(state.intersect_ray(query).is_empty(), "retired compound fixture is not reported")
+	PhysicsServer3D.body_set_shape_disabled(body, 64, false)
+	_check(state.intersect_ray(query).get("shape", -1) == 64, "recreated fixture has its shifted slot")
+	PhysicsServer3D.body_set_space(body, RID())
+	PhysicsServer3D.body_set_space(body, space)
+	_check(state.intersect_ray(query).get("shape", -1) == 64, "reattaching restores the compound slot")
+	PhysicsServer3D.body_remove_shape(body, 0)
+	PhysicsServer3D.body_remove_shape(body, 0)
+	_check(state.intersect_ray(query).get("shape", -1) == 62, "shrinking below the index threshold preserves slots")
+	PhysicsServer3D.free_rid(body)
 
 
 func _add_box(owner: CollisionObject3D, position: Vector3, size: Vector3, disabled: bool) -> void:

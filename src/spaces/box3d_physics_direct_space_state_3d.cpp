@@ -157,14 +157,11 @@ struct RayContext {
 	b3Pos point{};
 	b3Vec3 normal{};
 	float fraction = 1.0f;
-	int32_t face_index = -1;
+	int32_t slot = -1;
+	int32_t triangle = -1;
 	b3Vec3 origin{};
 	b3Vec3 translation{};
 };
-
-int32_t input_face_index(b3ShapeId p_shape_id, Box3DShapedObjectImpl3D* p_object, int p_triangle) {
-	return p_object->get_input_face_index(p_shape_id, p_triangle);
-}
 
 float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, float p_fraction, uint64_t, int p_triangle, int, void* p_context) {
 	auto* ctx = static_cast<RayContext*>(p_context);
@@ -183,13 +180,14 @@ float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, floa
 	ctx->point = p_point;
 	ctx->normal = p_normal;
 	ctx->fraction = p_fraction;
-	ctx->face_index = input_face_index(p_shape_id, object, p_triangle);
+	ctx->slot = -1;
+	ctx->triangle = p_triangle;
 	return p_fraction;
 }
 
 struct MeshRayContext {
 	RayContext* ray;
-	Box3DShapedObjectImpl3D* object;
+	int32_t slot;
 	b3ShapeId shape;
 	b3Transform transform;
 	b3Vec3 origin;
@@ -222,7 +220,8 @@ bool mesh_ray_triangle(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_triangle, void*
 	ctx.ray->fraction = fraction;
 	ctx.ray->point = b3MulAdd(ctx.ray->origin, fraction, ctx.ray->translation);
 	ctx.ray->normal = b3RotateVector(ctx.transform.q, normal);
-	ctx.ray->face_index = input_face_index(ctx.shape, ctx.object, p_triangle);
+	ctx.ray->slot = ctx.slot;
+	ctx.ray->triangle = p_triangle;
 	return true;
 }
 
@@ -250,7 +249,7 @@ bool backface_ray_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 		return true;
 	}
 	const b3Transform transform = b3Body_GetTransform(body);
-	MeshRayContext ctx{&ray, object, p_shape_id, transform,
+	MeshRayContext ctx{&ray, slot, p_shape_id, transform,
 			b3InvTransformPoint(transform, ray.origin), b3InvRotateVector(transform.q, ray.translation)};
 	if (native_type == b3_meshShape) {
 		// Long oblique rays must traverse the mesh along the segment, not enumerate
@@ -264,7 +263,8 @@ bool backface_ray_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 			ray.fraction = hit.fraction;
 			ray.point = b3MulAdd(ray.origin, hit.fraction, ray.translation);
 			ray.normal = b3RotateVector(transform.q, hit.normal);
-			ray.face_index = input_face_index(p_shape_id, object, hit.triangleIndex);
+			ray.slot = slot;
+			ray.triangle = hit.triangleIndex;
 		}
 	} else {
 		const b3Vec3 end = b3MulAdd(ctx.origin, ray.fraction, ctx.translation);
@@ -530,8 +530,8 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	p_result->rid = object->get_rid();
 	p_result->collider_id = object->get_instance_id();
 	p_result->collider = engine_object(p_result->collider_id);
-	p_result->shape = object->find_shape_index(context.shape_id);
-	p_result->face_index = context.face_index;
+	p_result->shape = context.slot >= 0 ? context.slot : object->find_shape_index(context.shape_id);
+	p_result->face_index = object->get_input_face_index(p_result->shape, context.triangle);
 	return true;
 }
 

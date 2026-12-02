@@ -4,10 +4,12 @@
 
 #include "../shapes/box3d_shape_instance_3d.hpp"
 
+#include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 
 #include <box3d/id.h>
+#include <memory>
 
 class Box3DShapeImpl3D;
 
@@ -58,7 +60,7 @@ public:
 
 	int32_t find_shape_index(b3ShapeId p_shape_id) const;
 
-	int32_t get_input_face_index(b3ShapeId p_shape_id, int32_t p_triangle) const;
+	int32_t get_input_face_index(int32_t p_slot, int32_t p_triangle) const;
 
 	bool has_shape_id(int32_t p_index) const;
 
@@ -106,6 +108,10 @@ private:
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	LocalVector<Box3DShapeInstance3D> shapes;
+	// Small bodies need no allocation. Index live IDs on mutation, never on a query.
+	static constexpr uint32_t INDEXED_SHAPE_COUNT = 64;
+	using ShapeSlots = HashMap<uint64_t, int32_t>;
+	std::unique_ptr<ShapeSlots> shape_slots;
 
 	// Cached so the transform is available even while detached from a space (no body_id).
 	Transform3D cached_transform;

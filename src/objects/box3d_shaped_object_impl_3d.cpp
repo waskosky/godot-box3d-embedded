@@ -247,8 +247,14 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 		shape->remove_owner(this);
 	}
 	shapes.remove_at(p_index);
+	if (shapes.size() < INDEXED_SHAPE_COUNT) {
+		shape_slots.reset();
+	}
 	for (uint32_t i = p_index; i < shapes.size(); i++) {
 		shapes[i].set_index(i);
+		if (shape_slots && shapes[i].has_shape_id()) {
+			(*shape_slots)[b3StoreShapeId(shapes[i].get_shape_id())] = i;
+		}
 	}
 	_shapes_changed();
 }
@@ -306,6 +312,7 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 		}
 	}
 	shapes.clear();
+	shape_slots.reset();
 	_shapes_changed();
 }
 
@@ -351,6 +358,10 @@ b3ShapeId Box3DShapedObjectImpl3D::get_shape_id(int32_t p_index) const {
 int32_t Box3DShapedObjectImpl3D::find_shape_index(b3ShapeId p_shape_id) const {
 	// LocalVector can relocate its elements, so resolve the stable Box3D ID rather than
 	// storing shape-instance pointers as user data.
+	if (shape_slots) {
+		const int32_t* slot = shape_slots->getptr(b3StoreShapeId(p_shape_id));
+		return slot ? *slot : -1;
+	}
 	for (uint32_t i = 0; i < shapes.size(); i++) {
 		if (shapes[i].has_shape_id() && B3_ID_EQUALS(shapes[i].get_shape_id(), p_shape_id)) {
 			return (int32_t)i;
@@ -364,12 +375,12 @@ bool Box3DShapedObjectImpl3D::has_shape_id(int32_t p_index) const {
 	return shapes[p_index].has_shape_id();
 }
 
-int32_t Box3DShapedObjectImpl3D::get_input_face_index(b3ShapeId p_shape_id, int32_t p_triangle) const {
-	const int32_t index = find_shape_index(p_shape_id);
-	if (index < 0 || p_triangle < 0 || shapes[index].get_shape()->get_type() != PhysicsServer3D::SHAPE_CONCAVE_POLYGON) {
+int32_t Box3DShapedObjectImpl3D::get_input_face_index(int32_t p_slot, int32_t p_triangle) const {
+	if (p_triangle < 0 || p_slot < 0 || p_slot >= get_shape_count() ||
+			shapes[p_slot].get_shape()->get_type() != PhysicsServer3D::SHAPE_CONCAVE_POLYGON) {
 		return -1;
 	}
-	const Box3DShapeInstance3D& instance = shapes[index];
+	const Box3DShapeInstance3D& instance = shapes[p_slot];
 	if (instance.get_owned_mesh() != nullptr) {
 		return instance.get_owned_mesh_input_face(p_triangle);
 	}
@@ -445,6 +456,7 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 
 void Box3DShapedObjectImpl3D::_destroy_body_id() {
 	if (has_body_id()) {
+		shape_slots.reset();
 		for (auto& instance : shapes) {
 			instance.set_shape_id(b3_nullShapeId);
 		}
@@ -459,12 +471,27 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	}
 	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
+	if (B3_IS_NON_NULL(shape_id)) {
+		if (shape_slots) {
+			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_index());
+		} else if (shapes.size() >= INDEXED_SHAPE_COUNT) {
+			shape_slots = std::make_unique<ShapeSlots>();
+			for (const auto& instance : shapes) {
+				if (instance.has_shape_id()) {
+					shape_slots->insert(b3StoreShapeId(instance.get_shape_id()), instance.get_index());
+				}
+			}
+		}
+	}
 }
 
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
 		if (space != nullptr) {
 			space->remove_shape_overlaps(p_instance.get_shape_id());
+		}
+		if (shape_slots) {
+			shape_slots->erase(b3StoreShapeId(p_instance.get_shape_id()));
 		}
 		b3DestroyShape(p_instance.get_shape_id(), true);
 		p_instance.set_shape_id(b3_nullShapeId);
