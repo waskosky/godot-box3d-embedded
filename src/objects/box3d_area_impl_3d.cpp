@@ -74,7 +74,7 @@ void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Va
 			angular_damp = p_value;
 			break;
 		case PhysicsServer3D::AREA_PARAM_PRIORITY:
-			priority = p_value;
+			set_priority(p_value);
 			break;
 		default:
 			break;
@@ -85,6 +85,15 @@ bool Box3DAreaImpl3D::has_space_override() const {
 	return gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED ||
 			linear_damp_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED ||
 			angular_damp_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED;
+}
+
+void Box3DAreaImpl3D::set_priority(float p_priority) {
+	if (priority != p_priority) {
+		priority = p_priority;
+		if (get_space() != nullptr && has_space_override()) {
+			get_space()->update_area_override_membership(this);
+		}
+	}
 }
 
 void Box3DAreaImpl3D::_set_override_mode(OverrideMode& r_mode, OverrideMode p_mode) {

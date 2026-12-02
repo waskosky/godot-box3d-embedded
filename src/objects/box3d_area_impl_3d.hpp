@@ -45,7 +45,7 @@ public:
 
 	float get_priority() const { return priority; }
 
-	void set_priority(float p_priority) { priority = p_priority; }
+	void set_priority(float p_priority);
 
 	OverrideMode get_gravity_mode() const { return gravity_mode; }
 

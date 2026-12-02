@@ -133,6 +133,7 @@ private:
 	};
 
 	void _remove_sensor_pair(const SensorPairKey& p_key);
+	void _set_body_override(const RID& p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
 
 	void _call_body_queries();
 
@@ -158,7 +159,8 @@ private:
 	HashSet<Box3DBodyImpl3D*> bodies;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	HashSet<Box3DAreaImpl3D*> areas;
-	HashSet<Box3DAreaImpl3D*> override_areas;
+	// Populated on first overlap, removed on last. Lists stay in evaluation order.
+	HashMap<RID, LocalVector<Box3DAreaImpl3D*>> body_override_areas;
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;

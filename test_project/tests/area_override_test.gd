@@ -165,6 +165,16 @@ func _test_live_override_modes() -> void:
 	for frame in 4:
 		await physics_frame
 	_check(is_equal_approx(state.total_angular_damp, 7.0), "a reattached area uses its preconfigured override")
+	var initial_fixture := area.get_child(0) as CollisionShape3D
+	var second_fixture := CollisionShape3D.new()
+	second_fixture.shape = initial_fixture.shape
+	area.add_child(second_fixture)
+	for frame in 3:
+		await physics_frame
+	initial_fixture.disabled = true
+	for frame in 3:
+		await physics_frame
+	_check(is_equal_approx(state.total_angular_damp, 7.0), "losing one of two overlapping fixtures keeps the override")
 	area.free()
 	await physics_frame
 	_check(is_equal_approx(state.total_angular_damp, default_angular_damp), "freeing an active area restores damping")

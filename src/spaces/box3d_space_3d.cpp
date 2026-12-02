@@ -16,6 +16,16 @@
 
 namespace {
 constexpr int SUB_STEP_COUNT = 4;
+
+// Match Godot's priority order, including a deterministic tie-break.
+struct AreaPriorityComparator {
+	bool operator()(Box3DAreaImpl3D* p_a, Box3DAreaImpl3D* p_b) const {
+		if (p_a->get_priority() != p_b->get_priority()) {
+			return p_a->get_priority() > p_b->get_priority();
+		}
+		return p_a->get_rid().get_id() > p_b->get_rid().get_id();
+	}
+};
 } // namespace
 
 Box3DSpace3D::Box3DSpace3D() {
@@ -139,7 +149,6 @@ int32_t Box3DSpace3D::get_active_body_count() const {
 
 void Box3DSpace3D::register_area(Box3DAreaImpl3D* p_area) {
 	areas.insert(p_area);
-	update_area_override_membership(p_area);
 }
 
 void Box3DSpace3D::unregister_area(Box3DAreaImpl3D* p_area) {
@@ -147,7 +156,6 @@ void Box3DSpace3D::unregister_area(Box3DAreaImpl3D* p_area) {
 		return;
 	}
 
-	override_areas.erase(p_area);
 	_remove_object_from_overlaps(p_area);
 	p_area->clear_overlaps();
 }
@@ -157,10 +165,27 @@ void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
 	if (!areas.has(p_area)) {
 		return;
 	}
-	if (p_area->has_space_override()) {
-		override_areas.insert(p_area);
-	} else {
-		override_areas.erase(p_area);
+	const bool enabled = p_area->has_space_override();
+	for (const KeyValue<RID, int32_t>& overlap : p_area->get_overlaps()) {
+		if (Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key) != nullptr) {
+			_set_body_override(overlap.key, p_area, enabled);
+		}
+	}
+}
+
+void Box3DSpace3D::_set_body_override(const RID& p_body, Box3DAreaImpl3D* p_area, bool p_enabled) {
+	if (p_enabled) {
+		auto& list = body_override_areas[p_body];
+		if (!list.has(p_area)) {
+			list.push_back(p_area);
+		}
+		// Also called when the priority of an area already in the list changes.
+		list.sort_custom<AreaPriorityComparator>();
+	} else if (auto* list = body_override_areas.getptr(p_body)) {
+		list->erase(p_area);
+		if (list->is_empty()) {
+			body_override_areas.erase(p_body);
+		}
 	}
 }
 
@@ -184,6 +209,9 @@ void Box3DSpace3D::_remove_sensor_pair(const SensorPairKey& p_key) {
 	}
 	Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair->area);
 	if (area != nullptr && area->remove_overlap(pair->other)) {
+		if (!pair->other_is_area && area->has_space_override()) {
+			_set_body_override(pair->other, area, false);
+		}
 		_queue_area_event(*area, *pair, PhysicsServer3D::AREA_BODY_REMOVED);
 	}
 	sensor_pairs.erase(p_key);
@@ -258,32 +286,16 @@ void Box3DSpace3D::step(float p_step) {
 	b3World_GetJointEvents(world_id);
 }
 
-// Godot walks areas highest priority first, so a REPLACE there wins; ties stay stable.
-struct AreaPriorityComparator {
-	bool operator()(Box3DAreaImpl3D* p_a, Box3DAreaImpl3D* p_b) const {
-		if (p_a->get_priority() != p_b->get_priority()) {
-			return p_a->get_priority() > p_b->get_priority();
-		}
-		return p_a->get_rid().get_id() > p_b->get_rid().get_id();
-	}
-};
-
 Box3DSpace3D::AreaOverrides Box3DSpace3D::compute_area_overrides(Box3DBodyImpl3D* p_body) const {
 	AreaOverrides result;
-
-	LocalVector<Box3DAreaImpl3D*> overlapping;
-	for (Box3DAreaImpl3D* area : override_areas) {
-		if (area->get_overlaps().has(p_body->get_rid())) {
-			overlapping.push_back(area);
-		}
-	}
-	overlapping.sort_custom<AreaPriorityComparator>();
-
+	const auto* overlapping = body_override_areas.getptr(p_body->get_rid());
+	const uint32_t count = overlapping != nullptr ? overlapping->size() : 0;
 	bool gravity_done = false;
 	bool linear_done = false;
 	bool angular_done = false;
 
-	for (Box3DAreaImpl3D* area : overlapping) {
+	for (uint32_t i = 0; i < count; ++i) {
+		Box3DAreaImpl3D* area = (*overlapping)[i];
 		const PhysicsServer3D::AreaSpaceOverrideMode gravity_mode = area->get_gravity_mode();
 		if (!gravity_done && gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED) {
 			const Vector3 gravity = area->compute_gravity(p_body->get_transform().origin);
@@ -444,6 +456,9 @@ void Box3DSpace3D::_pull_sensor_events() {
 		sensor_pairs.insert({b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)}, pair);
 
 		if (area->add_overlap(pair.other)) {
+			if (!pair.other_is_area && area->has_space_override()) {
+				_set_body_override(pair.other, area, true);
+			}
 			_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 		}
 	}
