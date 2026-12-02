@@ -76,7 +76,7 @@ public:
 	void remove_shape_overlaps(b3ShapeId p_shape_id);
 
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
-	// then immediately drains every Box3D event array into the pending queues below.
+	// then consumes the transient body and sensor events used by the adapter.
 	void step(float p_step);
 
 	// Drains the pending queues, invoking every queued callable directly (this call *is*

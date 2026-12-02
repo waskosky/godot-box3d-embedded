@@ -22,6 +22,8 @@ func _run() -> void:
 	body.position = Vector3(0, 3, 0)
 	body.contact_monitor = true
 	body.max_contacts_reported = 8
+	var entered: Array[Node3D] = []
+	body.body_entered.connect(func(other: Node3D) -> void: entered.append(other))
 	body.can_sleep = false
 	var body_shape: CollisionShape3D = CollisionShape3D.new()
 	var sphere: SphereShape3D = SphereShape3D.new()
@@ -43,6 +45,7 @@ func _run() -> void:
 	var state: PhysicsDirectBodyState3D = PhysicsServer3D.body_get_direct_state(body.get_rid())
 	var count: int = state.get_contact_count()
 	_check(count > 0, "resting body reports at least one contact")
+	_check(entered == [ground], "Godot contact monitoring still signals the ground contact once")
 	_check(count <= 8, "reported contacts respect max_contacts_reported")
 	if count == 0:
 		_finish()

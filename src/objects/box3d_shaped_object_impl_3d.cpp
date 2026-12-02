@@ -46,7 +46,8 @@ b3ShapeId create_box3d_shape(
 	def.isSensor = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
 	def.enableSensorEvents = p_is_sensor || !is_concave;
-	def.enableContactEvents = !p_is_sensor;
+	// Godot contact monitoring reads touching manifolds directly. It doesn't consume
+	// Box3D's separate begin/end event stream; leave that opt-in stream disabled.
 	def.density = 1.0f;
 	def.baseMaterial = box3d_surface_material(p_friction, p_restitution);
 

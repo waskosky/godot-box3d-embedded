@@ -292,9 +292,6 @@ void Box3DSpace3D::step(float p_step) {
 		body->refresh_contacts();
 	}
 
-	// Drained only so Box3D's per-step event bookkeeping stays consistent; joint events are unused.
-	b3World_GetContactEvents(world_id);
-	b3World_GetJointEvents(world_id);
 }
 
 Box3DSpace3D::AreaOverrides Box3DSpace3D::compute_area_overrides(Box3DBodyImpl3D* p_body) const {
