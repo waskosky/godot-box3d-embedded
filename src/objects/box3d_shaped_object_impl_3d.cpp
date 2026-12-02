@@ -40,6 +40,8 @@ b3ShapeId create_box3d_shape(
 	const bool is_concave = (type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || type == PhysicsServer3D::SHAPE_HEIGHTMAP);
 
 	b3ShapeDef def = b3DefaultShapeDef();
+	// Attachment changes are synchronous; finalize once at the Godot operation boundary.
+	def.updateBodyMass = false;
 	// The body stores the Godot object. The fixture's userData is the space's
 	// sensor-overlap list head; it stays null unless this fixture overlaps a sensor.
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
@@ -227,7 +229,7 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 
 	if (has_body_id()) {
 		_create_shape_instance(shapes[shapes.size() - 1]);
-		_shapes_changed();
+		_finish_shape_mutation();
 	}
 }
 
@@ -250,7 +252,7 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	if (shapes.size() < INDEXED_SHAPE_COUNT) {
 		shape_slots.reset();
 	}
-	_shapes_changed();
+	_finish_shape_mutation();
 }
 
 void Box3DShapedObjectImpl3D::set_collision_layer(uint32_t p_layer) {
@@ -294,7 +296,7 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 	if (has_body_id()) {
 		_create_shape_instance(instance);
 	}
-	_shapes_changed();
+	_finish_shape_mutation();
 }
 
 void Box3DShapedObjectImpl3D::clear_shapes() {
@@ -307,7 +309,7 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 	}
 	shapes.clear();
 	shape_slots.reset();
-	_shapes_changed();
+	_finish_shape_mutation();
 }
 
 void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_shape) {
@@ -330,7 +332,7 @@ void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape
 		changed = true;
 	}
 	if (changed) {
-		_shapes_changed();
+		_finish_shape_mutation();
 	}
 }
 
@@ -409,7 +411,7 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 	if (instance.has_shape_id()) {
 		_destroy_shape_instance(instance);
 		_create_shape_instance(instance);
-		_shapes_changed();
+		_finish_shape_mutation();
 	}
 }
 
@@ -430,7 +432,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	} else if (has_body_id()) {
 		_create_shape_instance(instance);
 	}
-	_shapes_changed();
+	_finish_shape_mutation();
 }
 
 void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
@@ -463,7 +465,17 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 			_create_shape_instance(instance);
 		}
 	}
-	_shapes_changed();
+	_finish_shape_mutation();
+}
+
+void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
+	if (!has_body_id()) {
+		return;
+	}
+	// Kinematic/sensor extents are shape-derived too. Both they and rigid body
+	// mass properties must be current before the next Godot query, not next tick.
+	b3Body_ApplyMassFromShapes(body_id);
+	_apply_mass_overrides();
 }
 
 void Box3DShapedObjectImpl3D::_destroy_body_id() {
@@ -505,7 +517,7 @@ void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_in
 		if (shape_slots) {
 			shape_slots->erase(b3StoreShapeId(p_instance.get_shape_id()));
 		}
-		b3DestroyShape(p_instance.get_shape_id(), true);
+		b3DestroyShape(p_instance.get_shape_id(), false);
 		p_instance.set_shape_id(b3_nullShapeId);
 	}
 	// Box3D keeps a pointer to mesh data, so free the baked copy only after the shape.

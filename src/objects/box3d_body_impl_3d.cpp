@@ -79,8 +79,7 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.motionLocks.angularY = axis_lock_angular_y || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
 	def.motionLocks.angularZ = axis_lock_angular_z || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
 
-	// Mass data is not applied here: shape creation right after (rebuild_shapes) makes
-	// Box3D recompute it from shape density, so _shapes_changed() re-applies it then.
+	// rebuild_shapes() derives mass from the complete fixture set after attachment.
 	return b3CreateBody(p_world_id, &def);
 }
 
@@ -169,14 +168,17 @@ void Box3DBodyImpl3D::apply_mass_from_shapes() {
 }
 
 void Box3DBodyImpl3D::_refresh_mass_data() {
-	if (!has_body_id() ||
-			(mode != PhysicsServer3D::BODY_MODE_RIGID && mode != PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
+	if (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
+		_finish_shape_mutation();
+	}
+}
+
+void Box3DBodyImpl3D::_apply_mass_overrides() {
+	if (mode != PhysicsServer3D::BODY_MODE_RIGID && mode != PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
 		return;
 	}
-	// Godot bodies have an explicit mass (default 1.0) regardless of shape volume, so
-	// restore the pristine shape-derived data, scale its inertia to the explicit mass,
+	// Scale the freshly computed inertia to Godot's explicit mass (default 1.0),
 	// then layer any custom inertia/center on top.
-	b3Body_ApplyMassFromShapes(body_id);
 	b3MassData mass_data = b3Body_GetMassData(body_id);
 	if (mass_data.mass > 0.0f) {
 		const float scale = (float)mass / mass_data.mass;

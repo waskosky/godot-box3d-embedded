@@ -209,7 +209,7 @@ protected:
 
 	float _get_shape_restitution() const override { return (float)bounce; }
 
-	void _shapes_changed() override { _refresh_mass_data(); }
+	void _apply_mass_overrides() override;
 
 private:
 	void _update_material();

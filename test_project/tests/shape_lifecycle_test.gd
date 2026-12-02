@@ -12,6 +12,7 @@ func _run() -> void:
 	await _test_live_concave_update()
 	await _test_live_heightmap_update()
 	await _test_shape_attachment_mutations()
+	_test_compound_mass_before_step()
 	await _test_free_attached_shape_rid()
 
 	if failures == 0:
@@ -123,6 +124,27 @@ func _test_shape_attachment_mutations() -> void:
 	PhysicsServer3D.free_rid(second)
 	PhysicsServer3D.free_rid(first)
 	PhysicsServer3D.free_rid(body)
+
+
+func _test_compound_mass_before_step() -> void:
+	var body := PhysicsServer3D.body_create()
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.5)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 4.0)
+	PhysicsServer3D.body_add_shape(body, shape)
+	PhysicsServer3D.body_add_shape(body, shape, Transform3D(Basis(), Vector3(4, 0, 0)))
+	PhysicsServer3D.body_set_space(body, root.world_3d.space)
+	# No physics tick separates these checks: the finished compound must be observable now.
+	var state := PhysicsServer3D.body_get_direct_state(body)
+	_check(state.center_of_mass_local.is_equal_approx(Vector3(2, 0, 0)), "detached compound has its final center on attachment")
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE)
+	var inertia: Vector3 = PhysicsServer3D.body_get_param(body, PhysicsServer3D.BODY_PARAM_INERTIA)
+	var axial := 4.0 * (4.0 + 4.0) / 12.0
+	_check(inertia.is_equal_approx(Vector3(axial, axial + 16, axial + 16)), "shared resize updates explicit-mass inertia immediately")
+	PhysicsServer3D.body_set_shape_disabled(body, 0, true)
+	_check(state.center_of_mass_local.is_equal_approx(Vector3(4, 0, 0)), "disabling a fixture immediately moves the center")
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
 
 
 func _test_free_attached_shape_rid() -> void:
