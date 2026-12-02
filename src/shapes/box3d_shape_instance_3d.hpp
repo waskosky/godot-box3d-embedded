@@ -43,9 +43,9 @@ public:
 
 	bool has_shape_id() const { return B3_IS_NON_NULL(shape_id); }
 
-	uint32_t get_index() const { return index; }
+	uint64_t get_attachment_order() const { return attachment_order; }
 
-	void set_index(uint32_t p_index) { index = p_index; }
+	void set_attachment_order(uint64_t p_order) { attachment_order = p_order; }
 
 	// Set when a trimesh instance needs its local transform baked into its own mesh copy.
 	b3MeshData* get_owned_mesh() const { return owned_mesh; }
@@ -69,6 +69,7 @@ private:
 	b3ShapeId shape_id = b3_nullShapeId;
 	b3MeshData* owned_mesh = nullptr;
 	LocalVector<int32_t> owned_mesh_input_faces;
-	uint32_t index = 0;
+	// Monotonic within the owner's array, even when earlier attachments are removed.
+	uint64_t attachment_order = 0;
 	bool disabled = false;
 };

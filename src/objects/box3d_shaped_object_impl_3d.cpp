@@ -222,7 +222,7 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 	p_shape->add_owner(this);
 	Box3DShapeInstance3D instance(p_shape, p_transform);
 	instance.set_disabled(p_disabled);
-	instance.set_index((uint32_t)shapes.size());
+	instance.set_attachment_order(shapes.is_empty() ? 0 : shapes[shapes.size() - 1].get_attachment_order() + 1);
 	shapes.push_back(instance);
 
 	if (has_body_id()) {
@@ -249,12 +249,6 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	shapes.remove_at(p_index);
 	if (shapes.size() < INDEXED_SHAPE_COUNT) {
 		shape_slots.reset();
-	}
-	for (uint32_t i = p_index; i < shapes.size(); i++) {
-		shapes[i].set_index(i);
-		if (shape_slots && shapes[i].has_shape_id()) {
-			(*shape_slots)[b3StoreShapeId(shapes[i].get_shape_id())] = i;
-		}
 	}
 	_shapes_changed();
 }
@@ -359,8 +353,26 @@ int32_t Box3DShapedObjectImpl3D::find_shape_index(b3ShapeId p_shape_id) const {
 	// LocalVector can relocate its elements, so resolve the stable Box3D ID rather than
 	// storing shape-instance pointers as user data.
 	if (shape_slots) {
-		const int32_t* slot = shape_slots->getptr(b3StoreShapeId(p_shape_id));
-		return slot ? *slot : -1;
+		const uint64_t* order = shape_slots->getptr(b3StoreShapeId(p_shape_id));
+		if (!order) {
+			return -1;
+		}
+		// Dense compounds (including front removals) resolve directly. Interior
+		// removals leave gaps in the ordered keys, not thousands of stale indices.
+		const uint64_t guess = *order - shapes[0].get_attachment_order();
+		if (guess < shapes.size() && shapes[(uint32_t)guess].get_attachment_order() == *order) {
+			return (int32_t)guess;
+		}
+		uint32_t lo = 0, hi = shapes.size();
+		while (lo < hi) {
+			const uint32_t mid = lo + (hi - lo) / 2;
+			if (shapes[mid].get_attachment_order() < *order) {
+				lo = mid + 1;
+			} else {
+				hi = mid;
+			}
+		}
+		return lo < shapes.size() && shapes[lo].get_attachment_order() == *order ? (int32_t)lo : -1;
 	}
 	for (uint32_t i = 0; i < shapes.size(); i++) {
 		if (shapes[i].has_shape_id() && B3_ID_EQUALS(shapes[i].get_shape_id(), p_shape_id)) {
@@ -473,12 +485,12 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
 		if (shape_slots) {
-			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_index());
+			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_attachment_order());
 		} else if (shapes.size() >= INDEXED_SHAPE_COUNT) {
 			shape_slots = std::make_unique<ShapeSlots>();
 			for (const auto& instance : shapes) {
 				if (instance.has_shape_id()) {
-					shape_slots->insert(b3StoreShapeId(instance.get_shape_id()), instance.get_index());
+					shape_slots->insert(b3StoreShapeId(instance.get_shape_id()), instance.get_attachment_order());
 				}
 			}
 		}

@@ -110,7 +110,7 @@ private:
 	LocalVector<Box3DShapeInstance3D> shapes;
 	// Small bodies need no allocation. Index live IDs on mutation, never on a query.
 	static constexpr uint32_t INDEXED_SHAPE_COUNT = 64;
-	using ShapeSlots = HashMap<uint64_t, int32_t>;
+	using ShapeSlots = HashMap<uint64_t, uint64_t>; // Native ID -> stable attachment order.
 	std::unique_ptr<ShapeSlots> shape_slots;
 
 	// Cached so the transform is available even while detached from a space (no body_id).
