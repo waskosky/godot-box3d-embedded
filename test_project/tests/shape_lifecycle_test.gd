@@ -150,11 +150,21 @@ func _test_compound_mass_before_step() -> void:
 func _test_free_attached_shape_rid() -> void:
 	var body: RID = PhysicsServer3D.body_create()
 	var shape: RID = PhysicsServer3D.sphere_shape_create()
+	var survivor: RID = PhysicsServer3D.sphere_shape_create()
 	PhysicsServer3D.shape_set_data(shape, 0.5)
+	PhysicsServer3D.shape_set_data(survivor, 0.5)
 	PhysicsServer3D.body_add_shape(body, shape)
+	PhysicsServer3D.body_add_shape(body, survivor, Transform3D(Basis(), Vector3(4, 0, 0)))
 	PhysicsServer3D.body_add_shape(body, shape, Transform3D(Basis(), Vector3(0, 2, 0)))
+	PhysicsServer3D.body_add_shape(body, survivor, Transform3D(Basis(), Vector3(8, 0, 0)))
+	PhysicsServer3D.body_set_space(body, root.world_3d.space)
 
 	PhysicsServer3D.free_rid(shape)
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(8, 2, 0), Vector3(8, -2, 0))
+	var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(hit.get("rid", RID()) == body and hit.get("shape", -1) == 1, "freeing interleaved attachments preserves surviving slot order")
+	_check(PhysicsServer3D.body_get_direct_state(body).center_of_mass_local.is_equal_approx(Vector3(6, 0, 0)), "survivor mass is immediately current")
+	PhysicsServer3D.free_rid(survivor)
 	_check(PhysicsServer3D.body_get_shape_count(body) == 0, "freeing an attached shape removes every reference")
 	PhysicsServer3D.free_rid(body)
 

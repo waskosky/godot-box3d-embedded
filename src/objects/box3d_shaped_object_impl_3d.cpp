@@ -234,11 +234,30 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 }
 
 void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
+	// Freeing a shared resource is one synchronous operation per owner. Keep the
+	// old reverse fixture/exit order, then compact the surviving slots just once.
+	uint32_t first = shapes.size();
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		if (shapes[i].get_shape() == p_shape) {
-			remove_shape(i);
+			_destroy_shape_instance(shapes[i]);
+			shapes[i].get_shape()->remove_owner(this);
+			first = (uint32_t)i;
 		}
 	}
+	if (first == shapes.size()) {
+		return;
+	}
+	uint32_t write = first;
+	for (uint32_t read = first + 1; read < shapes.size(); ++read) {
+		if (shapes[read].get_shape() != p_shape) {
+			shapes[write++] = shapes[read];
+		}
+	}
+	shapes.resize(write);
+	if (write < INDEXED_SHAPE_COUNT) {
+		shape_slots.reset();
+	}
+	_finish_shape_mutation();
 }
 
 void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
