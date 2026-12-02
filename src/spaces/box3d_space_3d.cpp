@@ -534,8 +534,11 @@ void Box3DSpace3D::_call_body_queries() {
 		}
 		// Godot syncs every awake body, not just ones Box3D reported as moved: nodes like
 		// VehicleBody3D drive themselves from this callback and would never start moving.
+		if (body->is_sleeping() && !body->needs_state_sync()) {
+			continue;
+		}
 		const Callable sync_callback = body->get_state_sync_callback();
-		if (!sync_callback.is_valid() || (body->is_sleeping() && !body->needs_state_sync())) {
+		if (!sync_callback.is_valid()) {
 			continue;
 		}
 		// Consume this notification before user code can move the body or queue a new one.
