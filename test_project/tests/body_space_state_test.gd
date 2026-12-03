@@ -89,6 +89,8 @@ func _run() -> void:
 		body = _body(mode)
 		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
 		_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "sleep can be configured before attachment")
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(10, 20, 30)))
+		_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "initial detached placement does not wake")
 		PhysicsServer3D.body_set_space(body, home)
 		for tick in 3: await physics_frame
 		_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "initial rigid sleeper remains asleep")
@@ -125,11 +127,17 @@ func _run() -> void:
 	_motion(node.get_rid(), linear, angular, "node disable/re-enable")
 	node.free()
 	node = _node()
+	var parent := Node3D.new()
+	parent.position = Vector3(10, 20, 30)
+	root.add_child(parent)
+	node.position = Vector3(1, 2, 3)
 	node.sleeping = true
-	root.add_child(node)
+	parent.add_child(node)
 	for tick in 3: await physics_frame
-	_check(PhysicsServer3D.body_get_state(node.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING), "node starts asleep")
+	_check(PhysicsServer3D.body_get_state(node.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING), "node starts asleep under a translated parent")
+	_check(node.global_position.is_equal_approx(Vector3(11, 22, 33)), "initial sleeping node keeps its placement")
 	node.free()
+	parent.free()
 	PhysicsServer3D.free_rid(other)
 	PhysicsServer3D.free_rid(shape)
 	if failures == 0:

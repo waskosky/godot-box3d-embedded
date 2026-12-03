@@ -146,7 +146,7 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	target_driven = false;
 
 	// Box3D leaves a transformed body asleep; compare native poses to ignore rotation round-off.
-	const bool sleeping_rigid = (mode == PhysicsServer3D::BODY_MODE_RIGID ||
+	const bool sleeping_rigid = has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID ||
 			mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) && is_sleeping();
 	const Transform3D previous_pose = sleeping_rigid ? get_transform() : Transform3D();
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
