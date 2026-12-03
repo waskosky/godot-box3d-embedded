@@ -131,13 +131,20 @@ The workload fixture uses these interfaces both to select its query-string profi
 Copy `web_smoke_project` into an ignored build directory, change that copy's Web preset to the settings above, exclude its addon, and export with the freshly built custom ZIP. Keep the scene and physics assertions unchanged. The fixture's bundled descriptor is Web-only: use `--recovery-mode` for a headless export, or install your matching native addon before importing it in the editor. Then run:
 
 ```sh
-.venv/bin/python -m pip install playwright==1.61.0
+.venv/bin/python -m pip install playwright==1.65.2
 .venv/bin/python -m playwright install chromium
 .venv/bin/python scripts/run_web_smoke.py --dir /path/to/export \
   --browser chromium --screenshot build/static-smoke-chromium.png
 ```
 
 Require active `Box3DPhysicsServer3D`, extension registration, rigid settling, areas, hinges, terrain/mesh geometry, separation rays, character support, animated platforms, and direct queries. The mesh checks exercise the readback path used when creating collision geometry. Inspect the final frame. Repeat in the other browsers the host intends to support; a longer timeout diagnoses slow startup but does not establish an acceptable loading budget.
+
+Use current browser builds for qualification. Playwright 1.61.x bundled Chromium
+149.0.7827.55, which has a [documented shared-memory growth regression](https://github.com/emscripten-core/emscripten/issues/27084)
+when starting workers. The fixed Chrome 149 release is 149.0.7827.196; the
+current CI pin is Playwright 1.65.2. Record actual browser/tool versions with
+results. Increasing initial memory or reducing physics workers can hide this
+browser defect and is not an engine correction.
 
 Retain the source commit, dependency pins, compiler version, host build flags, patch and archive hashes, template hash, and browser results together. A successful archive build alone does not qualify the host. Keep the previous template until the new candidate passes the host's acceptance checks. Applications with a native authority must coordinate the matching physics revision separately.
 

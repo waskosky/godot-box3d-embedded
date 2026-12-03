@@ -94,7 +94,7 @@ jobs:
       GODOT_VERSION: 4.7-stable
       GODOT_ZIP_NAME: Godot_v4.7-stable_linux.x86_64
       GODOT_SHA512: b639ca9c1ddea39bb3df89bd5283a51ca6047467abe6b25e9436566f2b2082ede633025073989ecf39c7d5d3c2493d80ea13e3af6dd5e261bbf89e462d6d2214
-      PLAYWRIGHT_VERSION: 1.61.0
+      PLAYWRIGHT_VERSION: 1.65.2
     steps:
       - uses: actions/checkout@v7
 

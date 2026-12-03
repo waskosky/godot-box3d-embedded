@@ -9,6 +9,7 @@ import os
 import socket
 import threading
 import time
+from importlib.metadata import version
 from pathlib import Path
 
 
@@ -103,6 +104,7 @@ def main() -> int:
     physics_pass_at: float | None = None
     result_frame_at: float | None = None
     observation_seconds = 0.0
+    browser_version: str | None = None
     try:
         with sync_playwright() as playwright:
             launch_options: dict[str, object] = {"headless": not args.headed}
@@ -111,6 +113,7 @@ def main() -> int:
             if args.browser_executable:
                 launch_options["executable_path"] = args.browser_executable
             browser = getattr(playwright, args.browser).launch(**launch_options)
+            browser_version = browser.version
             page = browser.new_page(viewport={"width": 1280, "height": 720})
 
             def handle_console(message: object) -> None:
@@ -131,7 +134,7 @@ def main() -> int:
                     console_lines.append(text)
 
             page.on("console", handle_console)
-            page.on("pageerror", lambda error: errors.append(f"pageerror: {error}"))
+            page.on("pageerror", lambda error: errors.append(f"pageerror: {error.stack or error}"))
             for attempt in range(args.reloads + 1):
                 console_lines.clear()
                 errors.clear()
@@ -180,6 +183,8 @@ def main() -> int:
     required = required_checks(console_lines)
     result = {
         "browser": args.browser,
+        "browser_version": browser_version,
+        "playwright_version": version("playwright"),
         "headed": args.headed,
         "software_gl": os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1",
         "ok": len(loads) == args.reloads + 1 and all(load["ok"] for load in loads) and not errors,

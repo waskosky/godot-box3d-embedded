@@ -9,6 +9,7 @@ import os
 import platform
 import threading
 import time
+from importlib.metadata import version
 from pathlib import Path
 
 from run_web_smoke import SmokeHandler, required_checks
@@ -71,7 +72,7 @@ def main() -> int:
     samples: list[dict] = []
     lines: list[str] = []
     result: dict = {}
-    report: dict = {"browser": args.browser, "headed": args.headed, "host": platform.platform(), "profile": args.profile, "browser_args": args.browser_arg,
+    report: dict = {"browser": args.browser, "playwright_version": version("playwright"), "headed": args.headed, "host": platform.platform(), "profile": args.profile, "browser_args": args.browser_arg,
                     "software_gl": os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1",
                     "cache_state": "warm-after-smoke" if args.warmup else "fresh-browser-context",
                     "host_cpu_count": os.cpu_count(), "host_load_average_start": os.getloadavg() if hasattr(os, "getloadavg") else None}
@@ -91,7 +92,7 @@ def main() -> int:
             report["browser_version"] = browser.version
             page = browser.new_page(viewport={"width": 1280, "height": 720})
             page.add_init_script(f"({PAGE_TIMING})({json.dumps(args.probe_input)})")
-            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
 
             def console(message: object) -> None:
                 line = message.text

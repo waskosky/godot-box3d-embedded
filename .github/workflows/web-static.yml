@@ -58,7 +58,7 @@ jobs:
           printf '%s  %s\n' "$GODOT_SHA512" "$RUNNER_TEMP/godot.zip" | sha512sum --check -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
-          .venv/bin/python -m pip install playwright==1.61.0
+          .venv/bin/python -m pip install playwright==1.65.2
           .venv/bin/python -m playwright install --with-deps chromium firefox
 
       - name: Export both profiles and run physics smoke
