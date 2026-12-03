@@ -86,6 +86,66 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Body lifecycle and sleep contracts
+
+The advancing source preserves live linear/angular velocity and sleep state
+across space detachment, reattachment and transfer. This also covers ordinary
+`RigidBody3D` remove/re-add and disable/re-enable. Detached edits are retained;
+restoring a body no longer replays its last velocity setter instead of its
+current simulated motion. State is captured at teardown, not copied every tick.
+Velocities are restored after fixture/mass reconstruction so an offset center
+of mass cannot change them a second time.
+
+Initial sleeping bodies can be placed under translated parents without waking
+before attachment. Actual pose changes to an attached sleeper still wake it.
+Mode changes and disabling sleep do not retain an obsolete detached sleep flag.
+The [lifecycle regression](../test_project/tests/body_space_state_test.gd)
+covers these transitions. The existing force-step test now expects velocity
+continuity rather than the former reset on reattachment.
+
+Explicit non-negligible constant-force/torque setters wake sleepers, including
+same-value writes. The three additive APIs wake even for a zero addition, as
+Godot's server/direct-state APIs do. Clearing a setter to zero does not wake.
+Persistent integration itself remains non-waking so a steady load does not keep
+a settled body active forever. Both server and direct-state paths share the
+[load-wake regression](../test_project/tests/constant_load_wake_test.gd).
+Editing a detached sleeper's nonzero load also marks it awake for attachment.
+
+Direct force-integration callbacks now stop on settled sleepers, while retaining
+the final sleep notification for force-only, sync-only and combined subscribers.
+The [callback regression](../test_project/tests/body_callback_sleep_test.gd)
+checks explicit wake, stationary awake bodies, ordering, callback removal,
+`integrate_forces()` on a sleeper and transfer/deletion during integration.
+Existing userdata-cleanup safety remains intact; see
+[callback lifecycle](callback-lifecycle.md#sleep-eligibility).
+
+The same browser scene has three required behavior checks: `Body space
+motion/sleep`, `Persistent load wake/sleep`, and `Direct callback sleep
+eligibility`. These are functional regressions, not timing gates. Avoiding
+unwanted simulation/callbacks is useful work reduction, not a measured
+whole-frame speedup. Native solver settings, worker defaults and dependency pins
+are unchanged. Older static templates do not contain these corrections.
+
+The immutable runtime/test/fixture source is
+[`d74dcc3`](https://github.com/waskosky/godot-box3d-embedded/commit/d74dcc378b6c7d52a7a04f67a1ca132309700f69).
+Local Intel macOS validation passed all 62 standard headless physics tests.
+A fresh ordinary Release extension exported from that clean source passed all
+27 required checks in headed desktop Chromium and Firefox with no errors.
+These are functional results, not device, visual or application-budget gates.
+
+[Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214273073)
+has passed Linux, Windows, minimum-Godot, UBSan runtime and sanitizer compilation.
+Linux logs independently confirm 62/62 physics tests and 774/774 native CCD
+controls. The universal macOS build is still running; GitHub cancelled the
+macOS ASan job before any steps, reporting hosted ARM capacity constraints.
+This is not a fully green native matrix or new ASan runtime qualification.
+
+The [ordinary Web workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214279219)
+is still building its fresh templates. Matching new static worker-main hosts
+and browser results are also pending; do not qualify an old static host using
+the ordinary-extension results. The following documentation-only snapshot does
+not change the tested runtime, fixture or build inputs.
+
 ## Area-gravity integration and unchanged mass settings
 
 The advancing source corrects area gravity's former per-tick velocity write.

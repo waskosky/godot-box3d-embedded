@@ -45,3 +45,26 @@ performance budgets remain separate qualification gates.
 Two callback-allocation experiments were not retained because their browser
 results did not justify a general performance claim. This correction preserves
 the existing `callv` path; it is a lifecycle fix, not a claimed speedup.
+
+## Sleep eligibility
+
+The advancing body-lifecycle correction also gates the direct force-integration
+callback, not just state sync, on awake bodies or a pending final body event.
+Previously a settled sleeper still ran its direct integration callback every
+tick; a callback calling `state.integrate_forces()` could even wake it again.
+This concerns `body_set_force_integration_callback`, not a claim that every
+ordinary `RigidBody3D._integrate_forces()` was running while asleep.
+
+Native move/sleep events request a final notification when either callback is
+registered. Pending work is consumed before dispatch, including force-only
+subscriptions. Integration still precedes sync, including when integration puts
+the body to sleep. Stationary awake bodies retain their callbacks. The existing
+RID/space check still happens after argument/userdata cleanup, so transfer or
+deletion cannot cause stale old-space sync.
+
+The [sleep regression](../test_project/tests/body_callback_sleep_test.gd) covers
+both callbacks separately and together, final notifications, explicit waking,
+unregistration and mutation. The browser smoke requires
+`Direct callback sleep eligibility: PASS`. This removes unnecessary calls and
+their script/allocation work; no whole-frame performance percentage is claimed.
+Use matching new builds, not the historical bundles linked above, to test it.
