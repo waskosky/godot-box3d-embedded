@@ -134,17 +134,47 @@ A fresh ordinary Release extension exported from that clean source passed all
 These are functional results, not device, visual or application-budget gates.
 
 [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214273073)
-has passed Linux, Windows, minimum-Godot, UBSan runtime and sanitizer compilation.
-Linux logs independently confirm 62/62 physics tests and 774/774 native CCD
-controls. The universal macOS build is still running; GitHub cancelled the
-macOS ASan job before any steps, reporting hosted ARM capacity constraints.
-This is not a fully green native matrix or new ASan runtime qualification.
+passed Linux, Windows, universal macOS, minimum Godot, ASan runtime, UBSan runtime
+and sanitizer compilation. Linux and ASan logs independently confirm 62/62
+physics tests and 774/774 native CCD controls. GitHub cancelled the first ASan
+attempt before any steps because of hosted ARM capacity; the single retry
+passed, and the complete native workflow is green.
 
-The [ordinary Web workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214279219)
-is still building its fresh templates. Matching new static worker-main hosts
-and browser results are also pending; do not qualify an old static host using
-the ordinary-extension results. The following documentation-only snapshot does
-not change the tested runtime, fixture or build inputs.
+The [ordinary Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214279219)
+passed and produced `godot-box3d-web-release`. Its checksum, all five packaged
+binary/template entries and clean source/native-fork receipts independently
+verify. The actual packaged Release host/extension passed all 27 checks in both
+local browsers and [current-browser Linux requalification](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47229671520).
+Archive SHA-256: `722397a496dc4e5fba9a24b4814a92a84634c54e0a549b0e681256d79b2f7791`.
+
+The [matching static build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47221737842)
+produced freshly linked Release and Debug hosts. Its original browser stage
+failed in Chromium 149.0.7827.55, exposing a documented shared-memory-growth
+browser regression rather than a physics assertion failure. With the **unchanged
+template archives**, [current-browser requalification](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47228158429)
+passed all 27 checks in Release/Debug on Chromium 159.0.8154.6 and Firefox 159.0.
+Both Release workloads completed six cycles with stable cleanup counts. Local
+headed Release/Debug checks also passed on both browsers. The checksum, all six
+artifacts, native pin/repository, build inputs, fixture hashes and actual Release
+Wasm/template identity independently verify.
+Archive SHA-256: `bf6a6f11dc5485594b78c8d2fd9b1299332fb08a9e7136382070e08e0b3b95bc`.
+
+CI/browser instructions now pin Playwright 1.65.2 (Python 3.10+); browser reports
+record actual browser/tool versions. No memory-growth workaround, larger initial
+heap, worker reduction or toolchain change was retained. See the
+[browser compatibility note](static-embedding.md#validate-the-exact-candidate).
+The replay controllers retain identical runtime, fixtures and build inputs to
+`d74dcc3`; their export SHA labels inherit the dispatch controller's `GITHUB_SHA`.
+Independent verification checks the immutable build source and actual fixture/
+template hashes separately rather than mistaking that controller label for a
+newly compiled engine.
+
+Keep each archive, checksum, build receipt and browser reports together. These
+are development functional/software-GL results, not physical-device, visual or
+application-budget certification. The subsequent documentation and browser-tool
+updates do not change the qualified runtime, fixture, native pin or build inputs.
+Published preview assets were not replaced by this work; no release or consumer
+deployment was performed.
 
 ## Area-gravity integration and unchanged mass settings
 

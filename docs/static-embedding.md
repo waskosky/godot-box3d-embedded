@@ -128,7 +128,7 @@ The workload fixture uses these interfaces both to select its query-string profi
 
 ## Validate the exact candidate
 
-Copy `web_smoke_project` into an ignored build directory, change that copy's Web preset to the settings above, exclude its addon, and export with the freshly built custom ZIP. Keep the scene and physics assertions unchanged. The fixture's bundled descriptor is Web-only: use `--recovery-mode` for a headless export, or install your matching native addon before importing it in the editor. Then run:
+Copy `web_smoke_project` into an ignored build directory, change that copy's Web preset to the settings above, exclude its addon, and export with the freshly built custom ZIP. Keep the scene and physics assertions unchanged. The fixture's bundled descriptor is Web-only: use `--recovery-mode` for a headless export, or install your matching native addon before importing it in the editor. Use Python 3.10+ for the browser-test environment, then run:
 
 ```sh
 .venv/bin/python -m pip install playwright==1.65.2

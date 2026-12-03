@@ -105,10 +105,10 @@ cp bin/web/*.wasm web_smoke_project/addons/godot-box3d/bin/web/
   ../build/web-smoke-release/index.html
 ```
 
-For the automated browser assertion:
+For the automated browser assertion, use Python 3.10+ in the browser-test environment:
 
 ```bash
-.venv/bin/python -m pip install playwright
+.venv/bin/python -m pip install playwright==1.65.2
 .venv/bin/python -m playwright install chromium
 .venv/bin/python scripts/run_web_smoke.py \
   --dir build/web-smoke-release \
