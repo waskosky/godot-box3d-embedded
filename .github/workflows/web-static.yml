@@ -1,4 +1,4 @@
-name: Static Web archive browser requalification
+name: Ordinary Web archive browser requalification
 
 on:
   workflow_dispatch:
@@ -29,9 +29,11 @@ jobs:
           sudo apt-get install -y -qq unzip xvfb libgl1-mesa-dri libglx-mesa0
           python -m pip install playwright==1.65.2
           python -m playwright install --with-deps chromium firefox
-          gh run download 47221737842 --repo "$GITHUB_REPOSITORY" \
-            --name godot-box3d-embedded-static-web --dir downloaded
-          unzip -q downloaded/dist/web-static-templates/godot-box3d-embedded-static-web.zip -d templates
+          gh run download 47214279219 --repo "$GITHUB_REPOSITORY" \
+            --name godot-box3d-web-release --dir downloaded
+          unzip -q downloaded/godot-box3d-web-release.zip -d bundle
+          mkdir -p bin/web
+          cp bundle/godot-box3d-web/addons/godot-box3d/bin/web/*.wasm bin/web/
           mkdir -p "$RUNNER_TEMP/godot"
           curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" \
             "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/${GODOT_ARCHIVE}.zip"
@@ -40,25 +42,18 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
       - name: Qualify the unmodified archives in current browsers
         run: |
-          for target in release debug; do
-            python scripts/export_web_smoke.py \
-              --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" \
-              --profile static --target "$target" \
-              --template "templates/templates/godot-box3d-static-web-$target.zip" \
-              --output "build/static-web-$target"
-            for browser in chromium firefox; do
-              xvfb-run -a python scripts/run_web_smoke.py --headed --timeout 180 \
-                --dir "build/static-web-$target" --browser "$browser" \
-                --output "build/diagnostics/$target-$browser.json"
-            done
-          done
+          python scripts/export_web_smoke.py \
+            --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" \
+            --profile extension --target release \
+            --template bundle/godot-box3d-web/web-export-templates/godot-box3d-web-release.zip \
+            --output build/ordinary-web-release
           for browser in chromium firefox; do
-            xvfb-run -a python scripts/run_web_stress.py --headed \
-              --dir build/static-web-release --browser "$browser" \
-              --output "build/diagnostics/workload-$browser.json"
+            xvfb-run -a python scripts/run_web_smoke.py --headed --timeout 180 \
+              --dir build/ordinary-web-release --browser "$browser" \
+              --output "build/diagnostics/release-$browser.json"
           done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: static-web-browser-requalification
+          name: ordinary-web-browser-requalification
           path: build/diagnostics
