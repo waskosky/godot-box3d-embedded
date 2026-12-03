@@ -1,0 +1,59 @@
+name: Static Web worker diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GH_TOKEN: ${{ github.token }}
+      GODOT_ARCHIVE: Godot_v4.7-stable_linux.x86_64
+      GODOT_SHA512: b639ca9c1ddea39bb3df89bd5283a51ca6047467abe6b25e9436566f2b2082ede633025073989ecf39c7d5d3c2493d80ea13e3af6dd5e261bbf89e462d6d2214
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install diagnostic tools and matching templates
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip xvfb libgl1-mesa-dri libglx-mesa0
+          python -m pip install playwright==1.61.0
+          python -m playwright install --with-deps chromium firefox
+          gh run download 47221737842 --repo "$GITHUB_REPOSITORY" \
+            --name godot-box3d-embedded-static-web --dir downloaded
+          unzip -q downloaded/dist/web-static-templates/godot-box3d-embedded-static-web.zip -d templates
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+            "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/${GODOT_ARCHIVE}.zip"
+          printf '%s  %s\n' "$GODOT_SHA512" "$RUNNER_TEMP/godot.zip" | sha512sum --check -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
+      - name: Compare worker counts without recompiling
+        run: |
+          for workers in 8 1 4; do
+            python scripts/export_web_smoke.py \
+              --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" \
+              --profile static --workers "$workers" \
+              --template templates/templates/godot-box3d-static-web-release.zip \
+              --output "build/probe-$workers"
+            xvfb-run -a python scripts/probe_web_workers.py --dir "build/probe-$workers" \
+              --output "build/diagnostics/chromium-$workers.json"
+          done
+          python scripts/export_web_smoke.py \
+            --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" --profile static --workers 8 \
+            --template templates/templates/godot-box3d-static-web-release.zip --output build/probe-firefox
+          xvfb-run -a python scripts/probe_web_workers.py --dir build/probe-firefox --browser firefox \
+            --output build/diagnostics/firefox-8.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: static-worker-diagnostics
+          path: build/diagnostics
