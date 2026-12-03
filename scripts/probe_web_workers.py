@@ -17,6 +17,8 @@ parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--browser", choices=("chromium", "firefox"), default="chromium")
 parser.add_argument("--timeout", type=float, default=90)
 parser.add_argument("--resync-mailbox", action="store_true")
+parser.add_argument("--startup-grow", action="store_true")
+parser.add_argument("--refresh-worker-load", action="store_true")
 args = parser.parse_args()
 
 # Instrument only the disposable generated glue, including copies loaded in
@@ -53,6 +55,21 @@ if (pthread_ptr / 4 >= HEAP32.length) {
 }
 """.replace("RESYNC_OPERATION", "wasmMemory.grow(0); updateMemoryViews();" if args.resync_mailbox else "")
 text = text.replace(needle, needle + mailbox_probe)
+if args.startup_grow:
+    needle = 'else if(cmd==="run"){'
+    assert text.count(needle) == 1
+    text = text.replace(needle, needle + """
+        growMemViews();
+        if (msgData.pthread_ptr + 256 > HEAP8.length) {
+            console.error('STARTUP_BEFORE ' + JSON.stringify({pointer:msgData.pthread_ptr,bytes:HEAP8.length}));
+            wasmMemory.grow(1); updateMemoryViews();
+            console.error('STARTUP_AFTER ' + JSON.stringify({pointer:msgData.pthread_ptr,bytes:HEAP8.length}));
+        }
+    """)
+if args.refresh_worker_load:
+    needle = 'loadWasmModuleToWorker:worker=>new Promise(onFinishedLoading=>{'
+    assert text.count(needle) == 1
+    text = text.replace(needle, needle + 'wasmMemory.grow(0);updateMemoryViews();')
 glue.write_text(instrumentation + text)
 port = free_port()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(SmokeHandler, directory=str(args.dir.resolve())))

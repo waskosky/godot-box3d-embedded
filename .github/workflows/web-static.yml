@@ -38,14 +38,15 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
       - name: Compare worker counts without recompiling
         run: |
-          for mode in observe resync; do
+          for mode in startup preload; do
             python scripts/export_web_smoke.py \
               --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" \
               --profile static --workers 8 \
               --template templates/templates/godot-box3d-static-web-release.zip \
               --output "build/probe-$mode"
             extra_args=()
-            if [[ "$mode" == resync ]]; then extra_args=(--resync-mailbox); fi
+            if [[ "$mode" == startup ]]; then extra_args=(--startup-grow); fi
+            if [[ "$mode" == preload ]]; then extra_args=(--refresh-worker-load); fi
             xvfb-run -a python scripts/probe_web_workers.py --dir "build/probe-$mode" \
               --output "build/diagnostics/chromium-$mode.json" "${extra_args[@]}"
           done
