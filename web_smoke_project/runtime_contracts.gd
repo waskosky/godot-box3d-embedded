@@ -37,6 +37,7 @@ var mass_overrides_ok: bool = false
 var direct_mass_state_ok: bool = false
 var area_gravity_ok: bool = false
 var body_space_state_ok: bool = false
+var constant_load_wake_ok: bool = false
 var _callback_userdata_events: Array[String] = []
 
 
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_direct_mass_state_contract()
 	_area_gravity_contract()
 	_body_space_state_contract()
+	_constant_load_wake_contract()
 	_run()
 
 
@@ -99,6 +101,40 @@ func _body_space_state_contract() -> void:
 	for tick in 3: await get_tree().physics_frame
 	body_space_state_ok = ok and PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
 	body.free()
+
+
+func _constant_load_wake_contract() -> void:
+	var ok := true
+	for operation in 5:
+		var body := _state_contract_body()
+		body.sleeping = true
+		add_child(body)
+		var rid := body.get_rid()
+		var state := PhysicsServer3D.body_get_direct_state(rid)
+		for tick in 3: await get_tree().physics_frame
+		match operation:
+			0: PhysicsServer3D.body_set_constant_force(rid, Vector3(6, 0, 0))
+			1: state.set_constant_torque(Vector3(0, 6, 0))
+			2: state.add_constant_central_force(Vector3(6, 0, 0))
+			3: PhysicsServer3D.body_add_constant_force(rid, Vector3(6, 0, 0), Vector3.UP)
+			4: PhysicsServer3D.body_add_constant_torque(rid, Vector3(0, 6, 0))
+		ok = ok and not state.sleeping
+		for tick in 4: await get_tree().physics_frame
+		ok = ok and state.linear_velocity.length() + state.angular_velocity.length() > 0.1
+		state.sleeping = true
+		for tick in 6: await get_tree().physics_frame
+		ok = ok and state.sleeping
+		if operation == 0:
+			state.set_constant_force(Vector3(6, 0, 0))
+			ok = ok and not state.sleeping
+			state.sleeping = true
+		state.set_constant_force(Vector3.ZERO)
+		state.set_constant_torque(Vector3.ZERO)
+		ok = ok and state.sleeping
+		state.add_constant_central_force(Vector3.ZERO)
+		ok = ok and not state.sleeping
+		body.free()
+	constant_load_wake_ok = ok
 
 
 func _area_gravity_contract() -> void:

@@ -555,7 +555,9 @@ void Box3DBodyImpl3D::apply_torque(const Vector3& p_torque) {
 }
 
 void Box3DBodyImpl3D::add_constant_central_force(const Vector3& p_force) {
-	set_constant_force(constant_force + p_force);
+	constant_force += p_force;
+	_queue_pre_step();
+	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& p_position) {
@@ -566,20 +568,31 @@ void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& 
 	const Vector3 com_offset = p_position - get_transform().basis.xform(get_center_of_mass());
 	constant_torque += com_offset.cross(p_force);
 	_queue_pre_step();
+	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::add_constant_torque(const Vector3& p_torque) {
-	set_constant_torque(constant_torque + p_torque);
+	constant_torque += p_torque;
+	_queue_pre_step();
+	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::set_constant_force(const Vector3& p_force) {
 	constant_force = p_force;
 	_queue_pre_step();
+	// Wake on the explicit edit, including a same-value nonzero write. Steady
+	// pre_step integration stays non-waking so a constant load can settle.
+	if (!p_force.is_zero_approx()) {
+		set_sleeping(false);
+	}
 }
 
 void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 	constant_torque = p_torque;
 	_queue_pre_step();
+	if (!p_torque.is_zero_approx()) {
+		set_sleeping(false);
+	}
 }
 
 void Box3DBodyImpl3D::set_state_sync_callback(const Callable& p_callable) {

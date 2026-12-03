@@ -615,6 +615,10 @@ func _run_checks() -> void:
     _append_status("Body space motion/sleep: %s" % ("PASS" if body_space_state_ok else "FAIL"))
     if not body_space_state_ok:
         failures.append("Body space/node lifecycle lost motion or sleep state")
+    var constant_load_wake_ok: bool = _runtime_contracts.constant_load_wake_ok
+    _append_status("Persistent load wake/sleep: %s" % ("PASS" if constant_load_wake_ok else "FAIL"))
+    if not constant_load_wake_ok:
+        failures.append("Persistent load edits failed to wake or woke bodies on every tick")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:
