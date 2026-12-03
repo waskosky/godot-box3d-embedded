@@ -460,12 +460,12 @@ bool Box3DSpace3D::_apply_body_environment(Box3DBodyImpl3D* p_body) {
 	const AreaOverrides overrides = _compute_area_overrides(p_body, areas);
 	const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)p_body->get_gravity_scale();
 	p_body->apply_damping_and_gravity((float)overrides.linear_damp, (float)overrides.angular_damp, world_scale);
-	if (overrides.affects_gravity) {
-		// Box3D has no per-body gravity vector; add the equivalent velocity delta.
-		const Vector3 delta = overrides.gravity * p_body->get_gravity_scale() * last_step;
-		const b3Vec3 velocity = b3Body_GetLinearVelocity(p_body->get_body_id());
-		b3Body_SetLinearVelocity(p_body->get_body_id(), b3Add(velocity, godot_to_b3(delta)));
-		p_body->queue_target_velocity_reset();
+	const auto mode = p_body->get_mode();
+	if (overrides.affects_gravity && (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
+		// Integrate with the native substeps, like world gravity. A velocity write
+		// would wake sleepers every tick and incorrectly accelerate kinematics.
+		const Vector3 force = overrides.gravity * p_body->get_gravity_scale() * p_body->get_mass();
+		b3Body_ApplyForceToCenter(p_body->get_body_id(), godot_to_b3(force), false);
 	}
 	// Keep live priority, damping and position-dependent gravity for any local override.
 	// After the last exit, the next pass restores defaults and retires this body.

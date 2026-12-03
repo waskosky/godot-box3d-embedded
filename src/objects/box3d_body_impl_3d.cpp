@@ -647,13 +647,6 @@ bool Box3DBodyImpl3D::_has_constant_load() const {
 	return !omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
 }
 
-void Box3DBodyImpl3D::queue_target_velocity_reset() {
-	// Local area gravity can write velocity even on a stopped, target-driven platform.
-	if (target_driven) {
-		_queue_pre_step();
-	}
-}
-
 bool Box3DBodyImpl3D::pre_step() {
 	bool stop_next_tick = false;
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && target_driven) {

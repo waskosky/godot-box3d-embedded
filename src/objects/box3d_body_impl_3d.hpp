@@ -173,7 +173,6 @@ public:
 
 	// Returns true if another tick is needed (constant force or a target's stop tick).
 	bool pre_step();
-	void queue_target_velocity_reset();
 	void mark_environment_dirty();
 
 	bool needs_state_sync() const { return state_sync_pending; }

@@ -607,6 +607,10 @@ func _run_checks() -> void:
     _append_status("Direct mass-state reporting: %s" % ("PASS" if direct_mass_state_ok else "FAIL"))
     if not direct_mass_state_ok:
         failures.append("Direct mass-state reporting failed")
+    var area_gravity_ok: bool = _runtime_contracts.area_gravity_ok
+    _append_status("Area gravity integration/sleep: %s" % ("PASS" if area_gravity_ok else "FAIL"))
+    if not area_gravity_ok:
+        failures.append("Area gravity moved kinematics, woke sleepers or disagreed with world gravity")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:

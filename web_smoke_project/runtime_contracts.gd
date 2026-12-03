@@ -17,6 +17,12 @@ class CallbackPayload extends RefCounted:
 			PhysicsServer3D.body_set_space(body, destination)
 
 
+class GravitySleeper extends RigidBody3D:
+	var syncs := 0
+	func _integrate_forces(_state: PhysicsDirectBodyState3D) -> void:
+		syncs += 1
+
+
 var complete: bool = false
 var materials_ok: bool = true
 var joints_ok: bool = true
@@ -29,6 +35,7 @@ var transform_wake_ok: bool = false
 var callback_userdata_ok: bool = false
 var mass_overrides_ok: bool = false
 var direct_mass_state_ok: bool = false
+var area_gravity_ok: bool = false
 var _callback_userdata_events: Array[String] = []
 
 
@@ -41,7 +48,78 @@ func _ready() -> void:
 	_callback_userdata_contract()
 	_mass_overrides_contract()
 	_direct_mass_state_contract()
+	_area_gravity_contract()
 	_run()
+
+
+func _area_gravity_contract() -> void:
+	var area := Area3D.new()
+	area.position = Vector3(0, 0, 60)
+	area.add_child(_box(Vector3(8, 30, 8)))
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity = 9.8
+	add_child(area)
+	var floor_body := StaticBody3D.new()
+	floor_body.position = Vector3(0, -0.5, 60)
+	floor_body.add_child(_box(Vector3(6, 1, 6)))
+	add_child(floor_body)
+	var sleeper := GravitySleeper.new()
+	sleeper.position = Vector3(0, 0.5, 60)
+	sleeper.add_child(_box(Vector3.ONE))
+	add_child(sleeper)
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.25)
+	var kinematic := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(kinematic, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_collision_mask(kinematic, 0)
+	PhysicsServer3D.body_add_shape(kinematic, shape)
+	var initial := global_position + Vector3(0, 6, 60)
+	PhysicsServer3D.body_set_state(kinematic, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), initial))
+	PhysicsServer3D.body_set_space(kinematic, get_viewport().world_3d.space)
+	var falling_area := Area3D.new()
+	falling_area.position = Vector3(10, 0, 80)
+	falling_area.add_child(_box(Vector3(8, 100, 8)))
+	falling_area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	falling_area.gravity = 9.8
+	add_child(falling_area)
+	var falling: Array[RigidBody3D] = []
+	for x in [0, 10]:
+		var body := RigidBody3D.new()
+		body.position = Vector3(x, 10, 80)
+		body.mass = 5
+		body.lock_rotation = true
+		body.gravity_scale = 0
+		body.can_sleep = false
+		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		body.linear_damp = 4
+		body.add_child(_box(Vector3.ONE))
+		add_child(body)
+		falling.append(body)
+	for tick in 4: await get_tree().physics_frame
+	for body in falling: body.gravity_scale = 0.4
+	for tick in 60: await get_tree().physics_frame
+	var ok := falling_area.overlaps_body(falling[1]) and area.overlaps_body(sleeper)
+	ok = ok and absf(falling[0].position.y - falling[1].position.y) < 0.0002
+	ok = ok and falling[0].linear_velocity.distance_to(falling[1].linear_velocity) < 0.0002
+	for body in falling: body.free()
+	falling_area.free()
+	for tick in 56: await get_tree().physics_frame
+	sleeper.syncs = 0
+	for tick in 30:
+		await get_tree().physics_frame
+		ok = ok and sleeper.sleeping
+	ok = ok and sleeper.syncs == 0
+	var pose: Transform3D = PhysicsServer3D.body_get_state(kinematic, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	ok = ok and pose.origin.distance_to(initial) < 0.00001
+	area.gravity_direction = Vector3.UP
+	sleeper.apply_central_impulse(Vector3.UP)
+	for tick in 6: await get_tree().physics_frame
+	area_gravity_ok = ok and not sleeper.sleeping and sleeper.linear_velocity.y > 1.0
+	PhysicsServer3D.free_rid(kinematic)
+	PhysicsServer3D.free_rid(shape)
+	sleeper.free()
+	floor_body.free()
+	area.free()
 
 
 func _basis_close(a: Basis, b: Basis) -> bool:
