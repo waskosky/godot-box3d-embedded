@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_shared_shape_live_update()
+	_test_shared_cylinder_fixtures()
 	await _test_live_concave_update()
 	await _test_live_heightmap_update()
 	await _test_shape_attachment_mutations()
@@ -53,6 +54,26 @@ func _test_shared_shape_live_update() -> void:
 
 	right.queue_free()
 	await physics_frame
+
+
+func _test_shared_cylinder_fixtures() -> void:
+	var shape := PhysicsServer3D.cylinder_shape_create()
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.shape_set_data(shape, {"height": 2.0, "radius": 0.5})
+	PhysicsServer3D.body_add_shape(body, shape, Transform3D(Basis(), Vector3(-2, 0, 0)))
+	PhysicsServer3D.body_add_shape(body, shape, Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(2, 0, 0)))
+	PhysicsServer3D.body_set_space(body, root.world_3d.space)
+	_check_ray_height(-2.0, 1.0, "the upright shared cylinder uses its height")
+	_check_ray_height(2.0, 0.5, "the rotated fixture keeps its local transform")
+	PhysicsServer3D.shape_set_data(shape, {"height": 3.0, "radius": 0.8})
+	_check_ray_height(-2.0, 1.5, "a shared cylinder immediately reflects a height change")
+	_check_ray_height(2.0, 0.8, "its rotated fixture immediately reflects a radius change")
+	PhysicsServer3D.body_remove_shape(body, 0)
+	PhysicsServer3D.shape_set_data(shape, {"height": 3.0, "radius": 0.6})
+	_check_ray_height(2.0, 0.6, "the remaining fixture updates after the other reference is removed")
+	PhysicsServer3D.free_rid(shape)
+	_check(PhysicsServer3D.body_get_shape_count(body) == 0, "freeing the cylinder removes its last fixture")
+	PhysicsServer3D.free_rid(body)
 
 
 func _test_live_concave_update() -> void:

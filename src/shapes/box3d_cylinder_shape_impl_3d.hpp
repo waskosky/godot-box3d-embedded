@@ -1,10 +1,13 @@
 #pragma once
 
 #include "box3d_shape_impl_3d.hpp"
+#include <box3d/types.h>
 
 class Box3DCylinderShapeImpl3D final : public Box3DShapeImpl3D {
 public:
 	static constexpr int HULL_SIDES = 24;
+	~Box3DCylinderShapeImpl3D() override;
+	b3ShapeId create_fixture(b3BodyId p_body, const b3ShapeDef& p_def, b3Transform p_local);
 
 	ShapeType get_type() const override { return PhysicsServer3D::SHAPE_CYLINDER; }
 
@@ -19,6 +22,11 @@ public:
 	real_t get_height() const { return height; }
 
 private:
+	// Only the serialized fixture-mutation path uses this cache. Direct-space
+	// query threads retain their own shape proxy; there is no global lookup.
+	b3HullData* fixture_hull = nullptr;
+	void _clear_fixture_hull();
+
 	real_t radius = 0.5;
 	real_t height = 2.0;
 };
