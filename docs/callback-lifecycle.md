@@ -1,0 +1,47 @@
+# Callback userdata cleanup
+
+Integration callbacks may unregister themselves and release their userdata.
+If that userdata is a RefCounted object, releasing the dispatcher's final local
+reference can run script cleanup. That cleanup can move or remove the body.
+
+Previously, Box3D checked the body's RID and space before those local references
+were released. It could then issue a state-sync callback from the body's old
+space. Dispatch now finishes argument/userdata cleanup before the existing
+RID/space check. The copied Callable keeps its original lifetime; sync-only
+bodies get no extra lookup. Callback arguments, sleeping policy, worker defaults
+and solver settings are unchanged.
+
+The [native regression](../test_project/tests/body_callback_userdata_lifetime_test.gd)
+unregisters integration userdata whose cleanup moves the body into an inactive
+space. It requires integration, then cleanup, with no old-space sync. The same
+case runs inside the existing browser smoke window, where
+`Callback userdata cleanup: PASS` is now required.
+
+## Qualified development builds
+
+The immutable Web build source is
+[`5b20760`](https://github.com/waskosky/godot-box3d-embedded/commit/5b20760a0c9f32427af3306d6c7cb2ec723184f2).
+Its tracked source tree exactly matches the independent native-fix commit
+[`f0f28b4`](https://github.com/waskosky/godot-box3d-embedded/commit/f0f28b46757de49c6fb5fa0b42947820ab624453).
+Both retain the pinned waskosky/box3d engine dependency.
+
+- [Native binaries and checks](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47078291477):
+  Linux, Windows, macOS, minimum-version, AddressSanitizer and UBSan checks passed.
+  The standard runs passed 56 physics tests and 774 native CCD controls.
+- [Ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47081432515):
+  download `godot-box3d-web-release`. Release Chromium CI passed; a matching
+  local Release export also passed all 21 required checks in headed Chromium
+  and Firefox.
+- [Static worker-main bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47080536124):
+  download `godot-box3d-embedded-static-web`. Freshly linked Release and Debug
+  hosts passed all 21 required checks in Chromium and Firefox. Both Release
+  sustained workloads passed their physics and stable-cleanup checks.
+
+Keep each archive, checksum and build manifest together. Use matching native
+and Web artifacts; existing published previews were not replaced by these
+development builds. Physical devices, visual acceptance and application
+performance budgets remain separate qualification gates.
+
+Two callback-allocation experiments were not retained because their browser
+results did not justify a general performance claim. This correction preserves
+the existing `callv` path; it is a lifecycle fix, not a claimed speedup.

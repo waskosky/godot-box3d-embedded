@@ -51,12 +51,17 @@ The native suite exercises actual Godot bodies and queries, including:
   rotated frames, asymmetric hinge limits, live edits and the world-hinge motor
   budget. Deferred RID creation, cross-space endpoints, space destruction,
   reattachment and deletion/rebinding exercise the same endpoint lifecycle.
+- Callback userdata cleanup that moves a body to an inactive space before state
+  sync; the old space must not dispatch it after cleanup.
 
 Run the complete native suite with a matching Godot executable:
 
 ```sh
 GODOT_BIN=/path/to/godot JOBS=4 scripts/run_headless_tests.sh
 ```
+
+The [callback lifecycle record](callback-lifecycle.md) explains that correction
+and links matching native, ordinary Web and static worker-main development builds.
 
 The [Web smoke scene](../WEB_QUICKSTART.md#verify-the-included-smoke-project)
 checks live character slopes/terrain, large-surface motion, loads and platform movement as well as
