@@ -595,6 +595,10 @@ func _run_checks() -> void:
     _append_status("Sleeping rigid-body transform: %s" % ("PASS" if transform_wake_ok else "FAIL"))
     if not transform_wake_ok:
         failures.append("A pose rewrite woke a sleeper, or the lifted brick failed to fall")
+    var callback_userdata_ok: bool = _runtime_contracts.callback_userdata_ok
+    _append_status("Callback userdata cleanup: %s" % ("PASS" if callback_userdata_ok else "FAIL"))
+    if not callback_userdata_ok:
+        failures.append("Userdata cleanup dispatched state sync from a body's previous space")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:

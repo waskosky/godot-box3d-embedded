@@ -1,6 +1,22 @@
 extends Node3D
 ## Small live-edit scenarios that finish inside the existing smoke movement window.
 
+class CallbackPayload extends RefCounted:
+	var events: Array[String]
+	var body: RID
+	var destination: RID
+
+	func _init(trace: Array[String], owner_body: RID, other_space: RID) -> void:
+		events = trace
+		body = owner_body
+		destination = other_space
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			events.append("transfer")
+			PhysicsServer3D.body_set_space(body, destination)
+
+
 var complete: bool = false
 var materials_ok: bool = true
 var joints_ok: bool = true
@@ -10,6 +26,8 @@ var world_joints_ok: bool = false
 var ccd_response_ok: bool = false
 var moving_mesh_ok: bool = false
 var transform_wake_ok: bool = false
+var callback_userdata_ok: bool = false
+var _callback_userdata_events: Array[String] = []
 
 
 func _ready() -> void:
@@ -18,7 +36,32 @@ func _ready() -> void:
 	_ccd_response_contract()
 	_moving_mesh_contract()
 	_transform_wake_contract()
+	_callback_userdata_contract()
 	_run()
+
+func _callback_userdata_integration(_state: PhysicsDirectBodyState3D, _payload: CallbackPayload, body: RID) -> void:
+	_callback_userdata_events.append("integration")
+	PhysicsServer3D.body_set_force_integration_callback(body, Callable())
+
+
+func _callback_userdata_sync(_state: PhysicsDirectBodyState3D) -> void:
+	_callback_userdata_events.append("unexpected sync")
+
+
+func _callback_userdata_contract() -> void:
+	var other := PhysicsServer3D.space_create() # Keep the destination inactive.
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_CAN_SLEEP, false)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0.0)
+	PhysicsServer3D.body_set_space(body, get_viewport().world_3d.space)
+	PhysicsServer3D.body_set_state_sync_callback(body, _callback_userdata_sync)
+	PhysicsServer3D.body_set_force_integration_callback(body, _callback_userdata_integration.bind(body), CallbackPayload.new(_callback_userdata_events, body, other))
+	for frame in 4:
+		await get_tree().physics_frame
+	callback_userdata_ok = _callback_userdata_events == ["integration", "transfer"] and PhysicsServer3D.body_get_space(body) == other
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(other)
 
 
 func _moving_mesh_contract() -> void:
