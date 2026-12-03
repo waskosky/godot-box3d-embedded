@@ -483,7 +483,7 @@ void Box3DSpace3D::_pull_body_events() {
 	for (int i = 0; i < events.moveCount; i++) {
 		const b3BodyMoveEvent& event = events.moveEvents[i];
 		auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(event.userData));
-		if (body == nullptr || !body->get_state_sync_callback().is_valid()) {
+		if (body == nullptr || (!body->get_state_sync_callback().is_valid() && !body->get_force_integration_callback().is_valid())) {
 			continue;
 		}
 		body->set_needs_state_sync(true);
@@ -569,6 +569,14 @@ void Box3DSpace3D::_call_body_queries() {
 		if (body == nullptr || body->get_space() != this) {
 			continue;
 		}
+		// Both callbacks belong to active integration, including its final sleep
+		// transition. A settled sleeper must not run user integration at all.
+		if (body->is_sleeping() && !body->needs_state_sync()) {
+			continue;
+		}
+		// Consume before user code can detach the body or queue another update,
+		// including when this body has only a force-integration subscription.
+		body->set_needs_state_sync(false);
 
 		const Callable integration_callback = body->get_force_integration_callback();
 		if (integration_callback.is_valid()) {
@@ -594,15 +602,10 @@ void Box3DSpace3D::_call_body_queries() {
 		}
 		// Godot syncs every awake body, not just ones Box3D reported as moved: nodes like
 		// VehicleBody3D drive themselves from this callback and would never start moving.
-		if (body->is_sleeping() && !body->needs_state_sync()) {
-			continue;
-		}
 		const Callable sync_callback = body->get_state_sync_callback();
 		if (!sync_callback.is_valid()) {
 			continue;
 		}
-		// Consume this notification before user code can move the body or queue a new one.
-		body->set_needs_state_sync(false);
 		Array arguments;
 		arguments.resize(1);
 		arguments[0] = body->get_direct_state_or_null();

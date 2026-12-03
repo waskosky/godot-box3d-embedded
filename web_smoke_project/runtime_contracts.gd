@@ -38,6 +38,11 @@ var direct_mass_state_ok: bool = false
 var area_gravity_ok: bool = false
 var body_space_state_ok: bool = false
 var constant_load_wake_ok: bool = false
+var callback_sleep_ok: bool = false
+var _sleep_callback_counts: Array[int] = [0, 0]
+var _sleep_callback_finals: Array[int] = [0, 0]
+var _sleep_sync_finals := 0
+var _sleep_builtin_calls := 0
 var _callback_userdata_events: Array[String] = []
 
 
@@ -53,6 +58,7 @@ func _ready() -> void:
 	_area_gravity_contract()
 	_body_space_state_contract()
 	_constant_load_wake_contract()
+	_callback_sleep_contract()
 	_run()
 
 
@@ -135,6 +141,55 @@ func _constant_load_wake_contract() -> void:
 		ok = ok and not state.sleeping
 		body.free()
 	constant_load_wake_ok = ok
+
+
+func _sleep_integration(state: PhysicsDirectBodyState3D, index: int) -> void:
+	_sleep_callback_counts[index] += 1
+	if state.sleeping: _sleep_callback_finals[index] += 1
+
+
+func _sleep_sync(state: PhysicsDirectBodyState3D) -> void:
+	if state.sleeping: _sleep_sync_finals += 1
+
+
+func _sleep_builtin(state: PhysicsDirectBodyState3D) -> void:
+	_sleep_builtin_calls += 1
+	state.integrate_forces()
+
+
+func _callback_sleep_contract() -> void:
+	var bodies: Array[RigidBody3D] = []
+	for index in 2:
+		var body := _state_contract_body()
+		body.sleeping = true
+		add_child(body)
+		bodies.append(body)
+		PhysicsServer3D.body_set_force_integration_callback(body.get_rid(), _sleep_integration.bind(index))
+		if index == 1: PhysicsServer3D.body_set_state_sync_callback(body.get_rid(), _sleep_sync)
+	for tick in 30: await get_tree().physics_frame
+	var ok := _sleep_callback_counts == [0, 0] and _sleep_sync_finals == 0
+	for body in bodies: PhysicsServer3D.body_set_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, false)
+	for tick in 4: await get_tree().physics_frame
+	ok = ok and _sleep_callback_counts[0] >= 3 and _sleep_callback_counts[1] >= 3
+	for tick in 120:
+		await get_tree().physics_frame
+		if PhysicsServer3D.body_get_state(bodies[0].get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING) and PhysicsServer3D.body_get_state(bodies[1].get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
+			break
+	await get_tree().physics_frame
+	ok = ok and _sleep_callback_finals == [1, 1] and _sleep_sync_finals == 1
+	var previous := _sleep_callback_counts.duplicate()
+	for tick in 30: await get_tree().physics_frame
+	ok = ok and _sleep_callback_counts == previous
+	for body in bodies: body.free()
+	var custom := _state_contract_body()
+	custom.custom_integrator = true
+	custom.gravity_scale = 1
+	custom.sleeping = true
+	add_child(custom)
+	PhysicsServer3D.body_set_force_integration_callback(custom.get_rid(), _sleep_builtin)
+	for tick in 6: await get_tree().physics_frame
+	callback_sleep_ok = ok and _sleep_builtin_calls == 0 and PhysicsServer3D.body_get_state(custom.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	custom.free()
 
 
 func _area_gravity_contract() -> void:

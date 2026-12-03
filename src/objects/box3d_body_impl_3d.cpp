@@ -597,7 +597,7 @@ void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 
 void Box3DBodyImpl3D::set_state_sync_callback(const Callable& p_callable) {
 	state_sync_callback = p_callable;
-	if (p_callable.is_null()) {
+	if (p_callable.is_null() && force_integration_callback.is_null()) {
 		state_sync_pending = false;
 	}
 	if (get_space() != nullptr) {
@@ -608,6 +608,9 @@ void Box3DBodyImpl3D::set_state_sync_callback(const Callable& p_callable) {
 void Box3DBodyImpl3D::set_force_integration_callback(const Callable& p_callable, const Variant& p_userdata) {
 	force_integration_callback = p_callable;
 	force_integration_userdata = p_userdata;
+	if (p_callable.is_null() && state_sync_callback.is_null()) {
+		state_sync_pending = false;
+	}
 	if (get_space() != nullptr) {
 		get_space()->update_body_callbacks(this);
 	}

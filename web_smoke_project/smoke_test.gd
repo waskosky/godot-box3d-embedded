@@ -619,6 +619,10 @@ func _run_checks() -> void:
     _append_status("Persistent load wake/sleep: %s" % ("PASS" if constant_load_wake_ok else "FAIL"))
     if not constant_load_wake_ok:
         failures.append("Persistent load edits failed to wake or woke bodies on every tick")
+    var callback_sleep_ok: bool = _runtime_contracts.callback_sleep_ok
+    _append_status("Direct callback sleep eligibility: %s" % ("PASS" if callback_sleep_ok else "FAIL"))
+    if not callback_sleep_ok:
+        failures.append("Direct integration callbacks ran on sleepers or lost final sleep notifications")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:
