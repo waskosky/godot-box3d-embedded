@@ -53,6 +53,10 @@ The native suite exercises actual Godot bodies and queries, including:
   reattachment and deletion/rebinding exercise the same endpoint lifecycle.
 - Callback userdata cleanup that moves a body to an inactive space before state
   sync; the old space must not dispatch it after cleanup.
+- Partial/full custom inertia and shifted centers of mass, including rotated
+  compounds, live mass/shape edits, reset and full angular-lock transitions.
+- Direct-state world inertia and principal reconstruction, relative center
+  offsets, small/repeated moments and effective mass across body modes.
 
 Run the complete native suite with a matching Godot executable:
 
@@ -81,6 +85,81 @@ Use `test_project/benchmarks/scaling_probe.gd` as an opt-in diagnostic of live
 fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
+
+## Mass-property corrections after preview 7
+
+Source [`0c21ff2`](https://github.com/waskosky/godot-box3d-embedded/commit/0c21ff29a15d0485736ca60fb05598917cc99899)
+contains two adapter corrections; the native engine pin is unchanged.
+
+- A zero component of custom inertia retains its automatic value. Previously,
+  e.g. `Vector3(1, 0, 0)` produced a singular tensor and suppressed all rotation.
+  With partial overrides, positive components replace the corresponding
+  body-space diagonal entries of the calculated tensor.
+- Automatic inertia is calculated about the requested center of mass, including
+  the parallel-axis contribution. Three positive custom components instead
+  specify a fully custom body-space diagonal about that center; they are not
+  shifted a second time.
+- Full angular lock/unlock preserves explicit mass, center and inertia even
+  though native Box3D recalculates shape mass at that transition.
+- `PhysicsDirectBodyState3D.inverse_inertia_tensor` reads Box3D's maintained
+  full world tensor, rather than rebuilding it from only the local diagonal.
+  Rotated local shapes and general compounds can have off-diagonal terms.
+- `principal_inertia_axes` and `inverse_inertia` describe the same full tensor.
+  Principal axes may differ in sign/order, especially for repeated moments;
+  compare their reconstructed tensor, not exact eigenvectors.
+- `center_of_mass` is an offset from the body origin in world axes, not an
+  absolute world point. Static/kinematic effective inverse mass is zero.
+
+The [override regression](../test_project/tests/mass_overrides_test.gd) checks
+analytic torque response independently of the reporting API. The
+[direct-state regression](../test_project/tests/direct_body_mass_state_test.gd)
+also reconstructs the tensor and checks live property changes. The existing
+browser smoke requires `Mass override response: PASS` and
+`Direct mass-state reporting: PASS`.
+
+The common rigid-body synchronization path now avoids redundant tensor
+calculation. Principal decomposition uses Godot's existing symmetric-matrix
+routine only when those separate properties are requested; there is no new
+per-frame cache or change to solver quality or worker defaults.
+
+Previously published preview 7 binaries and templates are unchanged. Use
+matching source-built native/Web artifacts for these corrections.
+
+Qualification of this development source:
+
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47126852737)
+  passed Linux, Windows, minimum-Godot and UBSan runtime checks, plus sanitizer
+  compilation. The standard suite has 58 tests and 774 native CCD controls.
+  All 58 tests also passed locally on Intel macOS. GitHub cancelled the hosted
+  macOS universal and AddressSanitizer jobs before any steps on both attempts,
+  reporting macOS ARM runner capacity constraints. This is not a fully green
+  native matrix or a new macOS ASan runtime qualification.
+- [Ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47126863951):
+  download `godot-box3d-web-release`. Release Chromium CI passed; a matching
+  local Release export passed all 23 required checks in headed Chromium and
+  Firefox. The archive checksum and all five binary/template receipt entries
+  were independently verified.
+- [Static worker-main bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47126857200):
+  download `godot-box3d-embedded-static-web`. Newly linked Release and Debug
+  hosts passed all 23 checks in Chromium and Firefox. Each browser completed
+  six Release workload cycles with stable post-cleanup node/resource counts.
+  The archive checksum, six artifacts, build inputs, source receipt and
+  Release export's Wasm/template identity were independently verified.
+
+The static bundle SHA-256 is
+`cee4b1a8e936b033818331dbf7a0021e309e381fe5c02ac41a283e9bd053f77f`.
+Keep the archive, checksum and build manifest together; Actions artifacts
+expire. These are functional software-GL CI results, not hardware timing,
+visual acceptance, physical-device or application-budget qualification.
+
+A bounded desktop Chromium comparison of 256 contacting `RigidBody3D` nodes
+used identical scene data and one Box3D worker. Across two balanced blocks
+(four launches per build), the median of launch-level physics-monitor medians
+was 2.23 ms before and 1.91 ms after; three of four paired comparisons were
+lower. All 120 sampled trajectory scalars, callback counts, sampled contacts
+and active counts matched exactly. These are five aggregate timing windows
+per launch, not per-tick p95. This is encouraging ordinary-Web evidence, not
+a static-host/device speedup claim or an application performance budget.
 
 ## Moving meshes and jointed bodies
 
