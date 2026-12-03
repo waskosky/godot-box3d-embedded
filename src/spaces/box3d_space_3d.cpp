@@ -572,17 +572,21 @@ void Box3DSpace3D::_call_body_queries() {
 
 		const Callable integration_callback = body->get_force_integration_callback();
 		if (integration_callback.is_valid()) {
-			const Variant userdata = body->get_force_integration_userdata();
-			Array arguments;
-			if (userdata.get_type() == Variant::NIL) {
-				arguments.resize(1);
-				arguments[0] = body->get_direct_state_or_null();
-			} else {
-				arguments.resize(2);
-				arguments[0] = body->get_direct_state_or_null();
-				arguments[1] = userdata;
+			{
+				// Releasing userdata can run script cleanup too. Finish that before
+				// re-resolving the body for state sync, not just the callable itself.
+				const Variant userdata = body->get_force_integration_userdata();
+				Array arguments;
+				if (userdata.get_type() == Variant::NIL) {
+					arguments.resize(1);
+					arguments[0] = body->get_direct_state_or_null();
+				} else {
+					arguments.resize(2);
+					arguments[0] = body->get_direct_state_or_null();
+					arguments[1] = userdata;
+				}
+				integration_callback.callv(arguments);
 			}
-			integration_callback.callv(arguments);
 			body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
 			if (body == nullptr || body->get_space() != this) {
 				continue;
