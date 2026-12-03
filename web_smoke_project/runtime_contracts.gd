@@ -28,6 +28,7 @@ var moving_mesh_ok: bool = false
 var transform_wake_ok: bool = false
 var callback_userdata_ok: bool = false
 var mass_overrides_ok: bool = false
+var direct_mass_state_ok: bool = false
 var _callback_userdata_events: Array[String] = []
 
 
@@ -39,7 +40,44 @@ func _ready() -> void:
 	_transform_wake_contract()
 	_callback_userdata_contract()
 	_mass_overrides_contract()
+	_direct_mass_state_contract()
 	_run()
+
+
+func _basis_close(a: Basis, b: Basis) -> bool:
+	return maxf((a.x - b.x).length(), maxf((a.y - b.y).length(), (a.z - b.z).length())) < 0.0003
+
+
+func _direct_mass_state_contract() -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3(1, 0.5, 0.25))
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+	PhysicsServer3D.body_set_collision_layer(body, 0)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	var local_rotation := Basis(Vector3.FORWARD, PI / 4)
+	var center := Vector3(1, 0.2, -0.3)
+	PhysicsServer3D.body_add_shape(body, shape, Transform3D(local_rotation, center))
+	var rotation := Basis(Vector3.RIGHT, 0.4)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(rotation, Vector3(10, 20, 30)))
+	PhysicsServer3D.body_set_space(body, get_viewport().world_3d.space)
+	var state := PhysicsServer3D.body_get_direct_state(body)
+	var axes := rotation * local_rotation
+	var expected := axes * Basis.from_scale(Vector3.ONE / (2.0 / 3 * Vector3(0.3125, 1.0625, 1.25))) * axes.transposed()
+	var principal := state.principal_inertia_axes
+	var reconstructed := principal * Basis.from_scale(state.inverse_inertia) * principal.transposed()
+	direct_mass_state_ok = _basis_close(state.inverse_inertia_tensor, expected) and _basis_close(reconstructed, expected)
+	direct_mass_state_ok = direct_mass_state_ok and state.center_of_mass.distance_to(rotation * center) < 0.0001
+	var impulse := Vector3(0.4, -0.2, 0.1)
+	state.apply_torque_impulse(impulse)
+	direct_mass_state_ok = direct_mass_state_ok and state.angular_velocity.distance_to(expected * impulse) < 0.0003
+	for mode in [PhysicsServer3D.BODY_MODE_STATIC, PhysicsServer3D.BODY_MODE_KINEMATIC]:
+		PhysicsServer3D.body_set_mode(body, mode)
+		direct_mass_state_ok = direct_mass_state_ok and state.inverse_mass == 0 and state.inverse_inertia == Vector3.ZERO
+		direct_mass_state_ok = direct_mass_state_ok and _basis_close(state.inverse_inertia_tensor, Basis.from_scale(Vector3.ZERO))
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
 
 
 func _mass_overrides_contract() -> void:

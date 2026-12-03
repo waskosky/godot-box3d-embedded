@@ -603,6 +603,10 @@ func _run_checks() -> void:
     _append_status("Mass override response: %s" % ("PASS" if mass_overrides_ok else "FAIL"))
     if not mass_overrides_ok:
         failures.append("Mass override response failed")
+    var direct_mass_state_ok: bool = _runtime_contracts.direct_mass_state_ok
+    _append_status("Direct mass-state reporting: %s" % ("PASS" if direct_mass_state_ok else "FAIL"))
+    if not direct_mass_state_ok:
+        failures.append("Direct mass-state reporting failed")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:

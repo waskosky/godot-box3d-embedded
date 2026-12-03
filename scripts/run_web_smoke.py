@@ -50,6 +50,7 @@ def required_checks(lines: list[str]) -> dict[str, bool]:
         "transform_wake": "Sleeping rigid-body transform: PASS" in lines,
         "callback_userdata": "Callback userdata cleanup: PASS" in lines,
         "mass_overrides": "Mass override response: PASS" in lines,
+        "direct_mass_state": "Direct mass-state reporting: PASS" in lines,
         "physics": "RESULT: PASS" in lines,
         "render_submission": "Smoke result frame submitted" in lines,
     }

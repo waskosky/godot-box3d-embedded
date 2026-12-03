@@ -85,5 +85,7 @@ protected:
 	static void _bind_methods() {}
 
 private:
+	void _get_principal_inertia(Basis& r_local_axes, Vector3& r_inverse) const;
+
 	Box3DBodyImpl3D* body = nullptr;
 };

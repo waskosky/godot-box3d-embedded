@@ -37,34 +37,78 @@ double Box3DPhysicsDirectBodyState3D::_get_total_linear_damp() const {
 }
 
 Vector3 Box3DPhysicsDirectBodyState3D::_get_center_of_mass() const {
-	return body->get_transform().xform(body->get_center_of_mass());
+	// Godot expects an offset from the body origin, expressed in world axes.
+	return body->get_transform().basis.xform(body->get_center_of_mass());
 }
 
 Vector3 Box3DPhysicsDirectBodyState3D::_get_center_of_mass_local() const {
 	return body->get_center_of_mass();
 }
 
+void Box3DPhysicsDirectBodyState3D::_get_principal_inertia(Basis& r_local_axes, Vector3& r_inverse) const {
+	r_local_axes = Basis();
+	r_inverse = Vector3();
+	if (body->get_mode() != PhysicsServer3D::BODY_MODE_RIGID) {
+		return;
+	}
+	Basis tensor;
+	if (body->has_body_id()) {
+		const b3Matrix3 native = b3Body_GetLocalRotationalInertia(body->get_body_id());
+		// Native Box3D uses a zero inverse tensor for a singular inertia.
+		if (b3Det(native) <= 0.0f) {
+			return;
+		}
+		tensor = Basis(b3_to_godot(native.cx), b3_to_godot(native.cy), b3_to_godot(native.cz));
+	} else {
+		tensor = Basis::from_scale(body->get_inertia());
+	}
+	// Normalize before Jacobi's absolute stopping threshold so small bodies
+	// retain their off-diagonal terms too. This is not on the state-sync path.
+	const Vector3 diagonal = tensor.get_main_diagonal();
+	const real_t scale = diagonal[diagonal.max_axis_index()];
+	if (scale <= 0.0) {
+		return;
+	}
+	tensor = tensor * (1.0 / scale);
+	r_local_axes = tensor.diagonalize().transposed();
+	const Vector3 moments = tensor.get_main_diagonal() * scale;
+	r_inverse = Vector3(moments.x > 0.0 ? 1.0 / moments.x : 0.0,
+			moments.y > 0.0 ? 1.0 / moments.y : 0.0,
+			moments.z > 0.0 ? 1.0 / moments.z : 0.0);
+}
+
 Basis Box3DPhysicsDirectBodyState3D::_get_principal_inertia_axes() const {
-	// Box3D's inertia is always diagonal in body space, so the axes are the body rotation.
-	return body->get_transform().basis.orthonormalized();
+	Basis local_axes;
+	Vector3 inverse;
+	_get_principal_inertia(local_axes, inverse);
+	return body->get_transform().basis * local_axes;
 }
 
 double Box3DPhysicsDirectBodyState3D::_get_inverse_mass() const {
+	if (body->has_body_id()) {
+		return b3Body_GetInverseMass(body->get_body_id());
+	}
+	if (body->get_mode() == PhysicsServer3D::BODY_MODE_STATIC || body->get_mode() == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		return 0.0;
+	}
 	const real_t mass = body->get_mass();
 	return mass > 0.0 ? 1.0 / mass : 0.0;
 }
 
 Vector3 Box3DPhysicsDirectBodyState3D::_get_inverse_inertia() const {
-	const Vector3 inertia = body->get_inertia();
-	return Vector3(
-			inertia.x > 0.0 ? 1.0 / inertia.x : 0.0,
-			inertia.y > 0.0 ? 1.0 / inertia.y : 0.0,
-			inertia.z > 0.0 ? 1.0 / inertia.z : 0.0);
+	Basis local_axes;
+	Vector3 inverse;
+	_get_principal_inertia(local_axes, inverse);
+	return inverse;
 }
 
 Basis Box3DPhysicsDirectBodyState3D::_get_inverse_inertia_tensor() const {
-	// Callers multiply this against world-space vectors, so rotate the local diagonal into
-	// world space the way GodotBody3D does (tb * diag * tb transposed).
+	if (body->has_body_id()) {
+		// Box3D already maintains the complete world tensor, including compound
+		// off-diagonal terms. Ordinary RigidBody3D synchronization needs only this read.
+		const b3Matrix3 tensor = b3Body_GetWorldInverseRotationalInertia(body->get_body_id());
+		return Basis(b3_to_godot(tensor.cx), b3_to_godot(tensor.cy), b3_to_godot(tensor.cz));
+	}
 	const Basis axes = _get_principal_inertia_axes();
 	Basis diagonal;
 	diagonal.scale(_get_inverse_inertia());
