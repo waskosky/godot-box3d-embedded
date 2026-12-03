@@ -139,6 +139,9 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 }
 
 void Box3DBodyImpl3D::set_mass(real_t p_mass) {
+	if (mass == p_mass) {
+		return;
+	}
 	mass = p_mass;
 	_refresh_mass_data();
 }
@@ -152,8 +155,12 @@ Vector3 Box3DBodyImpl3D::get_inertia() const {
 }
 
 void Box3DBodyImpl3D::set_inertia(const Vector3& p_inertia) {
+	const bool custom = p_inertia != Vector3();
+	if (inertia == p_inertia && use_custom_inertia == custom) {
+		return;
+	}
 	inertia = p_inertia;
-	use_custom_inertia = p_inertia != Vector3();
+	use_custom_inertia = custom;
 	_refresh_mass_data();
 }
 
@@ -165,6 +172,9 @@ Vector3 Box3DBodyImpl3D::get_center_of_mass() const {
 }
 
 void Box3DBodyImpl3D::set_center_of_mass(const Vector3& p_center) {
+	if (use_custom_center_of_mass && center_of_mass_custom == p_center) {
+		return;
+	}
 	center_of_mass_custom = p_center;
 	use_custom_center_of_mass = true;
 	_refresh_mass_data();

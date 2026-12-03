@@ -180,6 +180,18 @@ func _mass_overrides_contract() -> void:
 	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
 	var expected := impulse / Vector3(2.0 * 0.3125 / 3 + 2, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
 	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
+	PhysicsServer3D.body_reset_mass_properties(body)
+	# Same stored values after reset must reactivate custom modes.
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.UP)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(1, 0, 0))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(1, 0, 0))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.UP)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_apply_torque_impulse(body, impulse)
+	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	expected = impulse / Vector3(1, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
+	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
 

@@ -67,14 +67,23 @@ func _exercise(poses: Array[Transform3D], label: String) -> void:
 	var center := natural_center + Vector3(0.2, 1, -0.3)
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
 	PhysicsServer3D.body_set_space(body, root.world_3d.space)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
 	_response(body, _tensor(half, 2, poses, center), rotation, label + " detached center")
 	PhysicsServer3D.body_reset_mass_properties(body)
 	_response(body, _tensor(half, 2, poses, natural_center), rotation, label + " automatic reset")
 	for custom in [Vector3(8, 0, 0), Vector3(0, 9, 0), Vector3(0, 0, 10), Vector3(8, 9, 0), Vector3(8, 9, 10)]:
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
 		_response(body, _tensor(half, 2, poses, natural_center, custom), rotation, label + " custom " + str(custom))
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
 		_response(body, _tensor(half, 2, poses, center, custom), rotation, label + " custom + center")
+		PhysicsServer3D.body_reset_mass_properties(body)
+		# Reset keeps the stored values, but clears their custom modes. Reapplying
+		# those same values must restore the overrides, not take a no-op shortcut.
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
+		_response(body, _tensor(half, 2, poses, center, custom), rotation, label + " same values after reset")
 		PhysicsServer3D.body_reset_mass_properties(body)
 	# Exact single-axis reproducer, with the two other axes automatic.
 	if poses.size() == 1:
