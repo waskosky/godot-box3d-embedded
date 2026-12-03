@@ -27,6 +27,7 @@ var ccd_response_ok: bool = false
 var moving_mesh_ok: bool = false
 var transform_wake_ok: bool = false
 var callback_userdata_ok: bool = false
+var mass_overrides_ok: bool = false
 var _callback_userdata_events: Array[String] = []
 
 
@@ -37,7 +38,35 @@ func _ready() -> void:
 	_moving_mesh_contract()
 	_transform_wake_contract()
 	_callback_userdata_contract()
+	_mass_overrides_contract()
 	_run()
+
+
+func _mass_overrides_contract() -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3(1, 0.5, 0.25))
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+	PhysicsServer3D.body_set_collision_layer(body, 0)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	PhysicsServer3D.body_add_shape(body, shape)
+	PhysicsServer3D.body_set_space(body, get_viewport().world_3d.space)
+	var impulse := Vector3(0.4, -0.2, 0.1)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(1, 0, 0))
+	PhysicsServer3D.body_apply_torque_impulse(body, impulse)
+	var spin: Vector3 = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	mass_overrides_ok = spin.distance_to(Vector3(0.4, -0.2 / (2.0 * 1.0625 / 3), 0.12)) < 0.0002
+	PhysicsServer3D.body_reset_mass_properties(body)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.UP)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_apply_torque_impulse(body, impulse)
+	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	var expected := impulse / Vector3(2.0 * 0.3125 / 3 + 2, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
+	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
+
 
 func _callback_userdata_integration(_state: PhysicsDirectBodyState3D, _payload: CallbackPayload, body: RID) -> void:
 	_callback_userdata_events.append("integration")

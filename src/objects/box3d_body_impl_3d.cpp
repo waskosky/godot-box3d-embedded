@@ -198,11 +198,30 @@ void Box3DBodyImpl3D::_apply_mass_overrides() {
 		mass_data.inertia.cz = b3MulSV(scale, mass_data.inertia.cz);
 	}
 	mass_data.mass = (float)mass;
-	if (use_custom_inertia) {
+	const bool fully_custom_inertia = use_custom_inertia && inertia.x > 0.0 && inertia.y > 0.0 && inertia.z > 0.0;
+	if (fully_custom_inertia) {
+		// All three values specify a body-space diagonal about the requested center.
 		mass_data.inertia = b3Mat3_zero;
 		mass_data.inertia.cx.x = (float)inertia.x;
 		mass_data.inertia.cy.y = (float)inertia.y;
 		mass_data.inertia.cz.z = (float)inertia.z;
+	} else {
+		if (use_custom_center_of_mass) {
+			// Shape-derived inertia is about the natural center. Move it to the
+			// requested center before applying any per-axis overrides.
+			const b3Vec3 offset = b3Sub(mass_data.center, godot_to_b3(center_of_mass_custom));
+			mass_data.inertia = b3AddMM(mass_data.inertia, b3Steiner(mass_data.mass, offset));
+		}
+		// Zero components retain their shape-derived values, as in Godot Physics.
+		if (inertia.x > 0.0 && use_custom_inertia) {
+			mass_data.inertia.cx.x = (float)inertia.x;
+		}
+		if (inertia.y > 0.0 && use_custom_inertia) {
+			mass_data.inertia.cy.y = (float)inertia.y;
+		}
+		if (inertia.z > 0.0 && use_custom_inertia) {
+			mass_data.inertia.cz.z = (float)inertia.z;
+		}
 	}
 	if (use_custom_center_of_mass) {
 		mass_data.center = godot_to_b3(center_of_mass_custom);
@@ -431,7 +450,15 @@ void Box3DBodyImpl3D::_update_motion_locks() {
 	locks.angularX = axis_lock_angular_x || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
 	locks.angularY = axis_lock_angular_y || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
 	locks.angularZ = axis_lock_angular_z || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
+	const b3MotionLocks previous = b3Body_GetMotionLocks(body_id);
+	const bool was_fixed = previous.angularX && previous.angularY && previous.angularZ;
+	const bool is_fixed = locks.angularX && locks.angularY && locks.angularZ;
 	b3Body_SetMotionLocks(body_id, locks);
+	if (was_fixed != is_fixed) {
+		// Box3D recalculates shape mass when crossing the fully locked state.
+		// Restore Godot's explicit mass, center and inertia on that fresh data.
+		_apply_mass_overrides();
+	}
 }
 
 void Box3DBodyImpl3D::apply_central_impulse(const Vector3& p_impulse) {

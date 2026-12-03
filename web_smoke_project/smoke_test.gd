@@ -599,6 +599,10 @@ func _run_checks() -> void:
     _append_status("Callback userdata cleanup: %s" % ("PASS" if callback_userdata_ok else "FAIL"))
     if not callback_userdata_ok:
         failures.append("Userdata cleanup dispatched state sync from a body's previous space")
+    var mass_overrides_ok: bool = _runtime_contracts.mass_overrides_ok
+    _append_status("Mass override response: %s" % ("PASS" if mass_overrides_ok else "FAIL"))
+    if not mass_overrides_ok:
+        failures.append("Mass override response failed")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:
