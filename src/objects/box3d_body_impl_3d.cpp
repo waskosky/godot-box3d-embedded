@@ -25,12 +25,24 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	if (get_space() == p_space) {
 		return;
 	}
+	if (has_body_id()) {
+		cached_linear_velocity = get_linear_velocity();
+		cached_angular_velocity = get_angular_velocity();
+		cached_sleeping = is_sleeping();
+	}
 	contacts.clear();
+	state_sync_pending = false;
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}
 	environment_link.remove_from_list();
 	Box3DShapedObjectImpl3D::set_space(p_space);
+	if (has_body_id() && !cached_sleeping) {
+		// Rebuilding offset fixtures changes the native center of mass and can
+		// adjust velocity. Restore the saved motion after the complete mass rebuild.
+		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
+		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
+	}
 	if (target_driven || _has_constant_load() || applied_force != Vector3() || applied_torque != Vector3()) {
 		_queue_pre_step();
 	}
@@ -68,8 +80,8 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.type = to_box3d_body_type(mode);
 	def.position = t.p;
 	def.rotation = t.q;
-	def.linearVelocity = godot_to_b3(initial_linear_velocity);
-	def.angularVelocity = godot_to_b3(initial_angular_velocity);
+	def.linearVelocity = godot_to_b3(cached_linear_velocity);
+	def.angularVelocity = godot_to_b3(cached_angular_velocity);
 	def.linearDamping = omit_force_integration ? 0.0f : (float)linear_damping;
 	def.angularDamping = omit_force_integration ? 0.0f : (float)angular_damping;
 	def.gravityScale = omit_force_integration ? 0.0f : (float)gravity_scale;
@@ -79,7 +91,7 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.sleepThreshold = (float)sleep_threshold;
 	def.userData = this;
 	def.enableSleep = sleep_enabled;
-	def.isAwake = true;
+	def.isAwake = !cached_sleeping;
 	def.isBullet = ccd_enabled;
 	def.isEnabled = true;
 	def.motionLocks.linearX = axis_lock_linear_x;
@@ -98,6 +110,15 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		return;
 	}
 	mode = p_mode;
+	// A mode change must not carry a detached rigid body's sleep state into
+	// kinematic motion, or leave a newly dynamic body dormant.
+	cached_sleeping = false;
+	if (mode == PhysicsServer3D::BODY_MODE_STATIC || mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		cached_linear_velocity = Vector3();
+		cached_angular_velocity = Vector3();
+	} else if (mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
+		cached_angular_velocity = Vector3();
+	}
 	kinematic_target_pending = false;
 	target_driven = false;
 	kinematic_transform_initialized = false;
@@ -338,13 +359,16 @@ Vector3 Box3DBodyImpl3D::get_linear_velocity() const {
 	if (has_body_id()) {
 		return b3_to_godot(b3Body_GetLinearVelocity(body_id));
 	}
-	return initial_linear_velocity;
+	return cached_linear_velocity;
 }
 
 void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 	target_driven = false;
 	kinematic_target_pending = false;
-	initial_linear_velocity = p_velocity;
+	cached_linear_velocity = p_velocity;
+	if (p_velocity != Vector3()) {
+		cached_sleeping = false;
+	}
 	if (has_body_id()) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(p_velocity));
 	}
@@ -354,13 +378,16 @@ Vector3 Box3DBodyImpl3D::get_angular_velocity() const {
 	if (has_body_id()) {
 		return b3_to_godot(b3Body_GetAngularVelocity(body_id));
 	}
-	return initial_angular_velocity;
+	return cached_angular_velocity;
 }
 
 void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 	target_driven = false;
 	kinematic_target_pending = false;
-	initial_angular_velocity = p_velocity;
+	cached_angular_velocity = p_velocity;
+	if (p_velocity != Vector3()) {
+		cached_sleeping = false;
+	}
 	if (has_body_id()) {
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(p_velocity));
 	}
@@ -370,10 +397,18 @@ bool Box3DBodyImpl3D::is_sleeping() const {
 	if (has_body_id()) {
 		return !b3Body_IsAwake(body_id);
 	}
-	return false;
+	return cached_sleeping;
 }
 
 void Box3DBodyImpl3D::set_sleeping(bool p_sleeping) {
+	if (mode == PhysicsServer3D::BODY_MODE_STATIC || mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		return;
+	}
+	cached_sleeping = p_sleeping;
+	if (p_sleeping) {
+		cached_linear_velocity = Vector3();
+		cached_angular_velocity = Vector3();
+	}
 	if (has_body_id()) {
 		b3Body_SetAwake(body_id, !p_sleeping);
 	}
@@ -381,6 +416,9 @@ void Box3DBodyImpl3D::set_sleeping(bool p_sleeping) {
 
 void Box3DBodyImpl3D::set_sleep_enabled(bool p_enabled) {
 	sleep_enabled = p_enabled;
+	if (!p_enabled) {
+		cached_sleeping = false;
+	}
 	if (has_body_id()) {
 		b3Body_EnableSleep(body_id, p_enabled);
 	}

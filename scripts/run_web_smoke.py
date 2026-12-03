@@ -52,6 +52,7 @@ def required_checks(lines: list[str]) -> dict[str, bool]:
         "mass_overrides": "Mass override response: PASS" in lines,
         "direct_mass_state": "Direct mass-state reporting: PASS" in lines,
         "area_gravity": "Area gravity integration/sleep: PASS" in lines,
+        "body_space_state": "Body space motion/sleep: PASS" in lines,
         "physics": "RESULT: PASS" in lines,
         "render_submission": "Smoke result frame submitted" in lines,
     }

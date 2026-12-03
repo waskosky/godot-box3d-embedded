@@ -36,7 +36,7 @@ func _run() -> void:
 	PhysicsServer3D.body_set_space(body, space)
 	for frame in 2:
 		await physics_frame
-	_check(is_equal_approx(state.linear_velocity.x, 2.0), "a previously detached constant force integrates on both ticks")
+	_check(is_equal_approx(state.linear_velocity.x, 3.0), "reattachment preserves motion and the constant force integrates on both ticks")
 	PhysicsServer3D.body_set_constant_force(body, Vector3.ZERO)
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
 	await physics_frame

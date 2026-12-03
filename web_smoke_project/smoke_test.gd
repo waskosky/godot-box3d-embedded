@@ -611,6 +611,10 @@ func _run_checks() -> void:
     _append_status("Area gravity integration/sleep: %s" % ("PASS" if area_gravity_ok else "FAIL"))
     if not area_gravity_ok:
         failures.append("Area gravity moved kinematics, woke sleepers or disagreed with world gravity")
+    var body_space_state_ok: bool = _runtime_contracts.body_space_state_ok
+    _append_status("Body space motion/sleep: %s" % ("PASS" if body_space_state_ok else "FAIL"))
+    if not body_space_state_ok:
+        failures.append("Body space/node lifecycle lost motion or sleep state")
     if not mesh_contacts_ok:
         failures.append("Mesh seam/dense contact support failed")
     if not materials_ok or not joints_ok:

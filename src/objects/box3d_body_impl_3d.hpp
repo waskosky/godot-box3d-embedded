@@ -256,8 +256,10 @@ private:
 	bool ccd_enabled = false;
 	bool omit_force_integration = false;
 
-	Vector3 initial_linear_velocity;
-	Vector3 initial_angular_velocity;
+	// Detached state, refreshed from the native body immediately before teardown.
+	Vector3 cached_linear_velocity;
+	Vector3 cached_angular_velocity;
+	bool cached_sleeping = false;
 
 	bool axis_lock_linear_x = false;
 	bool axis_lock_linear_y = false;

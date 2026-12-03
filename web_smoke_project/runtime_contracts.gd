@@ -36,6 +36,7 @@ var callback_userdata_ok: bool = false
 var mass_overrides_ok: bool = false
 var direct_mass_state_ok: bool = false
 var area_gravity_ok: bool = false
+var body_space_state_ok: bool = false
 var _callback_userdata_events: Array[String] = []
 
 
@@ -49,7 +50,55 @@ func _ready() -> void:
 	_mass_overrides_contract()
 	_direct_mass_state_contract()
 	_area_gravity_contract()
+	_body_space_state_contract()
 	_run()
+
+
+func _state_contract_body() -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.gravity_scale = 0
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.add_child(_box(Vector3.ONE))
+	return body
+
+
+func _body_space_state_contract() -> void:
+	var body := _state_contract_body()
+	add_child(body)
+	for tick in 3: await get_tree().physics_frame
+	body.apply_central_impulse(Vector3(3, 0, 0))
+	body.apply_torque_impulse(Vector3(0, 0.5, 0))
+	for tick in 3: await get_tree().physics_frame
+	var rid := body.get_rid()
+	var linear: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+	var angular: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	remove_child(body)
+	add_child(body)
+	var state := PhysicsServer3D.body_get_direct_state(rid)
+	var ok := linear.x > 2.9 and angular.length() > 0.1
+	ok = ok and state.linear_velocity.distance_to(linear) < 0.0001 and state.angular_velocity.distance_to(angular) < 0.0001
+	body.process_mode = Node.PROCESS_MODE_DISABLED
+	body.process_mode = Node.PROCESS_MODE_INHERIT
+	ok = ok and state.linear_velocity.distance_to(linear) < 0.0001 and state.angular_velocity.distance_to(angular) < 0.0001
+	var other := PhysicsServer3D.space_create()
+	PhysicsServer3D.body_set_space(rid, other)
+	ok = ok and state.linear_velocity.distance_to(linear) < 0.0001 and state.angular_velocity.distance_to(angular) < 0.0001
+	PhysicsServer3D.body_set_space(rid, get_viewport().world_3d.space)
+	body.sleeping = true
+	remove_child(body)
+	add_child(body)
+	ok = ok and state.sleeping and state.linear_velocity == Vector3.ZERO and state.angular_velocity == Vector3.ZERO
+	body.free()
+	PhysicsServer3D.free_rid(other)
+	body = _state_contract_body()
+	body.sleeping = true
+	add_child(body)
+	for tick in 3: await get_tree().physics_frame
+	body_space_state_ok = ok and PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	body.free()
 
 
 func _area_gravity_contract() -> void:
