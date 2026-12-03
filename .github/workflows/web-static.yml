@@ -38,20 +38,17 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
       - name: Compare worker counts without recompiling
         run: |
-          for workers in 8 1 4; do
+          for mode in observe resync; do
             python scripts/export_web_smoke.py \
               --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" \
-              --profile static --workers "$workers" \
+              --profile static --workers 8 \
               --template templates/templates/godot-box3d-static-web-release.zip \
-              --output "build/probe-$workers"
-            xvfb-run -a python scripts/probe_web_workers.py --dir "build/probe-$workers" \
-              --output "build/diagnostics/chromium-$workers.json"
+              --output "build/probe-$mode"
+            extra_args=()
+            if [[ "$mode" == resync ]]; then extra_args=(--resync-mailbox); fi
+            xvfb-run -a python scripts/probe_web_workers.py --dir "build/probe-$mode" \
+              --output "build/diagnostics/chromium-$mode.json" "${extra_args[@]}"
           done
-          python scripts/export_web_smoke.py \
-            --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" --profile static --workers 8 \
-            --template templates/templates/godot-box3d-static-web-release.zip --output build/probe-firefox
-          xvfb-run -a python scripts/probe_web_workers.py --dir build/probe-firefox --browser firefox \
-            --output build/diagnostics/firefox-8.json
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

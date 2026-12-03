@@ -16,6 +16,7 @@ parser.add_argument("--dir", type=Path, required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--browser", choices=("chromium", "firefox"), default="chromium")
 parser.add_argument("--timeout", type=float, default=90)
+parser.add_argument("--resync-mailbox", action="store_true")
 args = parser.parse_args()
 
 # Instrument only the disposable generated glue, including copies loaded in
@@ -37,7 +38,22 @@ for (const operation of ['waitAsync', 'wait', 'store']) {
     };
 }
 """
-glue.write_text(instrumentation + glue.read_text())
+text = glue.read_text()
+needle = "var __emscripten_thread_mailbox_await=pthread_ptr=>{"
+assert text.count(needle) == 1
+mailbox_probe = """
+growMemViews();
+if (pthread_ptr / 4 >= HEAP32.length) {
+    console.error('MAILBOX_BEFORE ' + JSON.stringify({pointer:pthread_ptr,
+        h8:HEAP8.length,h32:HEAP32.length,memoryBytes:wasmMemory.buffer.byteLength,
+        same8:HEAP8.buffer===wasmMemory.buffer,same32:HEAP32.buffer===wasmMemory.buffer}));
+    RESYNC_OPERATION
+    console.error('MAILBOX_AFTER ' + JSON.stringify({pointer:pthread_ptr,
+        h8:HEAP8.length,h32:HEAP32.length,memoryBytes:wasmMemory.buffer.byteLength}));
+}
+""".replace("RESYNC_OPERATION", "wasmMemory.grow(0); updateMemoryViews();" if args.resync_mailbox else "")
+text = text.replace(needle, needle + mailbox_probe)
+glue.write_text(instrumentation + text)
 port = free_port()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(SmokeHandler, directory=str(args.dir.resolve())))
 threading.Thread(target=server.serve_forever, daemon=True).start()
