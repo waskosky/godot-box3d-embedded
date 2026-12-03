@@ -573,16 +573,11 @@ void Box3DSpace3D::_call_body_queries() {
 		const Callable integration_callback = body->get_force_integration_callback();
 		if (integration_callback.is_valid()) {
 			const Variant userdata = body->get_force_integration_userdata();
-			Array arguments;
 			if (userdata.get_type() == Variant::NIL) {
-				arguments.resize(1);
-				arguments[0] = body->get_direct_state_or_null();
+				integration_callback.call(body->get_direct_state_or_null());
 			} else {
-				arguments.resize(2);
-				arguments[0] = body->get_direct_state_or_null();
-				arguments[1] = userdata;
+				integration_callback.call(body->get_direct_state_or_null(), userdata);
 			}
-			integration_callback.callv(arguments);
 			body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
 			if (body == nullptr || body->get_space() != this) {
 				continue;
@@ -599,10 +594,7 @@ void Box3DSpace3D::_call_body_queries() {
 		}
 		// Consume this notification before user code can move the body or queue a new one.
 		body->set_needs_state_sync(false);
-		Array arguments;
-		arguments.resize(1);
-		arguments[0] = body->get_direct_state_or_null();
-		sync_callback.callv(arguments);
+		sync_callback.call(body->get_direct_state_or_null());
 	}
 }
 
@@ -636,14 +628,7 @@ void Box3DSpace3D::flush_queries() {
 				continue;
 			}
 		}
-		Array arguments;
-		arguments.resize(5);
-		arguments[0] = event.status;
-		arguments[1] = event.other_rid;
-		arguments[2] = event.other_instance_id;
-		arguments[3] = 0;
-		arguments[4] = 0;
-		callback.callv(arguments);
+		callback.call(event.status, event.other_rid, event.other_instance_id, 0, 0);
 	}
 
 	flushing_queries = false;
