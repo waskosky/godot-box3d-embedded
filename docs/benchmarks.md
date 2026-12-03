@@ -44,3 +44,40 @@ Take it as a starting point, not a ranking.
 
 Open the demo project, pick a backend on the main menu, and run the benchmark scene.
 The export button writes a PNG and a per-frame CSV to `user://`.
+
+## Mixed query diagnostic
+
+With a matching native extension installed, run this opt-in diagnostic:
+
+```sh
+godot --headless --path test_project res://benchmarks/query_scratch_profile.tscn
+```
+
+It prints a `QUERY_SCRATCH` JSON record with separate motion/contact query batch
+timings and result signatures. Box, capsule and cylinder queries alternate
+floor/corner contacts with clear poses against primitives, tiled fixtures and
+a mesh. The clear poses help expose stale scratch-buffer results. There are no
+machine-dependent timing assertions, and the scene is not part of normal CI.
+
+For an A/B, keep the scene, worker request, native pin, Godot template and browser
+identical; change only the adapter binary. Warm up each case, alternate build
+launch order, compare result signatures, and retain launch-level timing samples.
+These batch timings are not per-tick p95, whole-game speedups or device budgets.
+
+A bounded desktop Chromium experiment reused contact/plane buffers within a
+single query call (no global cache). Across eight balanced launches, the median
+of launch-level mean case medians changed from 36.47 to 36.80 microseconds for
+motion queries and 11.07 to 11.68 microseconds for contact queries. The scene,
+one-worker request, template and pack were identical; only the extension module
+changed. All 54 result signatures matched exactly. This did not demonstrate a
+speedup, so the buffer-reuse prototype was not included in the advancing source.
+
+Separately, a local native diagnostic of repeated, identical mass assignments
+changed from approximately 14.5 to 0.23 microseconds per call for a 128-fixture
+body after adding no-op guards. These are isolated setter timings, not a Web or
+whole-frame performance claim. A separate bounded Chromium WebAssembly A/B
+(four ABBA launches, identical pack/template and one requested worker) measured
+16.62 to 0.43 microseconds for that same 128-fixture case. The final explicit
+mass stayed unchanged. This does not imply an improvement in frames that never
+rewrite mass settings. The guards preserve custom-mode reset/reapply
+behavior; see the [readiness record](physics-readiness.md#area-gravity-integration-and-unchanged-mass-settings).

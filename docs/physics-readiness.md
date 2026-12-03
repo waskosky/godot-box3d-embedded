@@ -86,6 +86,65 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Area-gravity integration and unchanged mass settings
+
+The advancing source corrects area gravity's former per-tick velocity write.
+It now uses a mass-scaled force for rigid/rigid-linear bodies, without waking
+sleepers on every tick or accelerating kinematic bodies. Equivalent world and
+area gravity use the same native substeps and damping stage. The targeted
+[regression](../test_project/tests/area_gravity_integration_test.gd) covers
+free-fall equivalence, mass/gravity scaling, locks, mode changes, sleep/impulse
+wake-up and thin floor/wall/ceiling CCD. Existing priority, overlap lifecycle,
+point-gravity and custom-integrator tests remain in the standard suite.
+The area CCD cases check finite, non-crossing response, not identical impact
+trajectories: native CCD time-loss compensation still handles world gravity
+separately from other forces.
+
+Reapplying identical mass, inertia or custom center settings now avoids
+recalculating all fixture mass data and invalidating contact caches. Inertia
+and center guards also compare their custom modes: after a mass-property reset,
+reapplying the same stored value must restore the override. Native analytic
+torque checks and the browser mass-response check cover this transition.
+
+The browser smoke adds a required `Area gravity integration/sleep: PASS` check
+within its existing movement window. The opt-in
+[mixed query diagnostic](benchmarks.md#mixed-query-diagnostic) is separate from
+functional CI and has no timing gate. No solver quality, worker defaults,
+native dependency pin or published preview artifacts change here.
+
+Local Intel macOS validation passed all 59 standard tests. The matching ordinary
+Release Web smoke passed all 24 checks in Chromium and Firefox. An initial
+Firefox attempt during compilation timed out at 120 seconds without an engine
+error; an idle retry passed at a 180-second deadline. This is not a browser
+performance-budget qualification.
+
+[Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47162405302)
+passed Linux, Windows, minimum-Godot and UBSan runtime checks, plus sanitizer
+compilation and the 774 native CCD controls. GitHub cancelled both hosted macOS
+jobs before any steps, reporting ARM runner capacity constraints; the workflow
+as a whole is not green, and there is no new universal/ASan runtime qualification.
+
+The [ordinary Web workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47162398506)
+passed and produced `godot-box3d-web-release`. Its checksum and all five
+binary/template entries were independently verified, along with the clean
+source receipt at `4e65f918ecba888da9065fdf30503322574361fa` and the unchanged
+native-fork pin. The packaged Release binary passed all 24 checks in matching
+local Chromium and Firefox exports. Archive SHA-256:
+`3b1c813a074c34dfdfdc6f8e367c8bf2639a2dc7ee5db15a6032cbdf9f598d5e`.
+
+The [static worker-main workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47162389140)
+produced `godot-box3d-embedded-static-web`. Both newly linked Release and Debug
+hosts passed all 24 checks in Chromium and Firefox. Each browser completed six
+Release workload cycles with stable post-cleanup node/resource counts. The
+archive checksum, all six artifacts, build inputs, source receipt, fixture hashes
+and actual Release Wasm/template identity were independently verified. Archive
+SHA-256: `819c70934b3448813e941d28a0b9031e2904819223b5059f08387707aa6048ea`.
+
+Keep each archive with its checksum, build manifest and browser reports; Actions
+artifacts expire. The static results are functional software-GL CI validation,
+not physical-device, visual or application-budget qualification. Older static
+templates and published preview binaries are unchanged.
+
 ## Mass-property corrections after preview 7
 
 Source [`0c21ff2`](https://github.com/waskosky/godot-box3d-embedded/commit/0c21ff29a15d0485736ca60fb05598917cc99899)

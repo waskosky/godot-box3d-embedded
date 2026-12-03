@@ -54,6 +54,18 @@ heightmap rays use the query's backface flag. This ray support does not make
 Box3D's simulated concave fixtures two-sided: their physical contacts and
 character recovery remain one-sided.
 
+## Area gravity and sleeping bodies
+
+Area gravity acts on rigid and rigid-linear bodies through native force
+integration, including its substeps and motion locks. Static and kinematic
+bodies are not accelerated. Custom integrators continue to own their forces.
+
+A steady gravity field does not wake resting bodies every tick. A field edit
+or area-overlap change alone does not explicitly wake an existing sleeper.
+Wake it or apply an impulse when immediate movement is wanted. Awake bodies use
+live area settings, overlap priorities and position-dependent point gravity as
+before.
+
 ## Shape queries need a convex query shape
 
 `intersect_shape`, `cast_motion`, `collide_shape`, `rest_info`, and `body_test_motion` build a point-cloud proxy of the shape being queried *with*. Trimesh, heightmap, and world-boundary shapes have no finite point cloud.
