@@ -20,6 +20,7 @@
 - Validate these workflow helpers with `python3 -m unittest discover -s scripts/tests` plus shell/workflow syntax checks; they do not need an engine build. Use one narrow archive replay when changing hosted browser wiring.
 - For environment-specific failures, first compare exact tool/browser versions and test the unchanged artifact. Retry only the relevant failed checks; avoid competing compilation during timing measurements.
 - Keep one concise qualification record linking source, artifact identity, environment, results and remaining limits. Do not duplicate historical evidence or treat old artifacts as qualification for new runtime code. Device testing may remain explicitly deferred.
+- Keep `main` and `integration/next` as the long-lived branches. After promotion, retire incorporated task branches with no open PR, preserving a recoverable ref inventory/bundle; do not merge diagnostic or stale experiments just to clean up the branch list. Preserve dirty worktrees, evidence and useful build caches.
 
 ## Upstream pull requests
 

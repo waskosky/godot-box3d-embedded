@@ -5,12 +5,64 @@ title: Web preview qualification
 # Web preview qualification
 
 Download the matching native editor addon, static bundle or ordinary Web package
-from [Web preview 7](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.7).
+from [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8).
 This is an experimental development milestone, not production, rendered-frame,
 hardware performance or physical-device certification. Earlier releases and
 their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
+
+## Web preview 8
+
+This snapshot promotes the validated integration work since preview 7:
+
+- Preserved live velocity and sleep across body transfers, pooling and
+  disable/re-enable; explicit persistent-load waking and final sleep callbacks.
+- Correct automatic/custom inertia, shifted centers of mass and direct-state
+  world inertia; area gravity through native substeps without redundant waking.
+- Less redundant shape/fixture reconstruction, compound mass finalization,
+  heightmap construction, sensor-pair removal, ray traversal and contact work.
+- Indexed active/subscribed bodies and relevant areas instead of broad per-step
+  scans; unchanged worker defaults and solver settings.
+- Focused test selection, verified browser-only archive replay and separate
+  checkout/build/workflow identities in receipts.
+
+Read the [migration notes](behavior-differences.md#upgrading-to-preview-8).
+The maintained native engine is `waskosky/box3d` at
+`f2830ffd9dd8f6b6117e28a7cc9a1c4a047ddc55`; the Godot 4.7 and Emscripten 4.0.20
+build tuple is unchanged. Rejected allocation optimizations and diagnostic
+worker-memory experiments are not included. No aggregate FPS gain is claimed.
+
+All shipped binaries use the immutable [runtime source `d74dcc3`](https://github.com/waskosky/godot-box3d-embedded/commit/d74dcc378b6c7d52a7a04f67a1ca132309700f69).
+Subsequent tooling and documentation changes leave its runtime, fixtures and
+compiler inputs unchanged. `BUILD_MANIFEST.json` preserves the original build
+identity; `RELEASE_DOCUMENTATION.json` separately records refreshed support files.
+The release's [qualification receipt](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/QUALIFICATION.json)
+and evidence ZIP retain the following results and exact artifact hashes:
+
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214273073):
+  Linux/Windows/universal macOS, minimum Godot, ASan/UBSan runtime and sanitizer
+  compilation; 62 headless regressions and 774 native CCD controls passed.
+- [Ordinary Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47214279219)
+  and [current-browser replay](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47229671520):
+  Release passed all 27 checks in Chromium and Firefox.
+- [Static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47221737842)
+  and [current-browser replay](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47228158429):
+  Debug/Release passed all 27 checks in Chromium and Firefox; both Release
+  workloads completed six cleanup cycles with stable node/resource counts.
+- [Lean replay workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47233905293):
+  reused the same Debug/Release templates in Chromium without engine compilation.
+
+The original static build's Chromium stage failed on a known browser shared-memory
+regression. Updated test browsers passed the **unchanged templates**; no engine
+workaround, memory-policy change or worker reduction was retained. See
+[browser compatibility](static-embedding.md#validate-the-exact-candidate).
+
+This is desktop functional/software-GL qualification, not rendered-frame,
+WebKit/Safari, physical mobile, whole-memory leak or application-performance
+certification. [Preview 7](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.7)
+remains the rollback. Its older desktop performance measurements are not a new
+preview 8 benchmark.
 
 ## Web preview 7
 

@@ -8,6 +8,36 @@ Places where the underlying engine or current adapter behaves differently from G
 
 How `CharacterBody3D` recovers from overlaps is covered separately in [Character motion recovery]({{ '/character-motion/' | relative_url }}).
 
+## Upgrading to preview 8
+
+Replace the native addon and Web templates/side modules together; preview 7's
+templates do not contain these fixes. Runtime identifiers and export settings
+are unchanged. Gameplay should account for the following corrected behavior:
+
+- Removing/re-adding, disabling/re-enabling or transferring a rigid body preserves
+  its current simulated velocity and sleep state. Pooling code that wants a reset
+  must explicitly set velocity/sleep rather than relying on detachment to reset it.
+- Explicit non-negligible persistent-force/torque setters wake a sleeper, even
+  when writing the same value. Additive force/torque APIs wake even for zero
+  additions. Clearing a setter to zero does not wake; steady integration itself
+  does not repeatedly wake a settled body.
+- Direct force-integration callbacks stop on settled sleepers, with final sleep
+  notifications retained. Do not use `_integrate_forces()` as an always-running
+  timer for a sleeping body; wake it explicitly when work should resume.
+- Initial placement under a translated parent preserves configured sleep.
+  Changing the pose of an already-attached sleeping rigid body still wakes it.
+- Area gravity uses native force/substep integration, not a per-tick velocity
+  adjustment. Recheck tuning that compensated for the old damping behavior;
+  fields do not accelerate static/kinematic bodies or repeatedly wake sleepers.
+- Automatic/partial custom inertia, shifted centers of mass and direct-state
+  world inertia are corrected. Recheck custom rotational tuning that compensated
+  for previously incorrect mass properties. Unchanged setters retain custom/reset
+  semantics while avoiding unnecessary fixture/mass reconstruction.
+
+See [body lifecycle qualification](physics-readiness.md#body-lifecycle-and-sleep-contracts)
+and [mass-property qualification](physics-readiness.md#mass-property-corrections-after-preview-7)
+for exact scope. These fixes do not promise identical trajectories to another solver.
+
 ## Separation rays are query-only
 
 `SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`. It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.

@@ -6,6 +6,24 @@ Godot/godot-cpp/Box3D pins, compiler, host patch hashes and artifact SHA-256 val
 together. Experiments may follow the branch; deployed artifacts use immutable
 pins and retain the previous qualified version for rollback.
 
+## Desktop Web preview gate
+
+An experimental preview may ship the explicitly qualified desktop profiles
+without claiming production/device support. Require the native regression and
+sanitizer baseline, ordinary Release smoke, static Debug/Release smoke in
+Chromium and Firefox, and bounded Release cleanup checks. Preserve known visual
+limitations; a submitted result frame is not proof of pixel correctness.
+WebKit/Safari and physical-device/budget gates below remain open until actually
+tested. Their absence must be visible in the release notes, not silently treated
+as a pass or made an unbounded prerequisite for a desktop-only preview.
+
+Qualify one settled runtime candidate per batch. Reuse its binaries and browser
+evidence when runtime, native pins and compiler inputs are unchanged; do not
+rebuild for support-documentation edits. Preserve the original build receipt
+and record refreshed support files separately as `RELEASE_DOCUMENTATION.json`.
+The release tag may be a later documentation/tooling commit, but must not be
+misrepresented as the commit from which reused binaries were compiled.
+
 ## Behavioral acceptance
 
 Run `scripts/run_headless_tests.sh` with the supported Godot version and require
@@ -25,7 +43,8 @@ runner. The runner preloads that compiler's runtime only into Godot, not build
 tools. Keep ordinary builds separate from instrumented ones.
 
 Build the Web side module and matching templates, export `web_smoke_project`,
-then run `scripts/run_web_smoke.py` in Chromium, Firefox and WebKit. Require all
+then run `scripts/run_web_smoke.py` in Chromium and Firefox; add WebKit when
+qualifying that browser. Require all
 physics checks, including direct-query geometry/options, and inspect the final
 frame. The bundle manifest must name the clean candidate and contain every
 required artifact; keep the included support documentation with the package.
@@ -36,6 +55,28 @@ stated context ownership matches the host. Export the same smoke scene without
 a side module and validate it again. A matching Linux/native authority artifact
 is required before an embedding application's coordinated physics pin changes.
 Updating the Web client alone is not a whole-deployment acceptance check.
+
+## Promotion and publication
+
+Use a clean checkout; preserve unrelated local edits. Inspect the complete
+`main..integration/next` diff and confirm the final runtime/build inputs match
+the qualified candidate. Promote without rewriting shared history, and carry
+any release documentation into both branches. Preserve upstream PR branches:
+their review history is independent of downstream promotion.
+
+Publish embedded previews deliberately. Native/ordinary-Web automatic release
+jobs exclude `-embedded.` tags, and `[skip ci]` commits do not schedule push CI.
+Neither a tag nor a green ordinary-Web workflow assembles or qualifies the static
+release. Attach the matching native editor addon, ordinary Web bundle, static
+bundle, individual checksums, `SHA256SUMS`, `QUALIFICATION.json` and retained
+evidence ZIP. Check the published asset hashes and download links; keep the
+previous preview for rollback. Packaging checks are not another physics matrix.
+
+After promotion, retire task branches already contained in `main` only when no
+open PR depends on them. Keep a recoverable ref inventory/bundle before bulk
+cleanup. Review divergent experiments individually rather than merging them to
+make a branch list look clean. Preserve dirty worktrees, evidence and useful
+build caches; prune registrations for paths that no longer exist.
 
 ## Device, startup and sustained budgets
 
