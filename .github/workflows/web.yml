@@ -5,8 +5,21 @@ on:
   push:
     branches: [main, integration/next]
     tags: ["v*"]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+
+# Leave manual cache-producing runs and releases independent of branch pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')) && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 permissions:
   contents: read
@@ -58,12 +71,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Identify ordinary Godot template inputs
+        id: template-inputs
+        run: echo "key=$(python3 scripts/web_template_cache_key.py)" >> "$GITHUB_OUTPUT"
+
       - name: Restore matching template cache
         id: template-cache
         uses: actions/cache@v5
         with:
           path: dist/web-export-templates
-          key: godot-box3d-web-templates-ubuntu-22.04-${{ hashFiles('dependencies.lock', 'scripts/build_web_templates.sh', 'scripts/setup_web_toolchain.sh') }}
+          key: godot-box3d-web-templates-v2-ubuntu-22.04-${{ steps.template-inputs.outputs.key }}
 
       - name: Install build prerequisites
         if: steps.template-cache.outputs.cache-hit != 'true'

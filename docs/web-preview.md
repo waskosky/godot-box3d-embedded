@@ -12,6 +12,45 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Integration candidate: awake-body dispatch
+
+The frozen [runtime source `9039e7d`](https://github.com/waskosky/godot-box3d-embedded/commit/9039e7de29815bfdf3cfc25f64d73276feb97310)
+uses maintained native Box3D
+[`abdff5c`](https://github.com/waskosky/box3d/commit/abdff5c736cceff453565e52ef552658f27a8ee8).
+It avoids scanning settled callback subscribers while preserving idle-phase
+waking, final sleep notifications and bodies that outlive their space. The
+[callback notes](callback-lifecycle.md#awake-only-dispatch) explain the behavior;
+the [bounded native diagnostic](benchmarks.md#sleeping-body-dispatch-diagnostic)
+is not a Web performance claim. Godot 4.7, Emscripten 4.0.20, worker defaults and
+solver settings are unchanged.
+
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47301883877):
+  Linux, Windows, minimum Godot, UBSan runtime and sanitizer compilation passed.
+  macOS and runtime ASan never acquired hosted runners, including one retry.
+  These remain unqualified; local native macOS lifecycle checks do not replace
+  universal macOS/ASan CI. The native WorldTest and CCD regression and 11 focused
+  local Godot checks also passed.
+- [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47301883952):
+  Release Chromium smoke and packaging passed. Download `godot-box3d-web-release`.
+- [Fresh static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47305599073):
+  Debug/Release passed all 27 smoke checks in Chromium 159.0.8154.6 and Firefox
+  159.0 with Playwright 1.65.2. Both Release workloads passed six cleanup cycles
+  with stable post-warm-up node/resource counts. Download
+  `godot-box3d-embedded-static-web`; retain its `BUILD_MANIFEST.json`, archive
+  checksum, export manifests and browser reports together. This is a freshly
+  linked runtime, not an old-template replay.
+
+The static template SHA-256 values recorded in that build manifest are:
+
+- Release: `2712cb62f014a51febbb1203f4ec43596bd81c01613e0ab773989ff72f646afb`
+- Debug: `82018e73014286306b34964c746ec4d80f8db1ab710619a07195412805954009`
+
+This closes desktop software-GL Web functional qualification for this candidate,
+not visual acceptance, Web speedup, whole-process memory safety or device budgets.
+Documentation and cache-policy-only follow-ups do not need a new physics matrix.
+`main` and the preview 8 release remain unchanged; promotion still needs the
+missing native checks. No new release is published by this record.
+
 ## Web preview 8
 
 This snapshot promotes the validated integration work since preview 7:

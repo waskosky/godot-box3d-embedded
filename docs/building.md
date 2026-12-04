@@ -63,6 +63,26 @@ The UBSan job retains every sanitizer category for both the C++ extension and Bo
 
 The runner registers only Box3D. A second GDExtension built against a different Godot version can abort the process before Box3D registers, which would fail every test for an unrelated reason.
 
+During iteration, keep the same build directory and select affected regressions:
+
+```sh
+GODOT_BIN=/path/to/godot scripts/run_headless_tests.sh body_callback_sleep_test.gd body_callback_space_teardown_test.gd
+```
+
+The backend activation gate always runs; add `--ccd` when changing native CCD.
+The no-argument command above still runs the full suite and native CCD controls.
+Review related lifecycle paths and run the combined smoke before pushing a settled
+batch. Keep focused local commits, then qualify the final candidate once rather
+than launching platform/browser matrices for each intermediate edit.
+
+Ordinary branch/PR CI cancels superseded runs and skips documentation-only changes;
+tagged releases and manual qualification runs stay independent. Ordinary Godot
+template caches depend on Godot/toolchain pins and template build scripts, not
+Box3D or godot-cpp pins. Static embedding is different: a runtime change still
+needs freshly linked templates and actual browser checks. Scheduling/cache-policy
+changes need tooling tests and workflow/shell syntax checks, not another engine
+matrix. Changes to compiler inputs still require a matching build and validation.
+
 Tests live in `test_project/tests/`, one file per behavior, each extending `SceneTree`. Assertions were validated against stock Godot Physics first, so they encode real engine behavior rather than whatever this backend happened to do.
 
 ## Regenerating demo screenshots

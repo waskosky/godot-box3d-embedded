@@ -17,6 +17,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import package_addon
 import prepare_static_web_replay as replay
+import web_template_cache_key as templates
 
 
 class HeadlessSelectionTests(unittest.TestCase):
@@ -88,6 +89,44 @@ class HeadlessSelectionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.count("GODOT: "), 1)
         self.assertIn("backend did not activate", result.stderr)
+
+
+class TemplateCacheTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="box3d-template-key-test-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.lock = (SCRIPTS.parent / "dependencies.lock").read_text()
+        (self.root / "dependencies.lock").write_text(self.lock)
+        for name in templates.TEMPLATE_SCRIPTS:
+            destination = self.root / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SCRIPTS.parent / name, destination)
+        self.original = templates.cache_key(self.root)
+
+    def test_unrelated_pins_do_not_rebuild_templates(self):
+        pins = templates.parse_lock(self.root / "dependencies.lock")
+        for name in pins.keys() - set(templates.TEMPLATE_PINS):
+            with self.subTest(pin=name):
+                (self.root / "dependencies.lock").write_text(
+                    self.lock.replace(f'{name}="{pins[name]}"', f'{name}="changed"'))
+                self.assertEqual(templates.cache_key(self.root), self.original)
+
+    def test_template_pins_and_scripts_invalidate_cache(self):
+        pins = templates.parse_lock(self.root / "dependencies.lock")
+        for name in templates.TEMPLATE_PINS:
+            with self.subTest(pin=name):
+                (self.root / "dependencies.lock").write_text(
+                    self.lock.replace(f'{name}="{pins[name]}"', f'{name}="changed"'))
+                self.assertNotEqual(templates.cache_key(self.root), self.original)
+        (self.root / "dependencies.lock").write_text(self.lock)
+        for name in templates.TEMPLATE_SCRIPTS:
+            with self.subTest(script=name):
+                path = self.root / name
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n# changed\n")
+                self.assertNotEqual(templates.cache_key(self.root), self.original)
+                path.write_bytes(original)
 
 
 class ProvenanceTests(unittest.TestCase):

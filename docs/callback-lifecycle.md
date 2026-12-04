@@ -98,3 +98,5 @@ The sleep regression and browser contract now also check an idle-phase wake
 before the next flush. The native fork tests bounded enumeration, awake versus
 sleeping/static/disabled membership, API wake/sleep changes, destruction and ID
 recycling. Matching new artifacts are required; preview 8 binaries are unchanged.
+The [integration qualification record](web-preview.md#integration-candidate-awake-body-dispatch)
+links those artifacts and records the remaining macOS/ASan runner gap.
