@@ -11,6 +11,16 @@
 - Maintain and validate needed native fixes in the engine fork without waiting for upstream acceptance. Review upstream updates deliberately and preserve downstream fixes. CMake and SCons compile the same pinned native source directly; do not reintroduce adapter-side source overlays.
 - Keep the CCD response regression in the native fork and reuse it here. Never drop the correction during a dependency update or qualify an old static template as fixed; relink and test matching artifacts.
 
+## Efficient development and validation
+
+- Start each batch with a bounded defect, missing behavior or measured bottleneck and a clear completion condition. Stop speculative optimizations when a small controlled comparison shows no convincing benefit.
+- During iteration, build incrementally and run affected regressions plus nearby lifecycle checks. Use `scripts/run_headless_tests.sh NAME_test.gd ...`; add `--ccd` when native CCD is relevant. No arguments retain the full suite and native CCD controls. Never bypass the backend activation gate or use stale binaries.
+- Run the combined physics smoke before expensive qualification. Keep commits focused, but qualify one settled candidate per batch instead of repeating broad matrices after each edit. Use sanitizers when memory ownership or callback lifetime warrants them; retain broader platform/browser qualification at integration and release checkpoints.
+- Rebuild only when runtime or build inputs change. Reuse a matching static archive for browser/harness-only checks with the manual workflow's `reuse_run_id` input. Documentation-only changes do not need engine tests. A changed static binary still requires matching browser validation.
+- Validate these workflow helpers with `python3 -m unittest discover -s scripts/tests` plus shell/workflow syntax checks; they do not need an engine build. Use one narrow archive replay when changing hosted browser wiring.
+- For environment-specific failures, first compare exact tool/browser versions and test the unchanged artifact. Retry only the relevant failed checks; avoid competing compilation during timing measurements.
+- Keep one concise qualification record linking source, artifact identity, environment, results and remaining limits. Do not duplicate historical evidence or treat old artifacts as qualification for new runtime code. Device testing may remain explicitly deferred.
+
 ## Upstream pull requests
 
 - Base every upstream pull request directly on the current `bearlikelion/godot-box3d` `main` branch. Do not use `integration/next` as an upstream pull request base.

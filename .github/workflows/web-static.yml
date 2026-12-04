@@ -2,9 +2,24 @@ name: Static Web build and physics
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_run_id:
+        description: "Reuse this repository's static artifact from a run ID (blank builds new templates)"
+        type: string
+        default: ""
+      browser:
+        description: "Browsers to check"
+        type: choice
+        options: [both, chromium, firefox]
+        default: both
+      run_workload:
+        description: "Also run the Release cleanup workload"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   static-web:
@@ -17,13 +32,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: ${{ inputs.reuse_run_id == '' }}
+          fetch-depth: 0
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
       - name: Restore engine compilation cache
+        if: inputs.reuse_run_id == ''
         id: engine-cache
         uses: actions/cache/restore@v5
         with:
@@ -31,6 +48,7 @@ jobs:
           key: box3d-static-engine-v1-${{ runner.os }}-${{ hashFiles('dependencies.lock', 'scripts/build_web_static_templates.sh', 'patches/godot-4.7/web-worker-readback.patch', 'examples/godot_static/box3d_static/*') }}
 
       - name: Set up pinned build tools
+        if: inputs.reuse_run_id == ''
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential git pkg-config unzip xvfb libgl1-mesa-dri libglx-mesa0
@@ -39,18 +57,45 @@ jobs:
           scripts/setup_web_toolchain.sh
 
       - name: Build matching Release and Debug hosts
+        if: inputs.reuse_run_id == ''
         env:
           MAX_JOBS: 4
         run: scripts/build_web_static_templates.sh
 
       - name: Save compiled engine before browser qualification
-        if: steps.engine-cache.outputs.cache-hit != 'true'
+        if: inputs.reuse_run_id == '' && steps.engine-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: .deps/godot-static-4.7-stable
           key: ${{ steps.engine-cache.outputs.cache-primary-key }}
 
+      - name: Download existing static build
+        if: inputs.reuse_run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: godot-box3d-embedded-static-web
+          path: build/reused-static
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify and prepare unchanged static build
+        if: inputs.reuse_run_id != ''
+        env:
+          ARTIFACT_RUN_ID: ${{ inputs.reuse_run_id }}
+        run: |
+          python3 scripts/prepare_static_web_replay.py \
+            --archive build/reused-static/dist/web-static-templates/godot-box3d-embedded-static-web.zip \
+            --output dist/web-static-templates --artifact-run-id "$ARTIFACT_RUN_ID"
+
+      - name: Install replay browser prerequisites
+        if: inputs.reuse_run_id != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip xvfb libgl1-mesa-dri libglx-mesa0
+
       - name: Install Godot and browsers
+        env:
+          BROWSER: ${{ inputs.browser }}
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
           curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" \
@@ -58,8 +103,15 @@ jobs:
           printf '%s  %s\n' "$GODOT_SHA512" "$RUNNER_TEMP/godot.zip" | sha512sum --check -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"
+          python3 -m venv .venv
           .venv/bin/python -m pip install playwright==1.65.2
-          .venv/bin/python -m playwright install --with-deps chromium firefox
+          if [[ "$BROWSER" == both ]]; then
+            browsers=(chromium firefox)
+          else
+            browsers=("$BROWSER")
+          fi
+          .venv/bin/python -m playwright install --with-deps "${browsers[@]}"
+          echo "BROWSERS=${browsers[*]}" >> "$GITHUB_ENV"
 
       - name: Export both profiles and run physics smoke
         run: |
@@ -69,7 +121,7 @@ jobs:
               --profile static --target "$target" \
               --template "dist/web-static-templates/templates/godot-box3d-static-web-$target.zip" \
               --output "build/static-web-$target"
-            for browser in chromium firefox; do
+            for browser in $BROWSERS; do
               xvfb-run -a .venv/bin/python scripts/run_web_smoke.py --headed \
                 --dir "build/static-web-$target" --browser "$browser" --timeout 180 \
                 --output "build/static-web-results/$target-$browser.json" \
@@ -78,8 +130,9 @@ jobs:
           done
 
       - name: Check Release physics and cleanup under sustained workload
+        if: inputs.run_workload
         run: |
-          for browser in chromium firefox; do
+          for browser in $BROWSERS; do
             xvfb-run -a .venv/bin/python scripts/run_web_stress.py --headed \
               --dir build/static-web-release --browser "$browser" \
               --output "build/static-web-results/workload-$browser.json"
@@ -93,6 +146,9 @@ jobs:
             dist/web-static-templates/godot-box3d-embedded-static-web.zip
             dist/web-static-templates/godot-box3d-embedded-static-web.zip.sha256
             dist/web-static-templates/BUILD_MANIFEST.json
+            dist/web-static-templates/REPLAY_MANIFEST.json
+            build/static-web-release/EXPORT_MANIFEST.json
+            build/static-web-debug/EXPORT_MANIFEST.json
             build/static-web-results/
           if-no-files-found: error
           retention-days: 90

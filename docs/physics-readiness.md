@@ -64,6 +64,20 @@ Run the complete native suite with a matching Godot executable:
 GODOT_BIN=/path/to/godot JOBS=4 scripts/run_headless_tests.sh
 ```
 
+During iteration, select test basenames to run only the affected regressions
+and the mandatory backend activation gate:
+
+```sh
+GODOT_BIN=/path/to/godot JOBS=4 scripts/run_headless_tests.sh \
+  body_space_state_test.gd constant_load_wake_test.gd
+```
+
+The extension is still rebuilt incrementally. Focused runs omit the separate
+native CCD controls unless `--ccd` is supplied; no arguments retain the complete
+suite and CCD controls. Unknown names fail before building. Qualify one settled
+candidate with the full suite and matching Web checks, rather than repeating
+the entire matrix after every edit.
+
 The [callback lifecycle record](callback-lifecycle.md) explains that correction
 and links matching native, ordinary Web and static worker-main development builds.
 

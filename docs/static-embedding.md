@@ -41,6 +41,27 @@ The build reuses engine compilation outputs on subsequent runs. `GODOT_BOX3D_STA
 
 The manually triggered [Static Web build and physics workflow](https://github.com/waskosky/godot-box3d-embedded/actions/workflows/web-static.yml) builds both hosts, runs the same physics smoke in Chromium and Firefox, and exercises Release workload cleanup. It retains the bundle, JSON results and screenshots. It does not run on every pull request.
 
+For browser/harness-only changes, set `reuse_run_id` to a previous run containing
+the `godot-box3d-embedded-static-web` artifact. This verifies the archive checksum,
+build receipt, all six binaries and unchanged runtime/build inputs, then skips
+engine compilation and reuses those exact templates. The artifact must still be
+available, even if its original browser checks failed. A changed runtime or build
+input requires a new build; replay never certifies newer engine code.
+
+For example, to repeat only Chromium smoke checks without the cleanup workload:
+
+```sh
+gh workflow run web-static.yml --ref integration/next \
+  -f reuse_run_id=BUILD_RUN_ID -f browser=chromium -f run_workload=false
+```
+
+Leaving `reuse_run_id` blank preserves the normal build path. Defaults remain
+both browsers, both Debug/Release profiles and the cleanup workload. A narrowed
+run qualifies only its selected checks. Replay retains the original archive and
+build receipt alongside `REPLAY_MANIFEST.json`, export manifests and fresh browser
+results. Receipts identify the actual checked-out commit separately from the
+workflow trigger; the replay receipt also identifies the original compiled source.
+
 Linux CI uses [Xvfb for headed browsers](https://playwright.dev/docs/ci#running-headed) and Mesa software rendering. With the explicit `LIBGL_ALWAYS_SOFTWARE=1` environment, the runners enable Firefox's software WebGL fallback for that temporary browser context. This setting is recorded in results and always excludes hardware timing qualification. It does not change normal browser preferences or weaken physics checks. The initial Linux headless Firefox attempt could not create WebGL2 and never started the project.
 
 To export the unchanged fixture with a freshly built template:

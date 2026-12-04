@@ -85,14 +85,11 @@ def git_output(*args: str) -> str | None:
 
 
 def source_provenance() -> dict[str, str | bool | None]:
-    repository = None
-    if os.environ.get("GITHUB_SERVER_URL") and os.environ.get("GITHUB_REPOSITORY"):
-        repository = f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}'
-    if repository is None:
-        repository = git_output("remote", "get-url", "origin")
-
-    commit = os.environ.get("GITHUB_SHA") or git_output("rev-parse", "HEAD")
-    ref = os.environ.get("GITHUB_REF_NAME") or git_output("branch", "--show-current")
+    # The workflow may explicitly check out a revision other than its trigger.
+    # Never label those sources with GITHUB_SHA (or an unrelated trigger branch).
+    repository = git_output("remote", "get-url", "origin")
+    commit = git_output("rev-parse", "HEAD")
+    ref = git_output("branch", "--show-current")
     tracked_dirty = (
         subprocess.run(("git", "diff", "--quiet"), cwd=REPO_ROOT, check=False).returncode != 0
         or subprocess.run(("git", "diff", "--cached", "--quiet"), cwd=REPO_ROOT, check=False).returncode != 0
@@ -102,6 +99,10 @@ def source_provenance() -> dict[str, str | bool | None]:
         "ref": ref,
         "commit": commit,
         "tracked_worktree_dirty": tracked_dirty,
+        "workflow_commit": os.environ.get("GITHUB_SHA"),
+        "workflow_ref": os.environ.get("GITHUB_REF"),
+        "workflow_repository": os.environ.get("GITHUB_REPOSITORY"),
+        "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
     }
 
 

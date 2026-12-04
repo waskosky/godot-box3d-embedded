@@ -2,6 +2,46 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() {
+	printf '%s\n' \
+		'Usage: scripts/run_headless_tests.sh [--ccd] [NAME_test.gd ...]' \
+		'No names: run the full headless suite and native CCD controls.' \
+		'With names: run only those tests plus the mandatory backend gate.' \
+		'Add --ccd to include native CCD controls in a focused run.' \
+		'The matching extension is always built incrementally before testing.'
+}
+
+selected_tests=()
+run_ccd=false
+for argument in "$@"; do
+	case "$argument" in
+		-h|--help) usage; exit 0 ;;
+		--ccd) run_ccd=true ;;
+		*)
+			if [[ "$argument" == */* || "$argument" != *_test.gd || ! -f "$repo_root/test_project/tests/$argument" ]]; then
+				printf 'ERROR: Expected an existing test basename, got: %s\n' "$argument" >&2
+				usage >&2
+				exit 2
+			fi
+			# Deduplicate explicit names, including the always-run backend gate.
+			case " ${selected_tests[*]-} " in
+				*" $argument "*) ;;
+				*) selected_tests+=("$argument") ;;
+			esac
+			;;
+	esac
+done
+test_scope=selected
+if (( ${#selected_tests[@]} == 0 )); then
+	test_scope=full
+	run_ccd=true
+	for test_path in "$repo_root"/test_project/tests/*_test.gd; do
+		selected_tests+=("${test_path##*/}")
+	done
+fi
+printf 'Headless scope: %s; native CCD controls: %s\n' "$test_scope" "$run_ccd"
+
 build_dir="${BUILD_DIR:-$repo_root/build}"
 godot_bin="${GODOT_BIN:-godot}"
 test_command=("$godot_bin")
@@ -40,7 +80,9 @@ fi
 
 cmake -S "$repo_root" -B "$build_dir"
 cmake --build "$build_dir" --target godot-box3d --parallel "$jobs"
-cmake --build "$build_dir" --target check-ccd-response --parallel "$jobs"
+if [[ "$run_ccd" == true ]]; then
+	cmake --build "$build_dir" --target check-ccd-response --parallel "$jobs"
+fi
 
 if [[ ! -f "$extension_library" ]]; then
 	printf 'ERROR: Expected extension library was not built: %s\n' "$extension_library" >&2
@@ -76,6 +118,7 @@ write_summary() {
 		else
 			printf '### Headless tests: %d of %d failed\n\n' "${#failed_tests[@]}" "$total"
 		fi
+		printf 'Scope: %s; native CCD controls: %s.\n\n' "$test_scope" "$run_ccd"
 		printf '| Result | Test |\n|---|---|\n'
 		local test_script
 		# Bash 3.2 on the macOS runner treats an empty array expansion as unset with `set -u`.
@@ -131,8 +174,7 @@ if ! run_test "$backend_test"; then
 fi
 
 # Every other test runs even after a failure, so one break does not hide the rest.
-for test_path in "$repo_root"/test_project/tests/*_test.gd; do
-	test_script="${test_path##*/}"
+for test_script in "${selected_tests[@]}"; do
 	if [[ "$test_script" == "$backend_test" ]]; then
 		continue
 	fi
@@ -148,4 +190,8 @@ if (( ${#failed_tests[@]} > 0 )); then
 	exit 1
 fi
 
-printf '\nAll %d tests passed.\n' "${#passed_tests[@]}"
+if [[ "$test_scope" == full ]]; then
+	printf '\nAll %d tests passed.\n' "${#passed_tests[@]}"
+else
+	printf '\nAll %d selected tests passed (including the backend gate).\n' "${#passed_tests[@]}"
+fi
