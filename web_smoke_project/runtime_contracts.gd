@@ -196,6 +196,22 @@ func _callback_sleep_contract() -> void:
 	for tick in 6: await get_tree().physics_frame
 	callback_sleep_ok = ok and _sleep_builtin_calls == 0 and PhysicsServer3D.body_get_state(custom.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
 	custom.free()
+	# A space may be destroyed while its bodies survive and move notifications
+	# are still queued. Detachment must unlink them before the space goes away.
+	var space := PhysicsServer3D.space_create()
+	PhysicsServer3D.space_set_active(space, true)
+	var surviving: Array[RID] = []
+	for index in 4:
+		var rid := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_state_sync_callback(rid, _sleep_sync)
+		PhysicsServer3D.body_set_space(rid, space)
+		surviving.append(rid)
+	for tick in 3: await get_tree().physics_frame
+	await get_tree().process_frame
+	PhysicsServer3D.free_rid(space)
+	for rid in surviving:
+		callback_sleep_ok = callback_sleep_ok and not PhysicsServer3D.body_get_space(rid).is_valid()
+		PhysicsServer3D.free_rid(rid)
 
 
 func _area_gravity_contract() -> void:

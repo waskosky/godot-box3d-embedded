@@ -88,6 +88,12 @@ step and flush. Pending membership is removed on unsubscription, transfer or
 deletion. Dispatch snapshots RIDs and retains the existing re-resolution and
 userdata-cleanup checks before state sync.
 
+Space destruction also detaches queue links directly: bodies/RIDs may outlive
+their space, and this path does not go through server-side unregistration. The
+dedicated space-teardown regression destroys a space with pending notifications,
+then reattaches a surviving body. The browser sleep contract exercises teardown
+with surviving body RIDs as well.
+
 The sleep regression and browser contract now also check an idle-phase wake
 before the next flush. The native fork tests bounded enumeration, awake versus
 sleeping/static/disabled membership, API wake/sleep changes, destruction and ID

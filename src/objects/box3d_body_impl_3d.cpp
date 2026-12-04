@@ -32,6 +32,8 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	contacts.clear();
 	state_sync_pending = false;
+	// Space destruction detaches surviving bodies directly, without server unregistration.
+	pending_callback_link.remove_from_list();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}
