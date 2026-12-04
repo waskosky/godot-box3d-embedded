@@ -4,6 +4,13 @@ title: Benchmarks
 
 # Benchmarks
 
+The box-drop table below is historical upstream evidence, not a new measurement
+of this downstream fork. The demo uses 5x time scale and Godot's
+`TIME_PHYSICS_PROCESS` monitor. In the pinned Godot 4.7 engine that monitor is
+updated once per second with an interval maximum: percentiles of its sampled
+values are not percentiles of individual physics steps. Its memory counter is
+also not whole-process memory; see [fair memory comparisons](#fair-memory-comparisons).
+
 ## Box drop
 
 The demo project's benchmark scene drops boxes onto a fixed lattice from a fixed seed, 36 at a time every 0.5s, until 4096 bodies are in the world.
@@ -81,3 +88,62 @@ whole-frame performance claim. A separate bounded Chromium WebAssembly A/B
 mass stayed unchanged. This does not imply an improvement in frames that never
 rewrite mass settings. The guards preserve custom-mode reset/reapply
 behavior; see the [readiness record](physics-readiness.md#area-gravity-integration-and-unchanged-mass-settings).
+
+## Sleeping-body dispatch diagnostic
+
+An opt-in sparse-body diagnostic is available with a matching native extension:
+
+```sh
+godot --headless --fixed-fps 60 --path test_project res://benchmarks/sleeping_bodies_profile.tscn -- --cap=4096 --awake=0
+```
+
+Use `--cap=0` for the empty-world control and `--awake=16` for a mixed scene.
+It checks the final sleep distribution and reports direct whole-tick intervals,
+not the delayed Performance timing monitor. Boxes do not collide and gravity
+is zero; this isolates idle/dispatch overhead, not dense-pile solver throughput.
+It runs 180 warmup ticks and 1,200 measured ticks, with no timing pass threshold.
+
+A bounded local comparison on an Intel i7-6820HQ, native x86_64 Release adapters,
+official Godot 4.7 and four requested Box3D workers used two reversed-order
+launches per backend. For 4,096 sleepers, launch medians were 400/482 microseconds
+before awake-only dispatch, 17/17 after, and 20/21 with built-in Jolt. Empty-world
+medians were 13–16 microseconds. The mixed 16-awake case improved too, but still
+had large scheduling tails on the shared machine; no stable mixed-workload or
+active-pile speedup percentage is claimed. Solver settings were unchanged.
+These are native headless observations, not Web, rendered FPS or device budgets.
+
+## Fair memory comparisons
+
+Use the same Godot build, architecture, optimization mode, renderer, assets,
+body/shape/contact counts, sleep distribution and worker configuration. Keep
+solver quality comparable and record differences. Measure each backend in fresh
+processes, repeat in alternating order, and report both:
+
+- **Total application cost:** OS-measured process footprint/RSS at the same phases,
+  plus peak during creation, simulation and teardown. Include the loaded backend
+  and its fixed buffers. An all-process peak is useful but does not identify
+  which phase or allocator caused it.
+- **Workload growth:** loaded-scene footprint minus a warmed empty-world baseline
+  for that same backend, with the same preloaded resources. This approximates
+  incremental scene cost, not pure physics allocation. Keep absolute totals too:
+  subtracting the baseline must not hide a backend's fixed reservation cost.
+
+Godot's `MEMORY_STATIC` counter is not a complete process metric. Built-in Jolt
+uses Godot's allocator; native Box3D uses its own aligned allocation path, so its
+engine allocations are absent from that counter. For attribution, record
+Box3D's `b3GetByteCount()` separately and use equivalent accounting for Jolt;
+requested allocation bytes still exclude allocator overhead, code, stacks and
+other process memory. Do not add allocation counters to RSS: they overlap.
+
+Measure steady state separately from peaks. Repeated create/free cycles reveal
+unbounded growth; retained pools or an unchanged process high-water mark alone
+do not prove a leak. On macOS, a footprint/VM profiler provides more detail than
+RSS alone; see Apple's [memory measurement guidance](https://developer.apple.com/documentation/Xcode/gathering-information-about-memory-use).
+
+For Web, compare the same browser/version and deployment profile, and account
+for the page and workers together without double-counting a shared Wasm heap.
+Report Wasm linear-memory capacity separately from live allocations and resident
+RAM. `memory.buffer.byteLength`, JavaScript heap size, download size and a
+configured memory limit are not interchangeable measures of application RAM.
+Browser aggregate memory APIs have availability and accounting limits; see
+[measureUserAgentSpecificMemory](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measureUserAgentSpecificMemory).

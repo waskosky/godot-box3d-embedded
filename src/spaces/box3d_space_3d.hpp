@@ -181,6 +181,8 @@ private:
 	float last_default_angular_damp = 0.0f;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	HashSet<RID> bodies_with_callbacks;
+	SelfList<Box3DBodyImpl3D>::List pending_body_callbacks;
+	LocalVector<b3BodyId> awake_body_ids;
 	HashSet<Box3DAreaImpl3D*> areas;
 	// Populated on first overlap, removed on last. Lists stay in evaluation order.
 	HashMap<Box3DBodyImpl3D*, LocalVector<Box3DAreaImpl3D*>> body_override_areas;

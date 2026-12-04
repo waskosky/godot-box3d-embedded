@@ -68,3 +68,24 @@ unregistration and mutation. The browser smoke requires
 `Direct callback sleep eligibility: PASS`. This removes unnecessary calls and
 their script/allocation work; no whole-frame performance percentage is claimed.
 Use matching new builds, not the historical bundles linked above, to test it.
+
+## Awake-only dispatch
+
+The advancing callback dispatcher snapshots the native world's current awake
+body IDs plus an intrusive queue of pending final notifications. A settled
+sleeper with no pending event is not visited. Work scales with awake bodies and
+pending events, rather than every subscribed body. The native enumeration is
+allocation-free and does not change physics; the adapter reuses its ID buffer.
+
+Using the current awake set is deliberate: an impulse, joint change or other
+API call can wake bodies after the previous step. Move events alone would miss
+those bodies at the next flush. Stationary awake bodies still receive callbacks.
+Move events also retain final notifications for bodies put to sleep between
+step and flush. Pending membership is removed on unsubscription, transfer or
+deletion. Dispatch snapshots RIDs and retains the existing re-resolution and
+userdata-cleanup checks before state sync.
+
+The sleep regression and browser contract now also check an idle-phase wake
+before the next flush. The native fork tests bounded enumeration, awake versus
+sleeping/static/disabled membership, API wake/sleep changes, destruction and ID
+recycling. Matching new artifacts are required; preview 8 binaries are unchanged.

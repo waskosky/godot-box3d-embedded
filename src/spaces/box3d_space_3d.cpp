@@ -130,6 +130,7 @@ void Box3DSpace3D::update_body_callbacks(Box3DBodyImpl3D* p_body) {
 		bodies_with_callbacks.insert(rid);
 	} else {
 		bodies_with_callbacks.erase(rid);
+		p_body->pending_callback_link.remove_from_list();
 	}
 }
 
@@ -147,6 +148,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	}
 	contact_reporters.erase(p_body);
 	bodies_with_callbacks.erase(p_body->get_rid());
+	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);
 	body_override_areas.erase(p_body);
 }
@@ -487,6 +489,9 @@ void Box3DSpace3D::_pull_body_events() {
 			continue;
 		}
 		body->set_needs_state_sync(true);
+		if (!body->pending_callback_link.in_list()) {
+			pending_body_callbacks.add_last(&body->pending_callback_link);
+		}
 	}
 }
 
@@ -556,10 +561,23 @@ void Box3DSpace3D::_queue_area_event(
 // Mirrors GodotBody3D::call_queries: force integration then state sync, back to back, so a
 // node that applies forces from its state-sync callback has them picked up by the next step.
 void Box3DSpace3D::_call_body_queries() {
+	if (bodies_with_callbacks.is_empty()) {
+		return;
+	}
+	// Snapshot current native membership, not just last step's move events: an API
+	// call can wake a whole joint/contact island between the step and this flush.
+	// Neither collection visits settled sleepers, except their final notification.
 	LocalVector<RID> body_rids;
-	body_rids.reserve(bodies_with_callbacks.size());
-	for (const RID& rid : bodies_with_callbacks) {
-		body_rids.push_back(rid);
+	for (auto* link = pending_body_callbacks.first(); link != nullptr; link = link->next()) {
+		body_rids.push_back(link->self()->get_rid());
+	}
+	awake_body_ids.resize(b3World_GetAwakeBodyCount(world_id));
+	const int awake_count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_body_ids.size());
+	for (int i = 0; i < awake_count; ++i) {
+		auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
+		if (body != nullptr && !body->pending_callback_link.in_list() && bodies_with_callbacks.has(body->get_rid())) {
+			body_rids.push_back(body->get_rid());
+		}
 	}
 
 	// Callbacks may detach or free bodies, so re-resolve each RID instead of holding a
@@ -576,6 +594,7 @@ void Box3DSpace3D::_call_body_queries() {
 		}
 		// Consume before user code can detach the body or queue another update,
 		// including when this body has only a force-integration subscription.
+		body->pending_callback_link.remove_from_list();
 		body->set_needs_state_sync(false);
 
 		const Callable integration_callback = body->get_force_integration_callback();

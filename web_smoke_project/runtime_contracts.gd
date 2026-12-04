@@ -180,6 +180,12 @@ func _callback_sleep_contract() -> void:
 	var previous := _sleep_callback_counts.duplicate()
 	for tick in 30: await get_tree().physics_frame
 	ok = ok and _sleep_callback_counts == previous
+	# Wake after the simulation step: the next flush must not rely solely on
+	# the previous step's move events, and the other sleeper stays idle.
+	await get_tree().process_frame
+	PhysicsServer3D.body_set_state(bodies[0].get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, false)
+	await get_tree().physics_frame
+	ok = ok and _sleep_callback_counts[0] == previous[0] + 1 and _sleep_callback_counts[1] == previous[1]
 	for body in bodies: body.free()
 	var custom := _state_contract_body()
 	custom.custom_integrator = true

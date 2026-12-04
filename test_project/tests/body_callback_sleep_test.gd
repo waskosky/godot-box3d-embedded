@@ -96,6 +96,7 @@ func _run() -> void:
 	await _sleep_case(true, false)
 	await _sleep_case(false, true)
 	await _sleep_case(true, true)
+	await _between_step_and_flush()
 	var body := _body()
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.0)
 	PhysicsServer3D.body_set_omit_force_integration(body, true)
@@ -126,3 +127,33 @@ func _run() -> void:
 	if failures == 0:
 		print("RESULT: PASS - callback sleep eligibility, final notifications, wake and mutation safety")
 	quit(1 if failures else 0)
+
+
+func _between_step_and_flush() -> void:
+	# Idle processing is after the native step but before the next query flush.
+	# A queue based only on the previous move events would miss these wake-ups.
+	var body := _body()
+	PhysicsServer3D.body_set_state_sync_callback(body, _sync)
+	var wakeups: Array[Callable] = [
+		func(): PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, false),
+		func(): PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT),
+		func(): PhysicsServer3D.body_apply_central_impulse(body, Vector3.UP),
+	]
+	for wake in wakeups:
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+		for tick in 3: await physics_frame
+		await process_frame
+		calls.clear()
+		wake.call()
+		await physics_frame
+		_check(calls == ["sync"], "API wake after step is included in the very next flush")
+	# An already queued move must still sync once if manually put to sleep in idle.
+	await process_frame
+	calls.clear()
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	await physics_frame
+	_check(calls == ["sync_sleep"], "manual sleep preserves the pending final notification")
+	calls.clear()
+	for tick in 3: await physics_frame
+	_check(calls.is_empty(), "consumed pending notification does not keep scanning the sleeper")
+	PhysicsServer3D.free_rid(body)
