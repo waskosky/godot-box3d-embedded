@@ -107,7 +107,11 @@ A bounded local comparison on an Intel i7-6820HQ, native x86_64 Release adapters
 official Godot 4.7 and four requested Box3D workers used two reversed-order
 launches per backend. For 4,096 sleepers, launch medians were 400/482 microseconds
 before awake-only dispatch, 17/17 after, and 20/21 with built-in Jolt. Empty-world
-medians were 13–16 microseconds. The mixed 16-awake case improved too, but still
+medians were 13–16 microseconds. The final adaptive implementation retained a
+15-microsecond sleeper median in a follow-up check. A fully awake 4,096-body
+ABBA control measured essentially equal medians of launch medians (20.43 ms
+before, 20.44 ms after), with substantial launch-to-launch variation. The mixed
+16-awake case improved too, but still
 had large scheduling tails on the shared machine; no stable mixed-workload or
 active-pile speedup percentage is claimed. Solver settings were unchanged.
 These are native headless observations, not Web, rendered FPS or device budgets.

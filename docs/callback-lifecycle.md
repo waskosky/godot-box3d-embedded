@@ -73,8 +73,11 @@ Use matching new builds, not the historical bundles linked above, to test it.
 
 The advancing callback dispatcher snapshots the native world's current awake
 body IDs plus an intrusive queue of pending final notifications. A settled
-sleeper with no pending event is not visited. Work scales with awake bodies and
-pending events, rather than every subscribed body. The native enumeration is
+sleeper with no pending event is not visited on the sleep-heavy path. If there
+are fewer subscribers than awake native bodies, dispatch instead uses the
+existing direct subscriber snapshot, avoiding an extra native pass. Work is
+bounded by the smaller population plus pending events, rather than always
+visiting every subscriber. The native enumeration is
 allocation-free and does not change physics; the adapter reuses its ID buffer.
 
 Using the current awake set is deliberate: an impulse, joint change or other

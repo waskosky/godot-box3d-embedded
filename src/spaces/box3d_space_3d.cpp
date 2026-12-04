@@ -566,17 +566,28 @@ void Box3DSpace3D::_call_body_queries() {
 	}
 	// Snapshot current native membership, not just last step's move events: an API
 	// call can wake a whole joint/contact island between the step and this flush.
-	// Neither collection visits settled sleepers, except their final notification.
+	// Sleep-heavy worlds need only awake bodies and pending final notifications.
 	LocalVector<RID> body_rids;
-	for (auto* link = pending_body_callbacks.first(); link != nullptr; link = link->next()) {
-		body_rids.push_back(link->self()->get_rid());
-	}
-	awake_body_ids.resize(b3World_GetAwakeBodyCount(world_id));
-	const int awake_count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_body_ids.size());
-	for (int i = 0; i < awake_count; ++i) {
-		auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
-		if (body != nullptr && !body->pending_callback_link.in_list() && bodies_with_callbacks.has(body->get_rid())) {
-			body_rids.push_back(body->get_rid());
+	const uint32_t awake_capacity = b3World_GetAwakeBodyCount(world_id);
+	if (bodies_with_callbacks.size() <= awake_capacity) {
+		// If subscriptions are the smaller population, retain the direct snapshot.
+		// This avoids extra native lookups in fully awake or sparsely subscribed worlds.
+		body_rids.reserve(bodies_with_callbacks.size());
+		for (const RID& body_rid : bodies_with_callbacks) {
+			body_rids.push_back(body_rid);
+		}
+	} else {
+		body_rids.reserve(awake_capacity);
+		for (auto* link = pending_body_callbacks.first(); link != nullptr; link = link->next()) {
+			body_rids.push_back(link->self()->get_rid());
+		}
+		awake_body_ids.resize(awake_capacity);
+		const int awake_count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_capacity);
+		for (int i = 0; i < awake_count; ++i) {
+			auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
+			if (body != nullptr && !body->pending_callback_link.in_list() && bodies_with_callbacks.has(body->get_rid())) {
+				body_rids.push_back(body->get_rid());
+			}
 		}
 	}
 
