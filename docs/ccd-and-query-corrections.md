@@ -66,11 +66,15 @@ Local candidate dylib SHA-256:
 `525fdaf285bd0df390a7075eea84e9abac4ca16614567db67c09d727c5a4347a`.
 Local probe scripts, exact JSON windows and logs are retained in
 `box3d-review-fixes.wXK1BrZL` under the local temporary evidence directory.
-Initial fixture setup omitted the copied tests directory, then one new assertion
-omitted a required motion result; both validation setup errors were corrected.
+Initial fixture setup omitted the copied tests directory; that setup error was
+corrected. A boolean-only motion assertion also exposed a separate existing API
+limitation: although Godot permits omitting `PhysicsTestMotionResult3D`, this
+adapter currently rejects the null output. The batch's tests explicitly supply
+results; optional-output handling remains a small follow-up, not a fixed behavior.
 The first wall control also admitted sensor/sensor overlaps; explicit pair layers
-now isolate the intended bullet/sensor and bullet/wall pairs. These were test
-development failures, not passing qualification results.
+now isolate the intended bullet/sensor and bullet/wall pairs. The directory and
+wall setup errors were test-development failures; the optional-output restriction
+is an engine issue retained above. None of those failed runs count as validation.
 
 ## Bounded performance comparison
 
@@ -102,11 +106,16 @@ still require matched builds, scene counts, contacts and sleep distributions.
 
 ## Qualification
 
-One settled source candidate is to receive native/platform/sanitizer CI, ordinary
+Frozen adapter runtime: `1954fe2a4de57e10d6d7694d29ffc19b46f765af`.
+One settled source candidate receives native/platform/sanitizer CI, ordinary
 Web smoke/package checks and a **newly linked** static Debug/Release host with
 actual Chromium/Firefox physics and cleanup checks. The previous `ac3d778`
 artifacts cannot qualify these new runtime changes. Device and visual testing
 remain deferred; no consumer deployment is included.
 
-- [Maintained native fork qualification](https://github.com/waskosky/box3d/actions/runs/47645016955): running.
-- Adapter and matching browser run identities will be recorded after dispatch.
+- [Maintained native fork qualification](https://github.com/waskosky/box3d/actions/runs/47645016955): passed, including sanitizers, optimized, double-precision, scalar ARM64 and Emscripten jobs.
+- [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282399): running.
+- [Ordinary Web smoke/package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282390): running.
+- [Fresh static Debug/Release, both browsers and cleanup](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282689): running.
+
+Do not treat pending hosted checks as passing or use an older template as fixed.
