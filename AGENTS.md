@@ -27,7 +27,9 @@
 - Base every upstream pull request directly on the current `bearlikelion/godot-box3d` `main` branch. Do not use `integration/next` as an upstream pull request base.
 - Keep each pull request independent and focused on one coherent physics behavior, platform capability, or supporting infrastructure change.
 - Include focused regression coverage for the behavior being changed. Avoid unrelated test expansion and keep validation proportional to the change.
-- Do not block necessary upstream fixes on a fixed pull-request count. Keep submission volume proportional to the work and respectful of maintainer bandwidth; explicit user authorization overrides earlier numeric caps.
+- Default to at most 10 simultaneously open pull requests authored by us (`waskosky`) against `bearlikelion/godot-box3d`, counting drafts. Check the live count before publishing; do not open another when 10 or more are already open without a new explicit user exception. This replaces earlier blanket permission to exceed numeric caps. Leave existing over-cap PRs intact; do not close useful work just to meet the limit.
+- Upstream PR work is paused at the user's request as of 2026-12-05. Do not prepare, refresh, publish or comment on PRs until the user explicitly resumes the relevant work. Falling below the cap does not automatically resume work.
+- Record possible future contributions, existing evidence and blockers in [the upstream PR backlog](docs/upstream-pr-backlog.md). A backlog entry is not authorization to implement or submit it; keep downstream development and qualification separate from upstream submission work.
 - Deliver larger efforts as a small sequence of independently reviewable changes instead of one broad combined diff.
 - Treat `integration/next` as the downstream experiment and validation feed. It may combine validated work, but its unrelated history must not leak into upstream pull requests.
 - Before publishing, start from the latest upstream `main`, inspect the complete diff, and run the most relevant local checks.

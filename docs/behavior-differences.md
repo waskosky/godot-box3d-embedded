@@ -86,6 +86,11 @@ character recovery remain one-sided.
 
 ## Area gravity and sleeping bodies
 
+On advancing `integration/next`, area detection is directed (area mask versus
+visitor layer), honors live `monitorable` and monitoring changes, and reports
+actual shape pairs. Dormant areas remain visible to scripted queries. These
+fixes are not in preview 8 artifacts; see [area detection](area-detection.md).
+
 Area gravity acts on rigid and rigid-linear bodies through native force
 integration, including its substeps and motion locks. Static and kinematic
 bodies are not accelerated. Custom integrators continue to own their forces.

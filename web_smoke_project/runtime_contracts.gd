@@ -36,6 +36,7 @@ var callback_userdata_ok: bool = false
 var mass_overrides_ok: bool = false
 var direct_mass_state_ok: bool = false
 var area_gravity_ok: bool = false
+var area_detection_ok: bool = false
 var body_space_state_ok: bool = false
 var constant_load_wake_ok: bool = false
 var callback_sleep_ok: bool = false
@@ -56,10 +57,93 @@ func _ready() -> void:
 	_mass_overrides_contract()
 	_direct_mass_state_contract()
 	_area_gravity_contract()
+	_area_detection_contract()
 	_body_space_state_contract()
 	_constant_load_wake_contract()
 	_callback_sleep_contract()
 	_run()
+
+
+func _area_detection_contract() -> void:
+	var area := Area3D.new()
+	area.position = Vector3(0, 30, -100)
+	area.collision_layer = 4096
+	area.collision_mask = 0
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity_direction = Vector3.UP
+	area.gravity = 12
+	var unused := _box(Vector3.ONE)
+	unused.position.x = 50
+	area.add_child(unused)
+	area.add_child(_box(Vector3.ONE * 4))
+	add_child(area)
+	var body := RigidBody3D.new()
+	body.position = area.position
+	body.collision_layer = 4096
+	body.collision_mask = 4096
+	var far_shape := _box(Vector3.ONE)
+	far_shape.position.x = 100
+	body.add_child(far_shape)
+	var first := _box(Vector3.ONE * 0.3)
+	var second := _box(Vector3.ONE * 0.3)
+	second.position.x = 0.5
+	body.add_child(first)
+	body.add_child(second)
+	var enters: Array = []
+	var exits: Array = []
+	area.body_shape_entered.connect(func(_rid, _node, other_shape, local_shape): enters.append([other_shape, local_shape]))
+	area.body_shape_exited.connect(func(_rid, _node, other_shape, local_shape): exits.append([other_shape, local_shape]))
+	add_child(body)
+	for tick in 4: await get_tree().physics_frame
+	var ok := not area.overlaps_body(body) and body.linear_velocity.y < 0
+	area.collision_mask = 4096
+	for tick in 4: await get_tree().physics_frame
+	ok = ok and area.overlaps_body(body) and enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1])
+	body.gravity_scale = 0
+	body.linear_velocity = Vector3.ZERO
+	area.monitoring = false
+	for tick in 2: await get_tree().physics_frame
+	area.monitoring = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and area.overlaps_body(body) and enters.size() == 4
+	# Turning monitoring off emits Node-level cleanup signals; measure only the
+	# fixture transitions after the new subscription is established.
+	exits.clear()
+	first.disabled = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and area.overlaps_body(body) and exits == [[1, 1]]
+	second.disabled = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and not area.overlaps_body(body) and exits == [[1, 1], [2, 1]]
+	var visitor := Area3D.new()
+	visitor.position = area.position
+	visitor.collision_layer = 4096
+	visitor.collision_mask = 0
+	visitor.monitoring = false
+	visitor.monitorable = false
+	visitor.add_child(_box(Vector3.ONE))
+	add_child(visitor)
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and not area.overlaps_area(visitor)
+	visitor.monitorable = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and area.overlaps_area(visitor)
+	visitor.monitorable = false
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and not area.overlaps_area(visitor)
+	visitor.free()
+	body.free()
+	area.monitoring = false
+	area.monitorable = false
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_DISABLED
+	for tick in 2: await get_tree().physics_frame
+	var center := area.global_position
+	var query := PhysicsRayQueryParameters3D.create(center + Vector3.UP * 4, center - Vector3.UP * 4, 4096)
+	query.collide_with_bodies = false
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	area_detection_ok = ok and not hit.is_empty() and hit.collider == area
+	area.free()
 
 
 func _state_contract_body() -> RigidBody3D:

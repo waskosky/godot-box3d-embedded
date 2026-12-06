@@ -28,7 +28,7 @@ public:
 
 	Transform3D get_transform() const;
 
-	void set_transform(const Transform3D& p_transform);
+	virtual void set_transform(const Transform3D& p_transform);
 
 	void set_collision_layer(uint32_t p_layer) override;
 
@@ -84,6 +84,7 @@ protected:
 	// Areas back themselves with a kinematic body whose every shape is a Box3D sensor
 	// shape (see Box3DAreaImpl3D); regular bodies return false.
 	virtual bool _is_sensor_body() const { return false; }
+	virtual bool _sensor_events_enabled() const { return true; }
 
 	// Refresh native mass and extents once for the complete live fixture set.
 	void _finish_shape_mutation();

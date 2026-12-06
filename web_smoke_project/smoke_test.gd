@@ -611,6 +611,10 @@ func _run_checks() -> void:
     _append_status("Area gravity integration/sleep: %s" % ("PASS" if area_gravity_ok else "FAIL"))
     if not area_gravity_ok:
         failures.append("Area gravity moved kinematics, woke sleepers or disagreed with world gravity")
+    var area_detection_ok: bool = _runtime_contracts.area_detection_ok
+    _append_status("Area filtering/monitoring/shapes: %s" % ("PASS" if area_detection_ok else "FAIL"))
+    if not area_detection_ok:
+        failures.append("Area directed filters, live monitoring, shape events or dormant query visibility failed")
     var body_space_state_ok: bool = _runtime_contracts.body_space_state_ok
     _append_status("Body space motion/sleep: %s" % ("PASS" if body_space_state_ok else "FAIL"))
     if not body_space_state_ok:

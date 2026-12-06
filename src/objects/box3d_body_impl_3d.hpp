@@ -60,7 +60,7 @@ public:
 
 	void set_mode(BodyMode p_mode);
 
-	void set_transform(const Transform3D& p_transform);
+	void set_transform(const Transform3D& p_transform) override;
 
 	// Godot semantics: mass is always the explicitly set value (default 1.0), never
 	// derived from shape volume like native Box3D.
@@ -219,6 +219,8 @@ private:
 	uint32_t pre_step_index = UINT32_MAX;
 	SelfList<Box3DBodyImpl3D> environment_link{this};
 	SelfList<Box3DBodyImpl3D> pending_callback_link{this};
+	Vector3 cached_area_gravity;
+	bool area_gravity_position_dependent = false;
 
 	void _update_material();
 

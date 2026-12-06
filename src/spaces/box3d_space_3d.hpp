@@ -72,12 +72,14 @@ public:
 
 	void unregister_area(Box3DAreaImpl3D* p_area);
 	void update_area_override_membership(Box3DAreaImpl3D* p_area);
+	void replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
 
 	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
 
 	// Removes cached sensor overlap counts involving a fixture before it is destroyed.
 	// Box3D end events may carry an invalid ID for either side after destruction.
 	void remove_shape_overlaps(b3ShapeId p_shape_id);
+	void refresh_shape_indices(Box3DShapedObjectImpl3D* p_object);
 
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then consumes the transient body and sensor events used by the adapter.
@@ -95,6 +97,7 @@ public:
 		real_t angular_damp = 0.0;
 		bool affects_gravity = false;
 		bool replaces_world_gravity = false;
+		bool position_dependent = false;
 	};
 
 	// Resolves the areas overlapping a body into the gravity and damping it should feel.
@@ -113,6 +116,9 @@ private:
 		PhysicsServer3D::AreaBodyStatus status = PhysicsServer3D::AREA_BODY_ADDED;
 		RID other_rid;
 		uint64_t other_instance_id = 0;
+		uint64_t monitor_generation = 0;
+		int32_t area_shape = -1;
+		int32_t other_shape = -1;
 		bool other_is_area = false;
 	};
 
@@ -141,6 +147,8 @@ private:
 		RID area;
 		RID other;
 		uint64_t other_instance_id = 0;
+		int32_t area_shape = -1;
+		int32_t other_shape = -1;
 		bool other_is_area = false;
 		SensorLink sensor_link;
 		SensorLink visitor_link;
@@ -154,7 +162,8 @@ private:
 	void _call_body_queries();
 
 	void _apply_area_overrides();
-	bool _apply_body_environment(Box3DBodyImpl3D* p_body);
+	void _apply_body_environment(Box3DBodyImpl3D* p_body);
+	void _apply_area_gravity(Box3DBodyImpl3D* p_body);
 	AreaOverrides _compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const;
 
 	void _pull_body_events();
@@ -186,6 +195,7 @@ private:
 	HashSet<Box3DAreaImpl3D*> areas;
 	// Populated on first overlap, removed on last. Lists stay in evaluation order.
 	HashMap<Box3DBodyImpl3D*, LocalVector<Box3DAreaImpl3D*>> body_override_areas;
+	HashSet<Box3DBodyImpl3D*> area_gravity_bodies;
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;

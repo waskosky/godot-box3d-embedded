@@ -1,0 +1,218 @@
+extends SceneTree
+## Directed detection, live subscriptions and per-shape notifications.
+
+var failures := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	await _directional_mask()
+	await _monitorable()
+	await _monitoring_enable(false)
+	await _monitoring_enable(true)
+	await _shape_notifications(false)
+	await _shape_notifications(true)
+	await _unused_queryable_area()
+	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - directed areas, monitorability, live monitoring and shape-pair notifications")
+	quit(1 if failures else 0)
+
+
+func _ticks(count: int = 4) -> void:
+	for tick in count:
+		await physics_frame
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _sphere(owner: CollisionObject3D, position: Vector3, radius: float) -> CollisionShape3D:
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = radius
+	collision.shape = shape
+	collision.position = position
+	owner.add_child(collision)
+	return collision
+
+
+func _area() -> Area3D:
+	var area := Area3D.new()
+	_sphere(area, Vector3.ZERO, 2.0)
+	root.add_child(area)
+	return area
+
+
+func _body() -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.freeze = true
+	body.gravity_scale = 0.0
+	_sphere(body, Vector3.ZERO, 0.3)
+	root.add_child(body)
+	return body
+
+
+func _directional_mask() -> void:
+	var area := _area()
+	area.collision_layer = 1
+	area.collision_mask = 0
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity_direction = Vector3.UP
+	area.gravity = 12.0
+	var body := _body()
+	body.collision_layer = 2
+	body.collision_mask = 1
+	body.freeze = false
+	body.gravity_scale = 1.0
+	body.can_sleep = false
+	await _ticks(8)
+	_check(not area.overlaps_body(body) and body.linear_velocity.y < -0.5,
+		"the area's directed mask excludes detection AND gravity even if the body accepts the area")
+	area.collision_mask = 2
+	await _ticks()
+	_check(area.overlaps_body(body), "a live area mask admits an existing stationary overlap")
+	body.linear_velocity = Vector3.ZERO
+	await _ticks(8)
+	_check(body.linear_velocity.y > 0.5, "the admitted body receives area gravity")
+	body.collision_mask = 0
+	await _ticks()
+	_check(area.overlaps_body(body), "body masks do not veto directed area detection")
+	body.collision_layer = 4
+	await _ticks()
+	_check(not area.overlaps_body(body), "a live visitor layer removes an existing overlap")
+	body.linear_velocity = Vector3.ZERO
+	await _ticks(8)
+	_check(body.linear_velocity.y < -0.5, "losing area eligibility restores world gravity")
+	body.free()
+	area.free()
+	await _ticks(2)
+
+
+func _monitorable() -> void:
+	var observer := _area()
+	var visitor := _area()
+	visitor.monitoring = false
+	visitor.monitorable = false
+	await _ticks()
+	_check(not observer.overlaps_area(visitor), "an unmonitorable visitor is excluded")
+	visitor.monitorable = true
+	await _ticks()
+	_check(observer.overlaps_area(visitor), "a monitoring-disabled but monitorable visitor remains detectable")
+	visitor.monitorable = false
+	await _ticks()
+	_check(not observer.overlaps_area(visitor), "turning off monitorable ends an existing area overlap")
+	visitor.free()
+	observer.free()
+	await _ticks(2)
+
+
+func _monitoring_enable(with_override: bool) -> void:
+	var area := _area()
+	area.monitoring = false
+	area.monitorable = false
+	if with_override:
+		area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+		area.gravity = 0.0
+	var body := _body()
+	var events: Array = []
+	area.body_shape_entered.connect(func(_rid, _node, other_index, local_index): events.append([other_index, local_index]))
+	await _ticks()
+	area.monitoring = true
+	await _ticks()
+	_check(area.overlaps_body(body) and events == [[0, 0]], "enabling monitoring reports each existing pair once (override=%s)" % with_override)
+	area.monitoring = false
+	await _ticks()
+	area.monitoring = true
+	await _ticks()
+	_check(area.overlaps_body(body) and events == [[0, 0], [0, 0]], "re-enabling monitoring does not lose or duplicate existing pairs")
+	# Replace subscriptions twice before the next flush; stale queued enters must
+	# not be delivered to the latest callback generation.
+	area.monitoring = false
+	area.monitoring = true
+	area.monitoring = false
+	area.monitoring = true
+	await _ticks()
+	_check(events.size() == 3, "rapid subscription replacement invalidates older queued notifications")
+	body.free()
+	area.free()
+	await _ticks(2)
+
+
+func _shape_notifications(other_is_area: bool) -> void:
+	var area := _area()
+	area.get_child(0).position = Vector3(100, 0, 0)
+	_sphere(area, Vector3.ZERO, 2.0)
+	var other: CollisionObject3D = _area() if other_is_area else _body()
+	other.get_child(0).position = Vector3(200, 0, 0)
+	var first := _sphere(other, Vector3.ZERO, 0.3)
+	var second := _sphere(other, Vector3(0.5, 0, 0), 0.3)
+	var enters: Array = []
+	var exits: Array = []
+	var object_events: Array = []
+	var enter := func(_rid, _node, other_index, local_index): enters.append([other_index, local_index])
+	var exit := func(_rid, _node, other_index, local_index): exits.append([other_index, local_index])
+	if other_is_area:
+		area.area_shape_entered.connect(enter)
+		area.area_shape_exited.connect(exit)
+		area.area_entered.connect(func(_node): object_events.append("enter"))
+		area.area_exited.connect(func(_node): object_events.append("exit"))
+	else:
+		area.body_shape_entered.connect(enter)
+		area.body_shape_exited.connect(exit)
+		area.body_entered.connect(func(_node): object_events.append("enter"))
+		area.body_exited.connect(func(_node): object_events.append("exit"))
+	await _ticks()
+	_check(enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1]), "real indices are reported for both compound pairs (area=%s)" % other_is_area)
+	first.disabled = true
+	await _ticks()
+	_check(exits == [[1, 1]] and object_events == ["enter"], "partial shape exit preserves the object-level overlap")
+	second.disabled = true
+	await _ticks()
+	_check(exits == [[1, 1], [2, 1]] and object_events == ["enter", "exit"], "last pair emits its own shape exit and one object exit")
+	first.disabled = false
+	second.disabled = false
+	await _ticks()
+	enters.clear()
+	exits.clear()
+	object_events.clear()
+	# Removing unused index-zero attachments must renumber the surviving pairs
+	# without rebuilding geometry or losing object-level ownership.
+	var unused_other := other.get_child(0)
+	other.remove_child(unused_other)
+	unused_other.free()
+	await _ticks()
+	_check(enters.has([0, 1]) and enters.has([1, 1]) and object_events.is_empty(), "visitor slot compaction rebinds indices without an object exit")
+	enters.clear()
+	var unused_area := area.get_child(0)
+	area.remove_child(unused_area)
+	unused_area.free()
+	await _ticks()
+	_check(enters.has([0, 0]) and enters.has([1, 0]) and object_events.is_empty(), "sensor slot compaction rebinds local indices without an object exit")
+	exits.clear()
+	first.disabled = true
+	await _ticks()
+	second.disabled = true
+	await _ticks()
+	_check(exits == [[0, 0], [1, 0]] and object_events == ["exit"], "compacted pairs retain balanced final exits")
+	other.free()
+	area.free()
+	await _ticks(2)
+
+
+func _unused_queryable_area() -> void:
+	var area := _area()
+	area.monitoring = false
+	area.monitorable = false
+	await _ticks()
+	var query := PhysicsRayQueryParameters3D.create(Vector3.UP * 4, Vector3.DOWN * 4)
+	query.collide_with_bodies = false
+	query.collide_with_areas = true
+	var hit := root.world_3d.direct_space_state.intersect_ray(query)
+	_check(not hit.is_empty() and hit.collider == area, "suspending unused sensor events does not hide the fixture from direct queries")
+	area.free()
+	await _ticks(2)

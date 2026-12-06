@@ -1,0 +1,135 @@
+# Possible upstream contributions
+
+Last reviewed: 2026-12-05. PR work is paused by user request.
+This is a short decision log, not an implementation queue or a promise to submit.
+
+## Submission policy and current state
+
+The default limit is 10 open PRs authored by `waskosky` against
+`bearlikelion/godot-box3d`, including drafts. The live count on this date is
+17 (15 ready, two drafts). Existing PRs stay open; do not close them to reduce
+the count. New submissions require both capacity below 10 and explicit user
+resumption, unless the user grants a new exception to the cap.
+
+No PR preparation, refreshes, publication or comments are planned while paused.
+Preserve existing local candidates and evidence. Do not run new benchmark
+campaigns just to keep this log current. On resumption, recheck upstream and
+existing PRs before selecting one coherent contribution; stale candidates may
+already be unnecessary. See [agent guidance](../AGENTS.md#upstream-pull-requests).
+
+## 1. Adapter-only callback dispatch optimization
+
+Status: deferred; first candidate to reconsider. The combined patch has not been
+extracted or benchmarked against upstream.
+
+- Scope: visit registered callback subscribers, reject settled sleepers before
+  resolving callables, and avoid the second body lookup when no integration
+  callback ran. Retain final sleep notifications, stationary-awake callbacks,
+  wake-before-flush handling, integration-before-sync order and safe
+  deletion/transfer/userdata cleanup.
+- Inputs: downstream `3874a12`, `fbbad19` and `5bf2564`; local, unpublished
+  `bench/upstream-callback-sleep` at `efdbd07` is only the small sleep-eligibility
+  correction, not the combined candidate.
+- Existing evidence for that small correction: focused regression fails on
+  unchanged upstream and passes with the candidate; nearby callback checks pass.
+  Two reversed-order native/headless launches per backend/mode on a shared host
+  measured about 31% lower sleeping-phase median tick time. The drop workload
+  showed no convincing median improvement, p95 was roughly 11–16% higher,
+  and there was no meaningful total-memory improvement. Those tails remain
+  unresolved, not established harmless noise or proof of a regression.
+- After resumption: extract one independent patch onto current upstream main,
+  preserve the original userdata lifetime guard, run focused lifecycle checks
+  and one bounded comparison of the exact candidate. Do not present the
+  downstream userdata-guard repair as a new upstream defect.
+- Keep native awake enumeration, force/area/query work, static embedding and CI
+  changes out of this PR. Do not attribute the full fork's near-Jolt idle
+  diagnostic to this smaller adapter-only patch.
+
+## 2. Awake-body enumeration and adaptive callback traversal
+
+Status: deferred; native API prerequisite, separate from candidate 1.
+
+- Downstream native `abdff5c` adds allocation-free `b3World_GetAwakeBodies`;
+  adapter `c281056`, `d01cca1` and `9039e7d` use current awake membership
+  plus pending final notifications, selecting direct subscriber traversal when
+  that is smaller. Space teardown preserves surviving body lifetimes.
+- An upstream submission needs an agreed native API/dependency path first.
+  Do not silently switch the upstream adapter to our native fork or depend on
+  an unavailable API. Downstream continues using its maintained native fork.
+- The existing downstream idle diagnostic is not an isolated upstream PR result.
+  [Recorded qualification](https://github.com/waskosky/godot-box3d-embedded/blob/2f5e4dfec1ee7e03f344fe155861cd254bacfff5/docs/web-preview.md#integration-candidate-awake-body-dispatch)
+  records passing Web checks and the remaining macOS/ASan runner gap.
+- After resumption: establish the native prerequisite, then assess an independent
+  adapter contribution and its focused validation. No dependency proposal or
+  additional qualification is being launched now.
+
+## 3. Active force, target and environment work selection
+
+Status: possible separate follow-up; needs an upstream applicability review.
+
+- Inputs: `b42307e` and `835e999`. Restrict per-step traversal to relevant
+  bodies while retaining a dense path when many bodies have work.
+- After resumption: check dependencies and overlap with upstream, then preserve
+  persistent-force waking, kinematic targets, environment changes and lifecycle
+  behavior in an isolated patch with focused coverage.
+- Keep separate from callback dispatch: it is a different mechanism, and its
+  isolated upstream benefit has not been established here.
+
+## 4. Avoid unchanged mass-property assignments
+
+Status: possible small, independent follow-up.
+
+- Input: `55882c0`. Skip redundant assignments while preserving custom-mode
+  reset/reapply behavior.
+- Existing downstream native/Web diagnostics are recorded in
+  [the benchmark record](https://github.com/waskosky/godot-box3d-embedded/blob/2f5e4dfec1ee7e03f344fe155861cd254bacfff5/docs/benchmarks.md); this targets repeated mass-setting calls, not
+  general solver or whole-frame performance.
+- After resumption: verify the issue still applies upstream, extract the minimal
+  change with its reset regression and use existing evidence where applicable.
+  Do not grow it into a general shape or mass-system rewrite.
+
+## 5. Area detection and notification correctness
+
+Status: implemented downstream on 2026-12-05; integration qualification in progress.
+Upstream extraction/submission remains deferred. See [implementation and validation](area-detection.md).
+
+- Four small reproductions fail with the current integration runtime and match
+  the expected contract with built-in Jolt: area masks wrongly inherit symmetric
+  body collision filtering (including unwanted gravity), `monitorable` is ignored,
+  enabling monitoring misses existing overlaps, and compound shape notifications
+  collapse to one object event with hard-coded zero indices.
+- Separate geometric overlaps, directed detection eligibility and delivered
+  per-shape notifications. Preserve object-level first/last events, live edits,
+  override-only areas and the existing deletion/transfer cleanup.
+- Local evidence: `box3d-area-review.4M1xenwB/FINDINGS.txt`, common probe and
+  backend result JSONs in the local temporary evidence directory. This is a
+  candidate group, not a decision to combine all fixes into one PR.
+
+## 6. Dormant sensor work and cached area environments
+
+Status: conservative sensor demand gating and dirty environment caching implemented
+downstream with candidate 5. Upstream work remains deferred; active native sensor
+queries are not cached. See [scope and validation](area-detection.md).
+
+- With 4,096 confirmed sleeping bodies, one native/headless process measured
+  median ticks of 0.015 ms with the covering area's fixture disabled,
+  3.65–3.99 ms with its fixture enabled but monitoring/monitorable/overrides off,
+  and 4.80–4.95 ms with a constant damping override.
+- Two reversed-order windows per mode, one requested worker, 300 samples per
+  window on a shared host. This is not a Web result or a patch A/B; disabling
+  the fixture changes query visibility and is only a cost control.
+- Consider demand-gating unused sensor queries while retaining query visibility,
+  visitor eligibility and override-only areas. Separately cache unchanged
+  environment settings instead of reevaluating every overlapping sleeper.
+- Preserve wake-time updates, point gravity, priority and live settings. Native
+  sensor event flags affect both query and visitor roles; do not disable them
+  indiscriminately. Evidence is in the same local review directory as candidate 5.
+
+## Already covered or deliberately excluded
+
+- Contact-query hull reuse already has [PR #51](https://github.com/bearlikelion/godot-box3d/pull/51);
+  it is not another submission candidate.
+- Static embedding, host patches, custom templates and extended browser
+  qualification remain downstream unless the maintainer requests them.
+- Update this log when a candidate is selected, superseded or dropped. Do not
+  expand it into an exhaustive inventory of every downstream commit.

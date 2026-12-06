@@ -1,0 +1,95 @@
+# Area detection and dormant work
+
+This advancing `integration/next` change is not part of the published preview 8
+binaries. Native Box3D, Godot, worker defaults and solver settings are unchanged.
+Upstream PR work remains paused.
+
+## Behavior
+
+- Detection uses the observing area's mask against the visitor's layer. A body
+  accepting the area's layer does not authorize the area to detect it or apply
+  gravity/damping. The symmetric body/body contact rule is unchanged.
+- `monitorable` controls whether another area can detect the visitor, including
+  live toggles. A monitoring-disabled but monitorable area remains a visitor.
+- Enabling monitoring reports existing eligible overlaps, including pairs kept
+  alive for a gravity/damping override. Callback generations discard queued work
+  from replaced subscriptions or an area's previous space attachment.
+- Every native shape pair carries its actual Godot indices. Partial shape exits
+  no longer disappear. Godot retains one object-level enter/exit through its own
+  pair counts. Removing an unused slot rebinds surviving indices without a false
+  object-level exit; teardown retains the old identity for balanced removals.
+
+The native custom filter reads only adapter state. Callback eligibility is
+cached when registered; actual callable validity is checked again when flushing
+on the main thread. Filtering does not call Godot's Callable API on native workers.
+These semantics follow the [Godot Area3D contract](https://docs.godotengine.org/en/stable/classes/class_area3d.html).
+The existing concave-visitor limitation remains unchanged.
+
+## Work reduction and limits
+
+An area with no monitoring callbacks, no overrides and `monitorable = false`
+disables native sensor events, not its fixture. Scripted rays/shape queries still
+see it. The native event switch also controls visitor participation, so a
+monitorable-only area conservatively retains events. An override-only area keeps
+the overlaps it needs even with monitoring disabled.
+
+Damping and uniform gravity configuration are recomputed only when dirty:
+membership, area settings/priority, body settings/mode, custom integration or
+attachment changes invalidate them. Sleepers receive configuration edits without
+being awakened. Local gravity forces are applied to the smaller relevant/awake
+population, using the current native awake set rather than stale move events.
+Mass and gravity scale stay live; point gravity is evaluated at the awake body's
+current position. Direct-state getters still resolve current settings on demand.
+
+Active sensors still perform native overlap queries every step. This change is
+not a sleeping-sensor broadphase cache or a general dense-pile optimization.
+No overall game, Web, physical-device or memory improvement is claimed.
+
+## Validation
+
+The focused [detection regression](../test_project/tests/area_detection_contract_test.gd)
+covers directed live filters, monitorability, monitoring restart with/without
+overrides, rapid subscription replacement, body/area compound pairs, slot
+compaction and dormant query visibility. It fails against the previous runtime.
+The [environment regression](../test_project/tests/area_environment_cache_test.gd)
+checks edits while asleep, the first wake step, moved point fields, mode changes
+and custom integration. Existing area priority/gravity/CCD, damping, cleanup,
+space teardown and shape lifecycle checks remain applicable.
+
+The combined smoke adds the required `Area filtering/monitoring/shapes: PASS`
+check inside its existing movement window. Matching ordinary and freshly linked
+static Web qualification is required; an old template cannot validate this code.
+Local Intel macOS Release checks passed the two new regressions and 12 nearby
+physics/lifecycle tests, plus backend activation and the combined smoke. Twelve
+existing tooling checks and port validation passed. Matching hosted native and
+Web qualification is pending; local native success is not static-Web validation.
+
+## Bounded native timing observation
+
+Same official Godot 4.7, Intel i7-6820HQ, Release x86_64 adapter/native archives,
+one requested Box3D worker, 4,096 separated sleeping bodies and one covering
+area. The fixture and query visibility stay enabled in the two workloads below.
+The area is neither monitoring nor monitorable. Only the second workload has a
+constant damping override. Unchanged old/new binaries were launched in ABBA
+order, two launches each. Each launch used two reversed-order windows per mode,
+60 warmup ticks and 300 direct whole-tick samples per window, with exactly
+4,096 sleepers throughout. No compilation ran during timing.
+
+| Workload | Before median tick | After median tick |
+|---|---:|---:|
+| Unused covering area | 3.46–4.16 ms | 0.016–0.026 ms |
+| Constant damping override | 4.02–4.22 ms | 4.11–4.55 ms |
+
+Cells show window-level median ranges, not confidence intervals. The first
+workload demonstrates removed unnecessary sensor work. The second does **not**
+demonstrate an end-to-end improvement: the median of launch-level window medians
+was about 4.12 ms before and 4.31 ms after (roughly 5% higher). Native overlap
+queries remain active and correct directed filtering adds work. Shared-host
+variation and two launches cannot establish the precise cause or a stable budget.
+Do not dismiss the higher result as harmless noise or advertise a damping win.
+
+The disabled-fixture cost control remained around 0.015–0.027 ms, but disabling
+geometry changes query visibility and is not the implemented optimization. These
+are native/headless observations, not rendered FPS, Web or device measurements.
+No meaningful RAM improvement was measured or claimed. Earlier uncached-Callable
+filter measurements are development evidence, not the final implementation.

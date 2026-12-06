@@ -29,6 +29,7 @@ b3ShapeId create_box3d_shape(
 		uint32_t p_layer,
 		uint32_t p_mask,
 		bool p_is_sensor,
+		bool p_sensor_events,
 		float p_friction,
 		float p_restitution) {
 	Box3DShapeImpl3D* shape = p_instance.get_shape();
@@ -47,7 +48,8 @@ b3ShapeId create_box3d_shape(
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
-	def.enableSensorEvents = p_is_sensor || !is_concave;
+	def.enableSensorEvents = p_is_sensor ? p_sensor_events : !is_concave;
+	def.enableCustomFiltering = p_is_sensor;
 	// Godot contact monitoring reads touching manifolds directly. It doesn't consume
 	// Box3D's separate begin/end event stream; leave that opt-in stream disabled.
 	def.density = 1.0f;
@@ -247,6 +249,9 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 	if (write < INDEXED_SHAPE_COUNT) {
 		shape_slots.reset();
 	}
+	if (space != nullptr && first < write) {
+		space->refresh_shape_indices(this);
+	}
 	_finish_shape_mutation();
 }
 
@@ -260,6 +265,9 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	shapes.remove_at(p_index);
 	if (shapes.size() < INDEXED_SHAPE_COUNT) {
 		shape_slots.reset();
+	}
+	if (space != nullptr && p_index < (int32_t)shapes.size()) {
+		space->refresh_shape_indices(this);
 	}
 	_finish_shape_mutation();
 }
@@ -502,7 +510,7 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	if (p_instance.has_shape_id() || !has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
 		if (shape_slots) {

@@ -7,6 +7,11 @@ upstream pull requests remain based directly on upstream `main`.
 
 The [Web preview qualification](web-preview.md) records the current static Debug/Release CI results and the separate local browser workload comparison, including its failed Firefox deadlines and unqualified hardware/device budgets.
 
+The advancing [area detection and dormant-work change](area-detection.md) fixes
+directed filters, live monitoring and shape notifications while reducing unused
+sensor work and repeated environment calculation. Its qualification is separate
+from older preview artifacts.
+
 The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.

@@ -129,6 +129,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		_update_motion_locks();
 		_refresh_mass_data();
 	}
+	mark_environment_dirty();
 }
 
 void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {

@@ -26,6 +26,15 @@ struct AreaPriorityComparator {
 		return p_a->get_rid().get_id() > p_b->get_rid().get_id();
 	}
 };
+
+bool filter_sensor_pair(b3ShapeId p_sensor, b3ShapeId p_visitor, void*) {
+	// Native sensor queries pass the sensor first, including area/area pairs.
+	// Body/body filtering keeps its symmetric Godot OR rule. Sensors need the
+	// observing area's directed mask and the visitor area's monitorable flag.
+	const auto* area = dynamic_cast<Box3DAreaImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_sensor))));
+	const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_visitor)));
+	return area != nullptr && area->can_detect(other);
+}
 } // namespace
 
 Box3DSpace3D::Box3DSpace3D() {
@@ -35,6 +44,7 @@ Box3DSpace3D::Box3DSpace3D() {
 	// With no task callbacks set, any count above 1 engages Box3D's internal scheduler.
 	def.workerCount = box3d_worker_count();
 	world_id = b3CreateWorld(&def);
+	b3World_SetCustomFilterCallback(world_id, filter_sensor_pair, nullptr);
 
 	direct_state = memnew(Box3DPhysicsDirectSpaceState3D);
 	direct_state->set_space(this);
@@ -151,6 +161,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);
 	body_override_areas.erase(p_body);
+	area_gravity_bodies.erase(p_body);
 }
 
 int32_t Box3DSpace3D::get_active_body_count() const {
@@ -198,6 +209,27 @@ void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
 	}
 }
 
+void Box3DSpace3D::replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area) {
+	// Overrides can retain physical body overlaps while monitoring is off.
+	// Installing a callback must report those existing pairs, not wait for motion.
+	for (int32_t i = 0; i < p_area->get_shape_count(); ++i) {
+		if (!p_area->has_shape_id(i)) {
+			continue;
+		}
+		const b3ShapeId shape = p_area->get_shape_id(i);
+		for (const auto* link = static_cast<SensorLink*>(b3Shape_GetUserData(shape)); link != nullptr; link = link->next) {
+			if (link->key->sensor != b3StoreShapeId(shape)) {
+				continue; // This area may also be a visitor to a different sensor.
+			}
+			const SensorPair& pair = sensor_pairs[*link->key];
+			const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(b3LoadShapeId(link->key->visitor))));
+			if (pair.other_is_area == p_other_is_area && p_area->can_detect(other)) {
+				_queue_area_event(*p_area, pair, PhysicsServer3D::AREA_BODY_ADDED);
+			}
+		}
+	}
+}
+
 void Box3DSpace3D::_set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* p_area, bool p_enabled) {
 	if (p_body == nullptr) {
 		return;
@@ -211,6 +243,7 @@ void Box3DSpace3D::_set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* 
 		// Also called when the priority of an area already in the list changes.
 		list.sort_custom<AreaPriorityComparator>();
 	} else if (auto* list = body_override_areas.getptr(p_body)) {
+		p_body->mark_environment_dirty();
 		list->erase(p_area);
 		if (list->is_empty()) {
 			body_override_areas.erase(p_body);
@@ -252,8 +285,8 @@ void Box3DSpace3D::_remove_sensor_pair(SensorPairKey p_key) {
 		return;
 	}
 	Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair->area);
-	if (area != nullptr && area->remove_overlap(pair->other)) {
-		if (!pair->other_is_area && area->has_space_override()) {
+	if (area != nullptr) {
+		if (area->remove_overlap(pair->other) && !pair->other_is_area && area->has_space_override()) {
 			_set_body_override(Box3DPhysicsServer3D::get_singleton()->get_body(pair->other), area, false);
 		}
 		_queue_area_event(*area, *pair, PhysicsServer3D::AREA_BODY_REMOVED);
@@ -266,6 +299,33 @@ void Box3DSpace3D::_remove_sensor_pair(SensorPairKey p_key) {
 void Box3DSpace3D::remove_shape_overlaps(b3ShapeId p_shape_id) {
 	while (const auto* head = static_cast<const SensorLink*>(b3Shape_GetUserData(p_shape_id))) {
 		_remove_sensor_pair(*head->key);
+	}
+}
+
+void Box3DSpace3D::refresh_shape_indices(Box3DShapedObjectImpl3D* p_object) {
+	// Removing a slot renumbers surviving attachments without recreating their
+	// native fixtures. Rebind notification indices only on that mutation path.
+	for (int32_t i = 0; i < p_object->get_shape_count(); ++i) {
+		if (!p_object->has_shape_id(i)) {
+			continue;
+		}
+		const b3ShapeId shape = p_object->get_shape_id(i);
+		for (const auto* link = static_cast<SensorLink*>(b3Shape_GetUserData(shape)); link != nullptr; link = link->next) {
+			SensorPair& pair = sensor_pairs[*link->key];
+			int32_t& index = pair.area == p_object->get_rid() ? pair.area_shape : pair.other_shape;
+			if (index == i) {
+				continue;
+			}
+			Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair.area);
+			const SensorPair previous = pair;
+			index = i;
+			if (area != nullptr) {
+				// Add first so renumbering a retained pair does not emit a spurious
+				// object-level exit; Godot keeps its own per-object pair count.
+				_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
+				_queue_area_event(*area, previous, PhysicsServer3D::AREA_BODY_REMOVED);
+			}
+		}
 	}
 }
 
@@ -342,6 +402,7 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3
 		Box3DAreaImpl3D* area = (*p_areas)[i];
 		const PhysicsServer3D::AreaSpaceOverrideMode gravity_mode = area->get_gravity_mode();
 		if (!gravity_done && gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED) {
+			result.position_dependent |= area->is_point_gravity();
 			const Vector3 gravity = area->compute_gravity(p_body->get_transform().origin);
 			result.affects_gravity = true;
 			switch (gravity_mode) {
@@ -447,31 +508,59 @@ void Box3DSpace3D::_apply_area_overrides() {
 	}
 	for (auto* link = environment_bodies.first(); link != nullptr;) {
 		auto* next = link->next();
-		if (!_apply_body_environment(link->self())) {
-			link->remove_from_list();
-		}
+		_apply_body_environment(link->self());
+		link->remove_from_list();
 		link = next;
+	}
+	if (area_gravity_bodies.is_empty()) {
+		return;
+	}
+	const uint32_t awake_count = b3World_GetAwakeBodyCount(world_id);
+	if (area_gravity_bodies.size() <= awake_count) {
+		for (Box3DBodyImpl3D* body : area_gravity_bodies) {
+			if (!body->is_sleeping()) {
+				_apply_area_gravity(body);
+			}
+		}
+	} else {
+		// Sleeping field occupants cost no per-body pass. Native membership includes
+		// API/impulse/joint wakes that occurred since the last move-event drain.
+		awake_body_ids.resize(awake_count);
+		const int count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_count);
+		for (int i = 0; i < count; ++i) {
+			auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
+			if (body != nullptr && area_gravity_bodies.has(body)) {
+				_apply_area_gravity(body);
+			}
+		}
 	}
 }
 
-bool Box3DSpace3D::_apply_body_environment(Box3DBodyImpl3D* p_body) {
+void Box3DSpace3D::_apply_body_environment(Box3DBodyImpl3D* p_body) {
+	area_gravity_bodies.erase(p_body);
 	if (!p_body->has_body_id() || p_body->is_omitting_force_integration()) {
-		return false;
+		return;
 	}
 	const auto* areas = body_override_areas.getptr(p_body);
 	const AreaOverrides overrides = _compute_area_overrides(p_body, areas);
 	const float world_scale = overrides.replaces_world_gravity ? 0.0f : (float)p_body->get_gravity_scale();
 	p_body->apply_damping_and_gravity((float)overrides.linear_damp, (float)overrides.angular_damp, world_scale);
 	const auto mode = p_body->get_mode();
-	if (overrides.affects_gravity && (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
-		// Integrate with the native substeps, like world gravity. A velocity write
-		// would wake sleepers every tick and incorrectly accelerate kinematics.
-		const Vector3 force = overrides.gravity * p_body->get_gravity_scale() * p_body->get_mass();
-		b3Body_ApplyForceToCenter(p_body->get_body_id(), godot_to_b3(force), false);
+	p_body->cached_area_gravity = overrides.gravity;
+	p_body->area_gravity_position_dependent = overrides.position_dependent;
+	if ((overrides.position_dependent || overrides.gravity != Vector3()) &&
+			(mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
+		area_gravity_bodies.insert(p_body);
 	}
-	// Keep live priority, damping and position-dependent gravity for any local override.
-	// After the last exit, the next pass restores defaults and retires this body.
-	return areas != nullptr;
+}
+
+void Box3DSpace3D::_apply_area_gravity(Box3DBodyImpl3D* p_body) {
+	const Vector3 gravity = p_body->area_gravity_position_dependent
+			? compute_area_overrides(p_body).gravity : p_body->cached_area_gravity;
+	// Force integration uses the same substeps as world gravity and never wakes
+	// sleepers. Mass and gravity scale remain live, without cached force values.
+	const Vector3 force = gravity * p_body->get_gravity_scale() * p_body->get_mass();
+	b3Body_ApplyForceToCenter(p_body->get_body_id(), godot_to_b3(force), false);
 }
 
 void Box3DSpace3D::_pull_body_events() {
@@ -519,6 +608,8 @@ void Box3DSpace3D::_pull_sensor_events() {
 		pair.area = area->get_rid();
 		pair.other = other->get_rid();
 		pair.other_instance_id = other->get_instance_id();
+		pair.area_shape = area->find_shape_index(event.sensorShapeId);
+		pair.other_shape = other->find_shape_index(event.visitorShapeId);
 		pair.other_is_area = dynamic_cast<Box3DAreaImpl3D*>(other) != nullptr;
 		auto inserted = sensor_pairs.insert(key, pair);
 		_link_sensor_shape(event.sensorShapeId, inserted->value.sensor_link, inserted->key);
@@ -528,8 +619,8 @@ void Box3DSpace3D::_pull_sensor_events() {
 			if (!pair.other_is_area && area->has_space_override()) {
 				_set_body_override(static_cast<Box3DBodyImpl3D*>(other), area, true);
 			}
-			_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 		}
+		_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 	}
 
 	for (int i = 0; i < events.endCount; i++) {
@@ -554,6 +645,9 @@ void Box3DSpace3D::_queue_area_event(
 	event.status = p_status;
 	event.other_rid = p_pair.other;
 	event.other_instance_id = p_pair.other_instance_id;
+	event.monitor_generation = p_area.get_monitor_generation(p_pair.other_is_area);
+	event.area_shape = p_pair.area_shape;
+	event.other_shape = p_pair.other_shape;
 	event.other_is_area = p_pair.other_is_area;
 	pending_area_events.push_back(event);
 }
@@ -654,7 +748,7 @@ void Box3DSpace3D::flush_queries() {
 	pending_area_events.clear();
 	for (const PendingAreaEvent& event : events) {
 		Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(event.area_rid);
-		if (area == nullptr || area->get_space() != this) {
+		if (area == nullptr || area->get_space() != this || area->get_monitor_generation(event.other_is_area) != event.monitor_generation) {
 			continue;
 		}
 		const Callable callback = event.other_is_area
@@ -666,10 +760,10 @@ void Box3DSpace3D::flush_queries() {
 		// A previous callback in this batch may have freed the object. Its exit is still
 		// meaningful to an already-tracking Area3D, but a stale enter must not resurrect it.
 		if (event.status == PhysicsServer3D::AREA_BODY_ADDED) {
-			const bool other_exists = event.other_is_area
-					? Box3DPhysicsServer3D::get_singleton()->get_area(event.other_rid) != nullptr
-					: Box3DPhysicsServer3D::get_singleton()->get_body(event.other_rid) != nullptr;
-			if (!other_exists) {
+			const Box3DShapedObjectImpl3D* other = event.other_is_area
+					? static_cast<Box3DShapedObjectImpl3D*>(Box3DPhysicsServer3D::get_singleton()->get_area(event.other_rid))
+					: Box3DPhysicsServer3D::get_singleton()->get_body(event.other_rid);
+			if (other == nullptr || other->get_space() != this || !area->can_detect(other)) {
 				continue;
 			}
 		}
@@ -678,8 +772,8 @@ void Box3DSpace3D::flush_queries() {
 		arguments[0] = event.status;
 		arguments[1] = event.other_rid;
 		arguments[2] = event.other_instance_id;
-		arguments[3] = 0;
-		arguments[4] = 0;
+		arguments[3] = event.other_shape;
+		arguments[4] = event.area_shape;
 		callback.callv(arguments);
 	}
 

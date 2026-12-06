@@ -45,6 +45,9 @@ Variant Box3DAreaImpl3D::get_param(PhysicsServer3D::AreaParameter p_param) const
 }
 
 void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Variant& p_value) {
+	if (get_param(p_param) == p_value) {
+		return;
+	}
 	switch (p_param) {
 		case PhysicsServer3D::AREA_PARAM_GRAVITY_OVERRIDE_MODE:
 			_set_override_mode(gravity_mode, (OverrideMode)(int)p_value);
@@ -75,9 +78,84 @@ void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Va
 			break;
 		case PhysicsServer3D::AREA_PARAM_PRIORITY:
 			set_priority(p_value);
-			break;
+			return;
 		default:
-			break;
+			return;
+	}
+	_update_sensor_events();
+	if (get_space() != nullptr) {
+		get_space()->update_area_override_membership(this);
+	}
+}
+
+bool Box3DAreaImpl3D::_sensor_events_enabled() const {
+	// The native flag controls both querying and visitor participation. A
+	// monitorable-only area must remain available to other monitoring areas.
+	return monitorable || has_body_monitor_callback() || has_area_monitor_callback() || has_space_override();
+}
+
+void Box3DAreaImpl3D::_update_sensor_events() {
+	const bool enabled = _sensor_events_enabled();
+	for (int32_t i = 0; i < get_shape_count(); ++i) {
+		if (has_shape_id(i)) {
+			b3Shape_EnableSensorEvents(get_shape_id(i), enabled);
+		}
+	}
+}
+
+bool Box3DAreaImpl3D::can_detect(const Box3DShapedObjectImpl3D* p_other) const {
+	if (p_other == nullptr || (get_collision_mask() & p_other->get_collision_layer()) == 0) {
+		return false;
+	}
+	if (const auto* area = dynamic_cast<const Box3DAreaImpl3D*>(p_other)) {
+		return has_area_monitor_callback() && area->is_monitorable();
+	}
+	return has_body_monitor_callback() || has_space_override();
+}
+
+void Box3DAreaImpl3D::set_body_monitor_callback(const Callable& p_callback) {
+	if (body_monitor_callback == p_callback) {
+		return;
+	}
+	body_monitor_callback = p_callback;
+	body_monitoring = p_callback.is_valid();
+	++body_monitor_generation;
+	_update_sensor_events();
+	if (get_space() != nullptr && body_monitoring) {
+		get_space()->replay_area_monitoring(this, false);
+	}
+}
+
+void Box3DAreaImpl3D::set_area_monitor_callback(const Callable& p_callback) {
+	if (area_monitor_callback == p_callback) {
+		return;
+	}
+	area_monitor_callback = p_callback;
+	area_monitoring = p_callback.is_valid();
+	++area_monitor_generation;
+	_update_sensor_events();
+	if (get_space() != nullptr && area_monitoring) {
+		get_space()->replay_area_monitoring(this, true);
+	}
+}
+
+void Box3DAreaImpl3D::set_monitorable(bool p_monitorable) {
+	monitorable = p_monitorable;
+	_update_sensor_events();
+}
+
+void Box3DAreaImpl3D::set_space(Box3DSpace3D* p_space) {
+	if (get_space() != p_space) {
+		++body_monitor_generation;
+		++area_monitor_generation;
+	}
+	Box3DShapedObjectImpl3D::set_space(p_space);
+}
+
+void Box3DAreaImpl3D::set_transform(const Transform3D& p_transform) {
+	Box3DShapedObjectImpl3D::set_transform(p_transform);
+	if (point_gravity && get_space() != nullptr) {
+		get_space()->update_area_override_membership(this);
 	}
 }
 
@@ -97,11 +175,7 @@ void Box3DAreaImpl3D::set_priority(float p_priority) {
 }
 
 void Box3DAreaImpl3D::_set_override_mode(OverrideMode& r_mode, OverrideMode p_mode) {
-	const bool had_override = has_space_override();
 	r_mode = p_mode;
-	if (get_space() != nullptr && had_override != has_space_override()) {
-		get_space()->update_area_override_membership(this);
-	}
 }
 
 Vector3 Box3DAreaImpl3D::compute_gravity(const Vector3& p_position) const {

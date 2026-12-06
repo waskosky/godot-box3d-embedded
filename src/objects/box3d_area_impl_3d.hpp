@@ -10,7 +10,8 @@ using namespace godot;
 
 // Area-facing wrapper. Box3D has no Area/sensor *body* concept, only sensor *shapes* on any
 // body, so this is backed by a b3_kinematicBody whose every shape is created with
-// isSensor=true/enableSensorEvents=true (see Box3DShapedObjectImpl3D::_is_sensor_body).
+// isSensor=true (see Box3DShapedObjectImpl3D::_is_sensor_body). Events are enabled
+// only while needed for monitoring, overrides or another area's visitor detection.
 // All area-only state (gravity/damp override mode+vector, priority, monitor callbacks,
 // overlap refcounting) lives here; Box3D has zero concept of any of it. The server applies
 // gravity/damp overrides manually each step (see Box3DSpace3D::step) using the overlap
@@ -27,21 +28,27 @@ public:
 
 	void set_param(PhysicsServer3D::AreaParameter p_param, const Variant& p_value);
 
-	bool has_body_monitor_callback() const { return body_monitor_callback.is_valid(); }
+	bool has_body_monitor_callback() const { return body_monitoring; }
 
-	void set_body_monitor_callback(const Callable& p_callback) { body_monitor_callback = p_callback; }
+	void set_body_monitor_callback(const Callable& p_callback);
 
 	const Callable& get_body_monitor_callback() const { return body_monitor_callback; }
 
-	bool has_area_monitor_callback() const { return area_monitor_callback.is_valid(); }
+	bool has_area_monitor_callback() const { return area_monitoring; }
 
-	void set_area_monitor_callback(const Callable& p_callback) { area_monitor_callback = p_callback; }
+	void set_area_monitor_callback(const Callable& p_callback);
 
 	const Callable& get_area_monitor_callback() const { return area_monitor_callback; }
 
 	bool is_monitorable() const { return monitorable; }
 
-	void set_monitorable(bool p_monitorable) { monitorable = p_monitorable; }
+	void set_monitorable(bool p_monitorable);
+
+	// Read-only during the native worker filter; never invokes Godot/script code.
+	bool can_detect(const Box3DShapedObjectImpl3D* p_other) const;
+	uint64_t get_monitor_generation(bool p_other_is_area) const { return p_other_is_area ? area_monitor_generation : body_monitor_generation; }
+	void set_space(Box3DSpace3D* p_space) override;
+	void set_transform(const Transform3D& p_transform) override;
 
 	float get_priority() const { return priority; }
 
@@ -57,27 +64,15 @@ public:
 
 	float get_gravity() const { return gravity; }
 
-	void set_gravity(float p_gravity) { gravity = p_gravity; }
-
 	bool is_point_gravity() const { return point_gravity; }
-
-	void set_point_gravity(bool p_enabled) { point_gravity = p_enabled; }
 
 	float get_point_gravity_distance() const { return point_gravity_distance; }
 
-	void set_point_gravity_distance(float p_distance) { point_gravity_distance = p_distance; }
-
 	Vector3 get_gravity_vector() const { return gravity_vector; }
-
-	void set_gravity_vector(const Vector3& p_vector) { gravity_vector = p_vector; }
 
 	float get_linear_damp() const { return linear_damp; }
 
-	void set_linear_damp(float p_damp) { linear_damp = p_damp; }
-
 	float get_angular_damp() const { return angular_damp; }
-
-	void set_angular_damp(float p_damp) { angular_damp = p_damp; }
 
 	Vector3 compute_gravity(const Vector3& p_position) const;
 
@@ -97,12 +92,20 @@ protected:
 	b3BodyId _create_body_id(b3WorldId p_world_id) override;
 
 	bool _is_sensor_body() const override { return true; }
+	bool _sensor_events_enabled() const override;
 
 private:
 	void _set_override_mode(OverrideMode& r_mode, OverrideMode p_mode);
+	void _update_sensor_events();
 
 	Callable body_monitor_callback;
 	Callable area_monitor_callback;
+	uint64_t body_monitor_generation = 0;
+	uint64_t area_monitor_generation = 0;
+	// Native worker filters must not call through Godot's Callable interface.
+	// Actual validity is checked again on the main-thread notification path.
+	bool body_monitoring = false;
+	bool area_monitoring = false;
 
 	HashMap<RID, int32_t> overlaps;
 

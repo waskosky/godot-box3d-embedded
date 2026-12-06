@@ -53,6 +53,7 @@ def required_checks(lines: list[str]) -> dict[str, bool]:
         "mass_overrides": "Mass override response: PASS" in lines,
         "direct_mass_state": "Direct mass-state reporting: PASS" in lines,
         "area_gravity": "Area gravity integration/sleep: PASS" in lines,
+        "area_detection": "Area filtering/monitoring/shapes: PASS" in lines,
         "body_space_state": "Body space motion/sleep: PASS" in lines,
         "constant_load_wake": "Persistent load wake/sleep: PASS" in lines,
         "callback_sleep": "Direct callback sleep eligibility: PASS" in lines,
