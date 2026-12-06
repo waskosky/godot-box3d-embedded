@@ -11,6 +11,7 @@ func _run() -> void:
 	await _test_priority()
 	await _test_point_gravity_center()
 	await _test_gravity_direction_length()
+	await _test_override_composition()
 
 	if failures == 0:
 		print("RESULT: PASS - area priority and point gravity match Godot")
@@ -108,6 +109,50 @@ func _make_area(position: Vector3, size: Vector3) -> Area3D:
 	area.add_child(collision)
 	root.add_child(area)
 	return area
+
+
+func _test_override_composition() -> void:
+	var area := _make_area(Vector3.ZERO, Vector3.ONE * 100)
+	area.gravity_direction = Vector3.RIGHT
+	area.gravity = 6.0
+	area.priority = 1
+	var body := _make_body(Vector3.ZERO)
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	var world_gravity := Vector3.DOWN * 9.8
+	for mode in 5:
+		area.gravity_space_override = mode
+		for tick in 4: await physics_frame
+		_check(area.overlaps_body(body), "composition fixture retains its overlap")
+		var expected := Vector3.RIGHT * 6
+		if mode == Area3D.SPACE_OVERRIDE_DISABLED:
+			expected = world_gravity
+		elif mode == Area3D.SPACE_OVERRIDE_COMBINE or mode == Area3D.SPACE_OVERRIDE_REPLACE_COMBINE:
+			expected += world_gravity
+		_check(state.total_gravity.distance_to(expected) < 0.0001, "gravity composition mode %d includes the right defaults" % mode)
+		body.linear_velocity = Vector3.ZERO
+		for tick in 6: await physics_frame
+		_check(state.linear_velocity.distance_to(expected * 0.1) < 0.0001, "gravity mode %d integrates the reported field" % mode)
+	var high := _make_area(Vector3.ZERO, Vector3.ONE * 100)
+	high.priority = 2
+	high.gravity_space_override = Area3D.SPACE_OVERRIDE_COMBINE
+	high.gravity_point = true
+	high.gravity_point_center = Vector3.UP * 10
+	high.gravity = 3.0
+	var low := _make_area(Vector3.ZERO, Vector3.ONE * 100)
+	low.priority = 0
+	low.gravity_space_override = Area3D.SPACE_OVERRIDE_COMBINE
+	low.gravity_direction = Vector3.BACK
+	low.gravity = 2.0
+	for tick in 4: await physics_frame
+	var nested := Vector3(6, -9.8, 2)
+	_check(state.total_gravity.distance_to(nested) < 0.0001, "replace-combine discards higher point gravity, then includes lower fields and world defaults")
+	body.linear_velocity = Vector3.ZERO
+	for tick in 6: await physics_frame
+	_check(state.linear_velocity.distance_to(nested * 0.1) < 0.0001, "nested uniform gravity remains correct after discarding a position-dependent contribution")
+	for node in [body, area, high, low]: node.free()
+	await physics_frame
 
 
 func _make_body(position: Vector3) -> RigidBody3D:

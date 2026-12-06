@@ -37,6 +37,8 @@ var mass_overrides_ok: bool = false
 var direct_mass_state_ok: bool = false
 var area_gravity_ok: bool = false
 var area_detection_ok: bool = false
+var area_composition_ok: bool = false
+var surface_contacts_ok: bool = false
 var body_space_state_ok: bool = false
 var constant_load_wake_ok: bool = false
 var callback_sleep_ok: bool = false
@@ -58,10 +60,90 @@ func _ready() -> void:
 	_direct_mass_state_contract()
 	_area_gravity_contract()
 	_area_detection_contract()
+	_area_composition_contract()
+	_surface_contact_contract()
 	_body_space_state_contract()
 	_constant_load_wake_contract()
 	_callback_sleep_contract()
 	_run()
+
+
+func _area_composition_contract() -> void:
+	var area := Area3D.new()
+	area.position = Vector3(-30, 40, -190)
+	area.collision_layer = 4096
+	area.collision_mask = 4096
+	area.add_child(_box(Vector3.ONE * 20))
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE_COMBINE
+	area.gravity_direction = Vector3.RIGHT
+	area.gravity = 6
+	add_child(area)
+	var body := RigidBody3D.new()
+	body.position = area.position
+	body.collision_layer = 4096
+	body.collision_mask = 4096
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.add_child(_box(Vector3.ONE))
+	add_child(body)
+	for tick in 4: await get_tree().physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	var expected := Vector3(6, -9.8, 0)
+	var ok := area.overlaps_body(body) and state.total_gravity.distance_to(expected) < 0.001
+	body.linear_velocity = Vector3.ZERO
+	for tick in 6: await get_tree().physics_frame
+	area_composition_ok = ok and state.linear_velocity.distance_to(expected * 0.1) < 0.001
+	body.free()
+	area.free()
+
+
+func _surface_contact_contract() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.position = Vector3(40, 25, -180)
+	floor_body.collision_layer = 8192
+	floor_body.collision_mask = 8192
+	floor_body.constant_linear_velocity = Vector3.RIGHT * 2
+	var floor_collision := _box(Vector3(20, 1, 20))
+	floor_body.add_child(floor_collision)
+	add_child(floor_body)
+	var body := RigidBody3D.new()
+	body.position = floor_body.position + Vector3.UP
+	body.collision_layer = 8192
+	body.collision_mask = 8192
+	body.lock_rotation = true
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.max_contacts_reported = 8
+	body.add_child(_box(Vector3.ONE))
+	add_child(body)
+	for tick in 60: await get_tree().physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	var floor_state := PhysicsServer3D.body_get_direct_state(floor_body.get_rid())
+	var ok := body.linear_velocity.x > 1.8 and body.position.x > floor_body.position.x + 1
+	ok = ok and floor_state.get_velocity_at_local_position(Vector3.RIGHT).x == 2
+	ok = ok and state.get_contact_count() > 0 and state.get_contact_collider_velocity_at_position(0).x == 2
+	floor_body.constant_linear_velocity = Vector3.ZERO
+	body.linear_velocity = Vector3.RIGHT * 2
+	var impulse := Vector3.ZERO
+	for tick in 60:
+		await get_tree().physics_frame
+		for contact in state.get_contact_count(): impulse += state.get_contact_impulse(contact)
+	ok = ok and absf(impulse.x + 2) < 0.02 and absf(impulse.y - 9.8) < 0.03
+	body.position = floor_body.position + Vector3(2, 1, 0)
+	body.linear_velocity = Vector3.ZERO
+	floor_body.constant_angular_velocity = Vector3.UP
+	for tick in 30: await get_tree().physics_frame
+	var expected := Vector3.UP.cross(body.position - floor_body.position)
+	ok = ok and Vector3(body.linear_velocity.x, 0, body.linear_velocity.z).dot(expected) > 0.5
+	ok = ok and floor_state.get_velocity_at_local_position(Vector3.RIGHT * 2).distance_to(Vector3(0, 0, -2)) < 0.001
+	floor_body.constant_angular_velocity = Vector3.ZERO
+	body.linear_velocity = Vector3.ZERO
+	body.sleeping = true
+	for tick in 6: await get_tree().physics_frame
+	ok = ok and state.get_contact_count() > 0
+	floor_collision.disabled = true
+	for tick in 4: await get_tree().physics_frame
+	surface_contacts_ok = ok and state.get_contact_count() == 0 and floor_body.position == Vector3(40, 25, -180)
+	body.free()
+	floor_body.free()
 
 
 func _area_detection_contract() -> void:

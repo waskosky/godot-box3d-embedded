@@ -121,8 +121,8 @@ bool contact_query_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 			ctx->rest->rid = object->get_rid();
 			ctx->rest->collider_id = object->get_instance_id();
 			ctx->rest->shape = object->find_shape_index(p_shape_id);
-			ctx->rest->linear_velocity = dynamic_cast<Box3DBodyImpl3D*>(object) ?
-					b3_to_godot(b3Body_GetWorldPointVelocity(body_id, target_point)) : Vector3();
+			const auto* body = dynamic_cast<Box3DBodyImpl3D*>(object);
+			ctx->rest->linear_velocity = body != nullptr ? body->get_velocity_at_position(b3_to_godot(target_point)) : Vector3();
 			ctx->count = 1;
 			continue;
 		}
@@ -475,10 +475,8 @@ void fill_motion_collision(const MotionCollisionData& p_source, PhysicsServer3DE
 
 	auto* body = dynamic_cast<Box3DBodyImpl3D*>(p_source.object);
 	if (body != nullptr) {
-		r_target.collider_angular_velocity = body->get_angular_velocity();
-		const Vector3 center_of_mass = body->get_transform().xform(body->get_center_of_mass());
-		r_target.collider_velocity =
-				body->get_linear_velocity() + body->get_angular_velocity().cross(p_source.position - center_of_mass);
+		r_target.collider_angular_velocity = body->get_angular_velocity() + body->get_surface_angular_velocity();
+		r_target.collider_velocity = body->get_velocity_at_position(p_source.position);
 	}
 }
 

@@ -75,6 +75,7 @@ public:
 	// Rebuilds every live b3ShapeId for the current body (used after (re)attaching to a
 	// space, and after body type transitions that need shapes recreated).
 	void rebuild_shapes();
+	void invalidate_contact_reports();
 
 protected:
 	// Creates the underlying b3BodyId in the given world using the cached construction

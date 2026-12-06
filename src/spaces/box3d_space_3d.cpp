@@ -35,6 +35,15 @@ bool filter_sensor_pair(b3ShapeId p_sensor, b3ShapeId p_visitor, void*) {
 	const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_visitor)));
 	return area != nullptr && area->can_detect(other);
 }
+
+b3SurfaceVelocity surface_velocity(b3BodyId p_body, void*) {
+	const auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(p_body)));
+	if (body == nullptr || !body->has_surface_velocity()) {
+		return {};
+	}
+	// Native solver workers read adapter values only; no Godot/script calls.
+	return {godot_to_b3(body->get_surface_linear_velocity()), godot_to_b3(body->get_surface_angular_velocity())};
+}
 } // namespace
 
 Box3DSpace3D::Box3DSpace3D() {
@@ -117,6 +126,8 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 
 void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
+	invalidate_contact_reports();
+	update_surface_velocity(p_body);
 	p_body->mark_environment_dirty();
 	update_contact_reporting(p_body);
 	update_body_callbacks(p_body);
@@ -152,11 +163,29 @@ void Box3DSpace3D::update_contact_reporting(Box3DBodyImpl3D* p_body) {
 	}
 }
 
+void Box3DSpace3D::update_surface_velocity(Box3DBodyImpl3D* p_body) {
+	const bool was_enabled = !surface_velocity_bodies.is_empty();
+	if (p_body->get_space() == this && p_body->has_surface_velocity()) {
+		surface_velocity_bodies.insert(p_body);
+	} else {
+		surface_velocity_bodies.erase(p_body);
+	}
+	const bool enabled = !surface_velocity_bodies.is_empty();
+	if (enabled != was_enabled) {
+		b3World_SetSurfaceVelocityCallback(world_id, enabled ? surface_velocity : nullptr, nullptr);
+	}
+	invalidate_contact_reports();
+}
+
 void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	if (!bodies.erase(p_body)) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
+		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
+	}
+	invalidate_contact_reports();
 	bodies_with_callbacks.erase(p_body->get_rid());
 	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);
@@ -402,26 +431,30 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3
 		Box3DAreaImpl3D* area = (*p_areas)[i];
 		const PhysicsServer3D::AreaSpaceOverrideMode gravity_mode = area->get_gravity_mode();
 		if (!gravity_done && gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED) {
-			result.position_dependent |= area->is_point_gravity();
 			const Vector3 gravity = area->compute_gravity(p_body->get_transform().origin);
 			result.affects_gravity = true;
 			switch (gravity_mode) {
 				case PhysicsServer3D::AREA_SPACE_OVERRIDE_COMBINE:
 					result.gravity += gravity;
+					result.position_dependent |= area->is_point_gravity();
 					break;
 				case PhysicsServer3D::AREA_SPACE_OVERRIDE_COMBINE_REPLACE:
 					result.gravity += gravity;
+					result.position_dependent |= area->is_point_gravity();
 					result.replaces_world_gravity = true;
 					gravity_done = true;
 					break;
 				case PhysicsServer3D::AREA_SPACE_OVERRIDE_REPLACE:
 					result.gravity = gravity;
+					result.position_dependent = area->is_point_gravity();
 					result.replaces_world_gravity = true;
 					gravity_done = true;
 					break;
 				case PhysicsServer3D::AREA_SPACE_OVERRIDE_REPLACE_COMBINE:
 					result.gravity = gravity;
-					result.replaces_world_gravity = true;
+					result.position_dependent = area->is_point_gravity();
+					// Replace the accumulated contribution, not lower-priority
+					// fields (including the default world's gravity).
 					break;
 				default:
 					break;
@@ -574,7 +607,11 @@ void Box3DSpace3D::_pull_body_events() {
 	for (int i = 0; i < events.moveCount; i++) {
 		const b3BodyMoveEvent& event = events.moveEvents[i];
 		auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(event.userData));
-		if (body == nullptr || (!body->get_state_sync_callback().is_valid() && !body->get_force_integration_callback().is_valid())) {
+		if (body == nullptr) {
+			continue;
+		}
+		body->invalidate_contacts(); // Includes the final move/sleep event.
+		if (!body->get_state_sync_callback().is_valid() && !body->get_force_integration_callback().is_valid()) {
 			continue;
 		}
 		body->set_needs_state_sync(true);

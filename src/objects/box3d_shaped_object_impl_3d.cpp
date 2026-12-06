@@ -188,6 +188,7 @@ b3ShapeId create_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
+	invalidate_contact_reports();
 	for (auto& instance : shapes) {
 		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
@@ -205,6 +206,10 @@ Transform3D Box3DShapedObjectImpl3D::get_transform() const {
 }
 
 void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
+	if (get_transform() == p_transform) {
+		return;
+	}
+	invalidate_contact_reports();
 	cached_transform = p_transform;
 	if (has_body_id()) {
 		const b3Transform t = godot_to_b3_transform(p_transform);
@@ -289,6 +294,7 @@ void Box3DShapedObjectImpl3D::set_collision_mask(uint32_t p_mask) {
 }
 
 void Box3DShapedObjectImpl3D::_update_shape_filters() {
+	invalidate_contact_reports();
 	const b3Filter filter = godot_to_b3_filter(collision_layer, collision_mask);
 	for (const auto& instance : shapes) {
 		if (instance.has_shape_id()) {
@@ -456,6 +462,7 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	if (space == p_space) {
 		return;
 	}
+	invalidate_contact_reports();
 
 	if (space != nullptr) {
 		cached_transform = get_transform();
@@ -466,6 +473,7 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 
 	Box3DObjectImpl3D::set_space(p_space);
+	invalidate_contact_reports();
 
 	if (space != nullptr) {
 		body_id = _create_body_id(space->get_world_id());
@@ -486,6 +494,7 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 }
 
 void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
+	invalidate_contact_reports();
 	if (!has_body_id()) {
 		return;
 	}
@@ -493,6 +502,12 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
 	// mass properties must be current before the next Godot query, not next tick.
 	b3Body_ApplyMassFromShapes(body_id);
 	_apply_mass_overrides();
+}
+
+void Box3DShapedObjectImpl3D::invalidate_contact_reports() {
+	if (get_space() != nullptr) {
+		get_space()->invalidate_contact_reports();
+	}
 }
 
 void Box3DShapedObjectImpl3D::_destroy_body_id() {

@@ -25,12 +25,14 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	if (get_space() == p_space) {
 		return;
 	}
+	Box3DSpace3D* old_space = get_space();
 	if (has_body_id()) {
 		cached_linear_velocity = get_linear_velocity();
 		cached_angular_velocity = get_angular_velocity();
 		cached_sleeping = is_sleeping();
 	}
 	contacts.clear();
+	contact_snapshot_valid = false;
 	state_sync_pending = false;
 	// Space destruction detaches surviving bodies directly, without server unregistration.
 	pending_callback_link.remove_from_list();
@@ -39,6 +41,12 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	environment_link.remove_from_list();
 	Box3DShapedObjectImpl3D::set_space(p_space);
+	if (old_space != nullptr) {
+		old_space->update_surface_velocity(this);
+	}
+	if (p_space != nullptr) {
+		p_space->update_surface_velocity(this);
+	}
 	if (has_body_id() && !cached_sleeping) {
 		// Rebuilding offset fixtures changes the native center of mass and can
 		// adjust velocity. Restore the saved motion after the complete mass rebuild.
@@ -112,6 +120,11 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		return;
 	}
 	mode = p_mode;
+	surface_linear_velocity = Vector3();
+	surface_angular_velocity = Vector3();
+	if (get_space() != nullptr) {
+		get_space()->update_surface_velocity(this);
+	}
 	// A mode change must not carry a detached rigid body's sleep state into
 	// kinematic motion, or leave a newly dynamic body dormant.
 	cached_sleeping = false;
@@ -140,6 +153,7 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 		kinematic_target = p_transform;
 		kinematic_target_pending = true;
 		target_driven = true;
+		invalidate_contact_reports();
 		_queue_pre_step();
 		return;
 	}
@@ -295,6 +309,9 @@ void Box3DBodyImpl3D::set_bounce(real_t p_bounce) {
 }
 
 void Box3DBodyImpl3D::_update_material() {
+	if (get_space() != nullptr) {
+		get_space()->invalidate_contact_reports();
+	}
 	const b3SurfaceMaterial material = box3d_surface_material((float)friction, (float)bounce);
 	for (int32_t i = 0; i < get_shape_count(); i++) {
 		if (has_shape_id(i)) {
@@ -366,6 +383,16 @@ Vector3 Box3DBodyImpl3D::get_linear_velocity() const {
 }
 
 void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
+	if (mode == PhysicsServer3D::BODY_MODE_STATIC) {
+		if (surface_linear_velocity != p_velocity) {
+			surface_linear_velocity = p_velocity;
+			if (get_space() != nullptr) {
+				get_space()->update_surface_velocity(this);
+				wake_contact_bodies();
+			}
+		}
+		return;
+	}
 	target_driven = false;
 	kinematic_target_pending = false;
 	cached_linear_velocity = p_velocity;
@@ -374,6 +401,9 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 	}
 	if (has_body_id()) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(p_velocity));
+	}
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		invalidate_contact_reports();
 	}
 }
 
@@ -385,6 +415,16 @@ Vector3 Box3DBodyImpl3D::get_angular_velocity() const {
 }
 
 void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
+	if (mode == PhysicsServer3D::BODY_MODE_STATIC) {
+		if (surface_angular_velocity != p_velocity) {
+			surface_angular_velocity = p_velocity;
+			if (get_space() != nullptr) {
+				get_space()->update_surface_velocity(this);
+				wake_contact_bodies();
+			}
+		}
+		return;
+	}
 	target_driven = false;
 	kinematic_target_pending = false;
 	cached_angular_velocity = p_velocity;
@@ -394,6 +434,9 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 	if (has_body_id()) {
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(p_velocity));
 	}
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		invalidate_contact_reports();
+	}
 }
 
 bool Box3DBodyImpl3D::is_sleeping() const {
@@ -401,6 +444,32 @@ bool Box3DBodyImpl3D::is_sleeping() const {
 		return !b3Body_IsAwake(body_id);
 	}
 	return cached_sleeping;
+}
+
+Vector3 Box3DBodyImpl3D::get_velocity_at_position(const Vector3& p_position) const {
+	if (!has_body_id()) {
+		return Vector3();
+	}
+	const Vector3 motion = b3_to_godot(b3Body_GetWorldPointVelocity(body_id, godot_to_b3(p_position)));
+	if (mode != PhysicsServer3D::BODY_MODE_STATIC) {
+		return motion;
+	}
+	const Vector3 center = b3_to_godot(b3Body_GetWorldCenter(body_id));
+	return motion + surface_linear_velocity + surface_angular_velocity.cross(p_position - center);
+}
+
+void Box3DBodyImpl3D::wake_contact_bodies() {
+	if (!has_body_id()) {
+		return;
+	}
+	contact_pairs.resize(b3Body_GetContactCapacity(body_id));
+	const int count = b3Body_GetContactData(body_id, contact_pairs.ptr(), contact_pairs.size());
+	for (int i = 0; i < count; ++i) {
+		const auto& pair = contact_pairs[i];
+		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
+		const b3BodyId b = b3Shape_GetBody(pair.shapeIdB);
+		b3Body_SetAwake(B3_ID_EQUALS(a, body_id) ? b : a, true);
+	}
 }
 
 void Box3DBodyImpl3D::set_sleeping(bool p_sleeping) {
@@ -620,6 +689,9 @@ void Box3DBodyImpl3D::set_force_integration_callback(const Callable& p_callable,
 }
 
 void Box3DBodyImpl3D::set_max_contacts_reported(int32_t p_count) {
+	if (max_contacts_reported != p_count) {
+		invalidate_contacts();
+	}
 	const bool was_reporting = max_contacts_reported > 0;
 	max_contacts_reported = p_count;
 	if (was_reporting != (p_count > 0)) {
@@ -633,6 +705,14 @@ void Box3DBodyImpl3D::set_max_contacts_reported(int32_t p_count) {
 }
 
 void Box3DBodyImpl3D::refresh_contacts() {
+	const bool sleeping = (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) && is_sleeping();
+	const uint64_t revision = get_space()->get_contact_report_revision();
+	if (contact_snapshot_valid && contact_snapshot_sleeping && sleeping && contact_snapshot_revision == revision) {
+		return;
+	}
+	contact_snapshot_revision = revision;
+	contact_snapshot_sleeping = sleeping;
+	contact_snapshot_valid = true;
 	contacts.clear();
 	// Godot has no separate contact-monitor enable call; max_contacts_reported is the signal.
 	if (max_contacts_reported <= 0 || !has_body_id()) {
@@ -676,6 +756,11 @@ void Box3DBodyImpl3D::refresh_contacts() {
 			const Vector3 normal = self_is_a
 					? -b3_to_godot(manifold.normal)
 					: b3_to_godot(manifold.normal);
+			real_t normal_sum = 0.0;
+			for (int p = 0; p < manifold.pointCount; ++p) {
+				normal_sum += manifold.points[p].totalNormalImpulse;
+			}
+			const Vector3 friction = b3_to_godot(manifold.totalFrictionImpulse) * (self_is_a ? -1.0f : 1.0f);
 
 			for (int p = 0; p < manifold.pointCount && (int32_t)contacts.size() < max_contacts_reported; p++) {
 				const b3ManifoldPoint& point = manifold.points[p];
@@ -688,13 +773,16 @@ void Box3DBodyImpl3D::refresh_contacts() {
 				contact.local_position = b3_to_godot(self_point);
 				contact.local_normal = normal;
 				// totalNormalImpulse covers every sub-step; normalImpulse is only the last.
-				contact.impulse = normal * (real_t)point.totalNormalImpulse;
-				contact.local_velocity = b3_to_godot(b3Body_GetWorldPointVelocity(body_id, self_point));
+				// Native friction acts at the manifold center, not separately at
+				// every point. Distribute once by support weight to preserve the sum.
+				const real_t weight = normal_sum > 0.0 ? point.totalNormalImpulse / normal_sum : 1.0 / manifold.pointCount;
+				contact.impulse = normal * (real_t)point.totalNormalImpulse + friction * weight;
+				contact.local_velocity = get_velocity_at_position(b3_to_godot(self_point));
 				contact.collider_position = b3_to_godot(other_point);
 				contact.local_shape = find_shape_index(self_shape_id);
 				contact.collider_shape = other_object != nullptr ? other_object->find_shape_index(other_shape_id) : -1;
 				if (other != nullptr) {
-					contact.collider_velocity = b3_to_godot(b3Body_GetWorldPointVelocity(other_id, other_point));
+					contact.collider_velocity = other->get_velocity_at_position(b3_to_godot(other_point));
 					contact.collider_rid = other->get_rid();
 					contact.collider_instance_id = other->get_instance_id();
 				}
@@ -732,10 +820,10 @@ bool Box3DBodyImpl3D::pre_step() {
 	if (!omit_force_integration) {
 		const Vector3 total_force = applied_force + constant_force;
 		const Vector3 total_torque = applied_torque + constant_torque;
-		if (total_force != Vector3()) {
+		if (total_force != Vector3() && !is_sleeping()) {
 			b3Body_ApplyForceToCenter(body_id, godot_to_b3(total_force), false);
 		}
-		if (total_torque != Vector3()) {
+		if (total_torque != Vector3() && !is_sleeping()) {
 			b3Body_ApplyTorque(body_id, godot_to_b3(total_torque), false);
 		}
 	}

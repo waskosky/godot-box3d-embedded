@@ -123,6 +123,13 @@ public:
 
 	void set_angular_velocity(const Vector3& p_velocity);
 
+	Vector3 get_velocity_at_position(const Vector3& p_position) const;
+	Vector3 get_surface_linear_velocity() const { return surface_linear_velocity; }
+	Vector3 get_surface_angular_velocity() const { return surface_angular_velocity; }
+	bool has_surface_velocity() const { return mode == PhysicsServer3D::BODY_MODE_STATIC &&
+			(surface_linear_velocity != Vector3() || surface_angular_velocity != Vector3()); }
+	void wake_contact_bodies();
+
 	bool is_sleeping() const;
 
 	void set_sleeping(bool p_sleeping);
@@ -200,6 +207,7 @@ public:
 
 	// Rebuilds the contact cache; manifold pointers are only valid until the next step.
 	void refresh_contacts();
+	void invalidate_contacts() { contact_snapshot_valid = false; }
 
 	const LocalVector<Box3DContactPoint3D>& get_contacts() const { return contacts; }
 
@@ -262,6 +270,8 @@ private:
 	// Detached state, refreshed from the native body immediately before teardown.
 	Vector3 cached_linear_velocity;
 	Vector3 cached_angular_velocity;
+	Vector3 surface_linear_velocity;
+	Vector3 surface_angular_velocity;
 	bool cached_sleeping = false;
 
 	bool axis_lock_linear_x = false;
@@ -286,6 +296,9 @@ private:
 	LocalVector<Box3DContactPoint3D> contacts;
 	// Reused every step so contact polling does not allocate in the physics loop.
 	LocalVector<b3ContactData> contact_pairs;
+	uint64_t contact_snapshot_revision = 0;
+	bool contact_snapshot_valid = false;
+	bool contact_snapshot_sleeping = false;
 
 	// Both bodies in a pair hold the same joint pointer; the server owns and frees it once.
 	HashMap<RID, Box3DFilterJointImpl3D*> collision_exceptions;

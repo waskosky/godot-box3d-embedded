@@ -523,6 +523,7 @@ void Box3DPhysicsServer3D::_body_attach_object_instance_id(const RID& p_body, ui
 	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_instance_id(p_id);
+	body->invalidate_contact_reports();
 }
 
 uint64_t Box3DPhysicsServer3D::_body_get_object_instance_id(const RID& p_body) const {
@@ -816,6 +817,8 @@ void Box3DPhysicsServer3D::_body_add_collision_exception(const RID& p_body, cons
 	}
 
 	auto* joint = memnew(Box3DFilterJointImpl3D(body, excepted));
+	body->invalidate_contact_reports();
+	excepted->invalidate_contact_reports();
 	joint->rebuild();
 
 	// Godot records the exception on the requesting body only, matching GodotBody3D, even
@@ -833,6 +836,7 @@ void Box3DPhysicsServer3D::_body_remove_collision_exception(const RID& p_body, c
 		return;
 	}
 	Box3DFilterJointImpl3D* joint = entry->value;
+	body->invalidate_contact_reports();
 	body->get_collision_exceptions().remove(entry);
 	// Re-enabling first makes Box3D re-query the broad-phase, so a pair that is already
 	// overlapping regains a contact instead of staying interpenetrated.

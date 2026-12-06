@@ -615,6 +615,14 @@ func _run_checks() -> void:
     _append_status("Area filtering/monitoring/shapes: %s" % ("PASS" if area_detection_ok else "FAIL"))
     if not area_detection_ok:
         failures.append("Area directed filters, live monitoring, shape events or dormant query visibility failed")
+    var area_composition_ok: bool = _runtime_contracts.area_composition_ok
+    _append_status("Area override composition: %s" % ("PASS" if area_composition_ok else "FAIL"))
+    if not area_composition_ok:
+        failures.append("Replace-combine gravity dropped world defaults")
+    var surface_contacts_ok: bool = _runtime_contracts.surface_contacts_ok
+    _append_status("Static surfaces/contact reports: %s" % ("PASS" if surface_contacts_ok else "FAIL"))
+    if not surface_contacts_ok:
+        failures.append("Static surface response, full impulse or sleeping contact invalidation failed")
     var body_space_state_ok: bool = _runtime_contracts.body_space_state_ok
     _append_status("Body space motion/sleep: %s" % ("PASS" if body_space_state_ok else "FAIL"))
     if not body_space_state_ok:

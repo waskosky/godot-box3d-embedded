@@ -56,6 +56,12 @@ void Box3DJointImpl3D::_wake_bodies() {
 }
 
 void Box3DJointImpl3D::set_collision_disabled(bool p_disabled) {
+	if (body_a != nullptr) {
+		body_a->invalidate_contact_reports();
+	}
+	if (body_b != nullptr) {
+		body_b->invalidate_contact_reports();
+	}
 	collision_disabled = p_disabled;
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !p_disabled);
@@ -109,11 +115,21 @@ void Box3DJointImpl3D::rebuild() {
 
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !collision_disabled);
+		body_a->invalidate_contact_reports();
+		if (body_b != nullptr) {
+			body_b->invalidate_contact_reports();
+		}
 	}
 }
 
 void Box3DJointImpl3D::_destroy_joint_id() {
 	if (has_joint_id()) {
+		if (body_a != nullptr) {
+			body_a->invalidate_contact_reports();
+		}
+		if (body_b != nullptr) {
+			body_b->invalidate_contact_reports();
+		}
 		b3DestroyJoint(joint_id, true);
 	}
 	joint_id = b3_nullJointId;
