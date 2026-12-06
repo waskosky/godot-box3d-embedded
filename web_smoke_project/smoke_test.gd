@@ -587,6 +587,12 @@ func _run_checks() -> void:
     _append_status("Thin-surface CCD response: %s" % ("PASS" if ccd_response_ok else "FAIL"))
     if not ccd_response_ok:
         failures.append("CCD response crossed a thin surface or lost tangential travel")
+    _append_status("CCD sensor crossings: %s" % ("PASS" if _runtime_contracts.ccd_sensors_ok else "FAIL"))
+    if not _runtime_contracts.ccd_sensors_ok:
+        failures.append("CCD sensor decoys or overflow lost Area3D events")
+    _append_status("Motion exceptions/inverted limits: %s" % ("PASS" if _runtime_contracts.motion_limits_ok else "FAIL"))
+    if not _runtime_contracts.motion_limits_ok:
+        failures.append("Reverse motion exceptions or inverted joint limits failed")
     var moving_mesh_ok: bool = _runtime_contracts.moving_mesh_ok
     _append_status("Moving mesh pickup: %s" % ("PASS" if moving_mesh_ok else "FAIL"))
     if not moving_mesh_ok:

@@ -17,6 +17,11 @@ corrects override composition, adds non-moving surface response and full frictio
 impulses, and avoids rebuilding unchanged sleeping contact reports. Its frozen
 source and matching qualification are recorded separately from published previews.
 
+The [CCD/query/lifecycle follow-up](ccd-and-query-corrections.md) fixes missed
+sensor crossings, reverse motion exceptions, expensive exception cleanup,
+inverted joint limits, sensor-only report invalidation and rounded closest points.
+Its matching qualification is separate from the earlier surface/contact artifacts.
+
 The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.

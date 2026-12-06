@@ -30,6 +30,8 @@ var hinge_impulse_ok: bool = false
 var mesh_contacts_ok: bool = false
 var world_joints_ok: bool = false
 var ccd_response_ok: bool = false
+var ccd_sensors_ok: bool = false
+var motion_limits_ok: bool = false
 var moving_mesh_ok: bool = false
 var transform_wake_ok: bool = false
 var callback_userdata_ok: bool = false
@@ -53,6 +55,8 @@ func _ready() -> void:
 	position.x = 70
 	_world_joint_contract()
 	_ccd_response_contract()
+	_ccd_sensor_contract()
+	_motion_limit_contract()
 	_moving_mesh_contract()
 	_transform_wake_contract()
 	_callback_userdata_contract()
@@ -614,6 +618,107 @@ func _transform_wake_contract() -> void:
 	transform_wake_ok = asleep and stayed_asleep and brick.global_position.y < raised_y - 0.15 and brick.linear_velocity.y < -0.5
 	brick.queue_free()
 	floor_body.queue_free()
+
+
+func _ccd_sensor_contract() -> void:
+	var ok := true
+	for mode in ["decoys", "overflow"]:
+		var areas: Array[Area3D] = []
+		var entered: Array = []
+		for index in 12:
+			var area := Area3D.new()
+			area.monitorable = false
+			area.collision_layer = 32768
+			area.collision_mask = 32768
+			area.position = Vector3(90 - 2.0 + 4.0 * index / 12, 50.45, -199.55)
+			if index == 0 or mode == "overflow": area.position.y = 50; area.position.z = -200
+			var shape := SphereShape3D.new()
+			shape.radius = 0.05
+			var collision := CollisionShape3D.new()
+			collision.shape = shape
+			area.add_child(collision)
+			area.body_entered.connect(func(_body): entered.append(index))
+			add_child(area)
+			areas.append(area)
+		var body := _state_contract_body()
+		body.position = Vector3(86, 50, -200)
+		body.get_child(0).free() # CCD fixture must be a sphere, not the helper's box.
+		body.collision_layer = 32768
+		body.collision_mask = 32768
+		body.continuous_cd = true
+		var collision := CollisionShape3D.new()
+		collision.shape = SphereShape3D.new()
+		body.add_child(collision)
+		add_child(body)
+		for tick in 3: await get_tree().physics_frame
+		body.linear_velocity = Vector3(390, 0, 0)
+		for tick in 3: await get_tree().physics_frame
+		ok = ok and entered.size() == (12 if mode == "overflow" else 1) and body.position.x > 94
+		body.free()
+		for area in areas: area.free()
+		await get_tree().physics_frame
+	ccd_sensors_ok = ok
+
+
+func _motion_limit_contract() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.position = Vector3(0, 39.5, -230)
+	floor_body.collision_layer = 16384
+	floor_body.collision_mask = 16384
+	floor_body.add_child(_box(Vector3(10, 1, 10)))
+	add_child(floor_body)
+	var character := CharacterBody3D.new()
+	character.position = floor_body.position + Vector3.UP * 2.5
+	character.collision_layer = 16384
+	character.collision_mask = 16384
+	var collision := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.25
+	collision.shape = sphere
+	character.add_child(collision)
+	add_child(character)
+	await get_tree().physics_frame
+	var ok := true
+	for recovery in [false, true]:
+		var params := PhysicsTestMotionParameters3D.new()
+		params.from = character.global_transform
+		if recovery: params.from.origin.y = floor_body.global_position.y + 0.6
+		params.motion = Vector3.ZERO if recovery else Vector3(0, -3, 0)
+		params.recovery_as_collision = true
+		ok = ok and PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new())
+		floor_body.add_collision_exception_with(character)
+		ok = ok and not PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new())
+		floor_body.remove_collision_exception_with(character)
+	character.free()
+	floor_body.free()
+	for kind in ["slider", "hinge"]:
+		var anchor := StaticBody3D.new()
+		add_child(anchor)
+		var body := _state_contract_body()
+		add_child(body)
+		var joint: Joint3D = SliderJoint3D.new() if kind == "slider" else HingeJoint3D.new()
+		add_child(joint)
+		joint.node_a = joint.get_path_to(anchor)
+		joint.node_b = joint.get_path_to(body)
+		if kind == "slider":
+			(joint as SliderJoint3D).set_param(SliderJoint3D.PARAM_LINEAR_LIMIT_LOWER, 0.25)
+			(joint as SliderJoint3D).set_param(SliderJoint3D.PARAM_LINEAR_LIMIT_UPPER, -0.25)
+		else:
+			(joint as HingeJoint3D).set_param(HingeJoint3D.PARAM_LIMIT_LOWER, 0.25)
+			(joint as HingeJoint3D).set_param(HingeJoint3D.PARAM_LIMIT_UPPER, -0.25)
+			(joint as HingeJoint3D).set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+		PhysicsServer3D.body_set_space(body.get_rid(), RID())
+		PhysicsServer3D.body_set_space(body.get_rid(), get_world_3d().space)
+		for tick in 3: await get_tree().physics_frame
+		if kind == "slider": body.linear_velocity = Vector3(3, 0, 0)
+		else: body.angular_velocity = Vector3(0, 0, 3)
+		for tick in 30: await get_tree().physics_frame
+		var displacement: float = body.position.x if kind == "slider" else body.rotation.z
+		ok = ok and absf(displacement - 1.5) < 0.06
+		joint.free()
+		body.free()
+		anchor.free()
+	motion_limits_ok = ok
 
 
 func _ccd_response_contract() -> void:

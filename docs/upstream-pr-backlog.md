@@ -128,6 +128,14 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The downstream [CCD/query/lifecycle follow-up](ccd-and-query-corrections.md)
+implements two possible adapter contributions: collision-exception query/teardown
+correctness and inverted slider/hinge limit semantics. Sensor-only report-cache
+invalidation is relevant only with the downstream cache. Native CCD sensor and
+closest-point corrections live independently in the maintained engine fork.
+These remain unextracted candidates; check upstream applicability and existing
+work only after the user resumes PR work. No additional PR is being prepared.
+
 The downstream [surface/contact follow-up](surface-and-contact-runtime.md) now
 implements three further confirmed gaps: replace-combine gravity composition,
 static surface response and full friction-impulse reporting. Conservative sleeping

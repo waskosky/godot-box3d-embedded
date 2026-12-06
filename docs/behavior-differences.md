@@ -205,6 +205,12 @@ joints rebuild when their endpoints share a space, or a world-anchored body move
 spaces. Deleting an endpoint invalidates the joint until it is explicitly rebound;
 it does not silently replace a deleted body with the world.
 
+On advancing `integration/next`, inverted slider/hinge bounds (`lower > upper`)
+disable limits instead of sorting them into an active range. Equal bounds still
+lock the joint; hinge activation also respects its requested use-limit flag.
+See the [CCD/query correction record](ccd-and-query-corrections.md) for matching
+source, tests and qualification rather than assuming older binaries contain it.
+
 The adapter retains Box3D's hinge angle/motor convention: frame B relative to A
 about local Z. With B fixed to the world, positive motor speed therefore rotates
 body A negatively about that axis. Limits and live motor edits use the same

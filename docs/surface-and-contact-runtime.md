@@ -128,14 +128,16 @@ Qualification was dispatched once for frozen adapter source `ac3d778`:
 - [Native fork/platform qualification](https://github.com/waskosky/box3d/actions/runs/47598916276): passed,
   including sanitizer, double-precision, scalar ARM64, optimized and Emscripten jobs.
 - [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166112):
-  ASan runtime, minimum Godot compatibility and sanitizer compilation passed;
-  other platform jobs are running.
+  passed, including all 67 Linux tests, platform builds, ASan runtime, minimum
+  Godot compatibility and sanitizer compilation.
 - [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166111):
   passed extension/templates, Release Chromium smoke and packaging.
-- [Fresh static Debug/Release Web, both browsers and cleanup workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599180415): running.
+- [Fresh static Debug/Release Web, both browsers and cleanup workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599180415): passed.
+  All 30 required checks passed in both profiles and both browsers, with no
+  reported errors. Both Release workloads completed six stable cleanup cycles.
 
-Those pending runs must finish before claiming matching hosted/browser
-qualification. Preserve manual/cache-producing runs instead of duplicating them.
+These results qualify frozen `ac3d778`, not the subsequent
+[CCD/query corrections](ccd-and-query-corrections.md), which need matching artifacts.
 Physical devices, visual acceptance, application budgets and RAM/leak
 certification remain separate gates. No adapter `main` promotion, release,
 upstream submission or consumer deployment is part of this batch.
