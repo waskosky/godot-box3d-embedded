@@ -75,9 +75,56 @@ func _run() -> void:
 	slider.free()
 	anchor.free()
 	_invalidated_handle()
+	await _inverted_limits()
 	if failures == 0:
 		print("RESULT: PASS - live hinge motors/limits, slider limits and connected-body teardown")
 	quit(1 if failures > 0 else 0)
+
+
+func _inverted_limits() -> void:
+	for kind in ["slider", "hinge"]:
+		var anchor := StaticBody3D.new()
+		root.add_child(anchor)
+		var body := _body(Vector3.ZERO)
+		body.collision_layer = 0
+		body.collision_mask = 0
+		var joint: Joint3D = SliderJoint3D.new() if kind == "slider" else HingeJoint3D.new()
+		root.add_child(joint)
+		joint.node_a = joint.get_path_to(anchor)
+		joint.node_b = joint.get_path_to(body)
+		if kind == "hinge": (joint as HingeJoint3D).set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+		for mode in ["bounded", "inverted", "rebuild_inverted", "restored", "locked"]:
+			var inverted: bool = mode in ["inverted", "rebuild_inverted"]
+			var lower := 0.25 if inverted else -0.25
+			var upper := -0.25 if inverted else 0.25
+			if mode == "locked": lower = 0; upper = 0
+			if kind == "slider":
+				(joint as SliderJoint3D).set_param(SliderJoint3D.PARAM_LINEAR_LIMIT_LOWER, lower)
+				(joint as SliderJoint3D).set_param(SliderJoint3D.PARAM_LINEAR_LIMIT_UPPER, upper)
+				_check((joint as SliderJoint3D).get_param(SliderJoint3D.PARAM_LINEAR_LIMIT_LOWER) == lower and (joint as SliderJoint3D).get_param(SliderJoint3D.PARAM_LINEAR_LIMIT_UPPER) == upper, "slider retains requested bounds")
+			else:
+				(joint as HingeJoint3D).set_param(HingeJoint3D.PARAM_LIMIT_LOWER, lower)
+				(joint as HingeJoint3D).set_param(HingeJoint3D.PARAM_LIMIT_UPPER, upper)
+				(joint as HingeJoint3D).set_flag(HingeJoint3D.FLAG_USE_LIMIT, false)
+				(joint as HingeJoint3D).set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+				_check((joint as HingeJoint3D).get_param(HingeJoint3D.PARAM_LIMIT_LOWER) == lower and (joint as HingeJoint3D).get_param(HingeJoint3D.PARAM_LIMIT_UPPER) == upper, "hinge retains requested bounds")
+			body.transform = Transform3D.IDENTITY
+			body.linear_velocity = Vector3.ZERO
+			body.angular_velocity = Vector3.ZERO
+			if mode == "rebuild_inverted":
+				PhysicsServer3D.body_set_space(body.get_rid(), RID())
+				PhysicsServer3D.body_set_space(body.get_rid(), root.world_3d.space)
+			for tick in 3: await physics_frame
+			if kind == "slider": body.linear_velocity = Vector3(3, 0, 0)
+			else: body.angular_velocity = Vector3(0, 0, 3)
+			for tick in 30: await physics_frame
+			var displacement: float = body.position.x if kind == "slider" else body.rotation.z
+			var expected := 1.5 if inverted else upper
+			_check(absf(displacement - expected) < 0.06, "%s %s: expected %s, got %s" % [kind, mode, expected, displacement])
+		joint.free()
+		body.free()
+		anchor.free()
+		await physics_frame
 
 
 func _invalidated_handle() -> void:

@@ -16,9 +16,10 @@ b3JointId Box3DSliderJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyI
 	def.base.bodyIdB = p_body_b;
 	def.base.localFrameA = p_local_frame_a;
 	def.base.localFrameB = p_local_frame_b;
-	def.enableLimit = true;
-	def.lowerTranslation = (float)limit_lower;
-	def.upperTranslation = (float)limit_upper;
+	const bool valid_limits = limit_lower <= limit_upper;
+	def.enableLimit = valid_limits;
+	def.lowerTranslation = valid_limits ? (float)limit_lower : 0.0f;
+	def.upperTranslation = valid_limits ? (float)limit_upper : 0.0f;
 	return b3CreatePrismaticJoint(p_world_id, &def);
 }
 
@@ -57,7 +58,9 @@ void Box3DSliderJointImpl3D::set_param(Param p_param, real_t p_value) {
 
 void Box3DSliderJointImpl3D::_apply_limit() {
 	if (has_joint_id()) {
-		b3PrismaticJoint_SetLimits(get_joint_id(), (float)limit_lower, (float)limit_upper);
+		const bool valid_limits = limit_lower <= limit_upper;
+		b3PrismaticJoint_SetLimits(get_joint_id(), valid_limits ? (float)limit_lower : 0.0f, valid_limits ? (float)limit_upper : 0.0f);
+		b3PrismaticJoint_EnableLimit(get_joint_id(), valid_limits);
 		_wake_bodies();
 	}
 }

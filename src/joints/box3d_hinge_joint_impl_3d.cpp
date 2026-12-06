@@ -19,9 +19,10 @@ b3JointId Box3DHingeJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyId
 	def.base.bodyIdB = p_body_b;
 	def.base.localFrameA = p_local_frame_a;
 	def.base.localFrameB = p_local_frame_b;
-	def.enableLimit = use_limit;
-	def.lowerAngle = (float)limit_lower;
-	def.upperAngle = (float)limit_upper;
+	const bool valid_limits = limit_lower <= limit_upper;
+	def.enableLimit = use_limit && valid_limits;
+	def.lowerAngle = valid_limits ? (float)limit_lower : 0.0f;
+	def.upperAngle = valid_limits ? (float)limit_upper : 0.0f;
 	def.enableMotor = enable_motor;
 	def.motorSpeed = (float)motor_target_velocity;
 	def.maxMotorTorque = 0.0f;
@@ -115,10 +116,7 @@ void Box3DHingeJointImpl3D::set_flag(Flag p_flag, bool p_enabled) {
 	switch (p_flag) {
 		case PhysicsServer3D::HINGE_JOINT_FLAG_USE_LIMIT:
 			use_limit = p_enabled;
-			if (has_joint_id()) {
-				b3RevoluteJoint_EnableLimit(get_joint_id(), use_limit);
-				_wake_bodies();
-			}
+			_apply_limit();
 			break;
 		case PhysicsServer3D::HINGE_JOINT_FLAG_ENABLE_MOTOR:
 			enable_motor = p_enabled;
@@ -134,7 +132,9 @@ void Box3DHingeJointImpl3D::set_flag(Flag p_flag, bool p_enabled) {
 
 void Box3DHingeJointImpl3D::_apply_limit() {
 	if (has_joint_id()) {
-		b3RevoluteJoint_SetLimits(get_joint_id(), (float)limit_lower, (float)limit_upper);
+		const bool valid_limits = limit_lower <= limit_upper;
+		b3RevoluteJoint_SetLimits(get_joint_id(), valid_limits ? (float)limit_lower : 0.0f, valid_limits ? (float)limit_upper : 0.0f);
+		b3RevoluteJoint_EnableLimit(get_joint_id(), use_limit && valid_limits);
 		_wake_bodies();
 	}
 }
