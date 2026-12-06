@@ -2,11 +2,13 @@
 
 The maintained native fork has integrated `erincatto/box3d` main through
 `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`, preserving the downstream corrections.
-The native source candidate is
+The validated native source is
 [`f3f34148625d0ae93af2da24be594cd094494a8a`](https://github.com/waskosky/box3d/commit/f3f34148625d0ae93af2da24be594cd094494a8a);
 its [integration record](https://github.com/waskosky/box3d/blob/f3f34148625d0ae93af2da24be594cd094494a8a/docs/upstream-sync.md)
-details the merge and compatibility changes. Native cross-platform qualification
-is [recorded separately](https://github.com/waskosky/box3d/actions/runs/47653112000).
+details the merge and compatibility changes. All nineteen native CI jobs passed
+[qualification](https://github.com/waskosky/box3d/actions/runs/47653112000), with one
+unchanged Windows sanitizer retry after an initial time limit. The source was
+then promoted to native `main`; subsequent note updates do not change that runtime.
 
 This adapter deliberately remains pinned to maintained native
 `a497d081387f94c7aa724016278c9d8c92bd65b9`. Its [CCD/query batch](ccd-and-query-corrections.md)
