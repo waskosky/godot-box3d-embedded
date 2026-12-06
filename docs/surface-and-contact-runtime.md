@@ -104,6 +104,36 @@ not their retained capacity. Fair RAM comparisons still need matching builds,
 body/shape/contact counts and sleep distribution, separating engine allocations
 from total process/browser memory.
 
+## Follow-up: unchanged kinematic targets and default point gravity
+
+In `integration/next`, assigning an identical pending kinematic target or
+rewriting the current pose of a stationary kinematic body no longer invalidates
+unrelated sleeping contact reports. A different pending target can still be
+replaced, and a current-pose write while velocity is nonzero still commands a
+stop. Real moves retain the conservative invalidation rules.
+
+Local native Release A/B on Intel macOS, Godot 4.7, one requested worker:
+4,096 separated sleeping bodies, 16,384 reported contacts, and one distant
+animated platform repeatedly assigned its current pose. Two launches per build
+in before/after/after/before order, two 160-tick windows per mode per launch.
+The median tick ranges went from **2.49–2.96 ms** to **0.081–0.086 ms** with
+reporting on; without the pose writes the controls were 0.076–0.116 ms across
+both builds. Reporting-off controls stayed under 0.04 ms. All bodies remained
+asleep and the platform stayed put. This is a headless workload diagnostic,
+not overall game, browser, or device performance, and measures no RAM change.
+
+The default area's point gravity now samples each affected body's position.
+Terminal local overrides still exclude the default field; replace-combine
+continues into it. The uniform default remains a native world acceleration.
+The [default area test](../test_project/tests/default_area_test.gd) covers
+opposite sides of the field, live switches, gravity scale/mass, and custom
+integration without an automatic force. The [platform test](../test_project/tests/kinematic_platform_test.gd)
+checks repeated targets, pending-target replacement and velocity-driven stops.
+The prior qualified native build fails the new point-field assertions. The
+updated build passed the two focused tests, nine nearby physics checks, and
+backend activation. These fixes do not advance the pinned native dependency
+or update older builds.
+
 ## Validation and current qualification
 
 The three behavior regressions fail with the old runtime and pass with this one:

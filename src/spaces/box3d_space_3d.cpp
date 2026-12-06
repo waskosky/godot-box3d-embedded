@@ -124,6 +124,13 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 	default_area = p_area;
 }
 
+Vector3 Box3DSpace3D::get_uniform_gravity() const {
+	if (default_area == nullptr) {
+		return b3_to_godot(b3World_GetGravity(world_id));
+	}
+	return default_area->is_point_gravity() ? Vector3() : default_area->compute_gravity(Vector3());
+}
+
 void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
 	invalidate_contact_reports();
@@ -389,7 +396,7 @@ void Box3DSpace3D::step(float p_step) {
 	last_step = p_step;
 
 	if (default_area != nullptr) {
-		b3World_SetGravity(world_id, godot_to_b3(default_area->compute_gravity(Vector3())));
+		b3World_SetGravity(world_id, godot_to_b3(get_uniform_gravity()));
 	}
 
 	_apply_area_overrides();
@@ -508,6 +515,12 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3
 		}
 	}
 
+	if (!gravity_done && default_area != nullptr && default_area->is_point_gravity()) {
+		result.gravity += default_area->compute_gravity(p_body->get_transform().origin);
+		result.affects_gravity = true;
+		result.position_dependent = true;
+	}
+
 	if (!linear_done && default_area != nullptr) {
 		result.linear_damp += default_area->get_linear_damp();
 	}
@@ -532,9 +545,11 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3
 void Box3DSpace3D::_apply_area_overrides() {
 	const float linear = default_area != nullptr ? default_area->get_linear_damp() : 0.0f;
 	const float angular = default_area != nullptr ? default_area->get_angular_damp() : 0.0f;
-	if (linear != last_default_linear_damp || angular != last_default_angular_damp) {
+	const bool point_gravity = default_area != nullptr && default_area->is_point_gravity();
+	if (linear != last_default_linear_damp || angular != last_default_angular_damp || point_gravity != last_default_point_gravity) {
 		last_default_linear_damp = linear;
 		last_default_angular_damp = angular;
+		last_default_point_gravity = point_gravity;
 		for (Box3DBodyImpl3D* body : bodies) {
 			body->mark_environment_dirty();
 		}

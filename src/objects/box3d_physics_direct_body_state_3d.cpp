@@ -15,7 +15,7 @@ Vector3 Box3DPhysicsDirectBodyState3D::_get_total_gravity() const {
 	const Box3DSpace3D::AreaOverrides overrides = space->compute_area_overrides(body);
 	Vector3 gravity = overrides.gravity;
 	if (!overrides.replaces_world_gravity) {
-		gravity += b3_to_godot(b3World_GetGravity(space->get_world_id()));
+		gravity += space->get_uniform_gravity();
 	}
 	return gravity * (float)body->get_gravity_scale();
 }

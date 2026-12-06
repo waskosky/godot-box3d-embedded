@@ -95,7 +95,8 @@ public:
 	void flush_queries();
 
 	struct AreaOverrides {
-		// Area contribution only; world gravity is added on top unless replaces_world is set.
+		// Local areas plus a point-gravity default. Uniform world gravity is applied
+		// by Box3D separately unless an override replaces it.
 		Vector3 gravity;
 		real_t linear_damp = 0.0;
 		real_t angular_damp = 0.0;
@@ -106,6 +107,7 @@ public:
 
 	// Resolves the areas overlapping a body into the gravity and damping it should feel.
 	AreaOverrides compute_area_overrides(Box3DBodyImpl3D* p_body) const;
+	Vector3 get_uniform_gravity() const;
 
 private:
 	struct HingeMotorLimit {
@@ -192,6 +194,7 @@ private:
 	SelfList<Box3DBodyImpl3D>::List environment_bodies;
 	float last_default_linear_damp = 0.0f;
 	float last_default_angular_damp = 0.0f;
+	bool last_default_point_gravity = false;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	HashSet<Box3DBodyImpl3D*> surface_velocity_bodies;
 	uint64_t contact_report_revision = 1;
