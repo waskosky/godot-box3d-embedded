@@ -84,9 +84,38 @@ func _run() -> void:
 		_fail("small linear or angular target motion was lost")
 	if absf(character.get_platform_angular_velocity().y - 0.2) > 0.03:
 		_fail("motion collisions did not report angular platform velocity")
+	await _check_repeated_targets(platform)
 	if failures == 0:
 		print("RESULT: PASS - animated kinematic targets move once, carry grounded characters and stop without drift")
 	quit(1 if failures else 0)
+
+
+func _check_repeated_targets(platform: MovingPlatform) -> void:
+	platform.moving = false
+	for _frame in 3: await physics_frame
+	var rid := platform.get_rid()
+	var start: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	var target := start.translated(Vector3(0.1, 0, 0))
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, target)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, target)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, start)
+	for _frame in 3: await physics_frame
+	if not platform.global_transform.is_equal_approx(start):
+		_fail("setting the current pose must cancel a different pending target")
+
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.UP)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, start)
+	for _frame in 3: await physics_frame
+	if not platform.global_transform.is_equal_approx(start):
+		_fail("setting the current pose must stop velocity-driven travel and rotation")
+
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, target)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, target)
+	for _frame in 3: await physics_frame
+	var reached: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	if reached.origin.distance_to(target.origin) > 0.001:
+		_fail("a repeated pending target must still apply once: %s vs %s" % [reached.origin, target.origin])
 
 
 func _fail(message: String) -> void:

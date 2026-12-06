@@ -149,6 +149,15 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 
 void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id() && kinematic_transform_initialized && state_sync_callback.is_valid()) {
+		if (kinematic_target_pending) {
+			if (kinematic_target == p_transform) {
+				return;
+			}
+		} else if (get_transform() == p_transform && get_linear_velocity() == Vector3() && get_angular_velocity() == Vector3()) {
+			// A stationary no-op must not invalidate unrelated sleeping contact reports.
+			// The velocity check preserves explicit stops of velocity-driven platforms.
+			return;
+		}
 		// Transform-driven kinematic bodies need a velocity during the next
 		// simulation step. Teleporting them loses platform carry and can race
 		// their state-sync callback. Multiple writes keep the last target.
