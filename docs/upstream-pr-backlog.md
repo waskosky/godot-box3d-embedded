@@ -94,7 +94,7 @@ Status: implemented downstream on 2026-12-05; native and static Web qualificatio
 passed. Ordinary Web template/browser/package qualification also passed.
 Upstream extraction/submission remains deferred. See [implementation and validation](area-detection.md).
 
-- Four small reproductions fail with the current integration runtime and match
+- Four small reproductions originally failed with the previous runtime and matched
   the expected contract with built-in Jolt: area masks wrongly inherit symmetric
   body collision filtering (including unwanted gravity), `monitorable` is ignored,
   enabling monitoring misses existing overlaps, and compound shape notifications

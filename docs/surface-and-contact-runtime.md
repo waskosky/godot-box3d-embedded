@@ -125,9 +125,13 @@ remain enabled; no solver/worker defaults or acceptance tolerances were relaxed.
 
 Qualification was dispatched once for frozen adapter source `ac3d778`:
 
-- [Native fork/platform qualification](https://github.com/waskosky/box3d/actions/runs/47598916276): running.
-- [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166112): running.
-- [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166111): running.
+- [Native fork/platform qualification](https://github.com/waskosky/box3d/actions/runs/47598916276): passed,
+  including sanitizer, double-precision, scalar ARM64, optimized and Emscripten jobs.
+- [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166112):
+  ASan runtime, minimum Godot compatibility and sanitizer compilation passed;
+  other platform jobs are running.
+- [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599166111):
+  passed extension/templates, Release Chromium smoke and packaging.
 - [Fresh static Debug/Release Web, both browsers and cleanup workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47599180415): running.
 
 Those pending runs must finish before claiming matching hosted/browser
