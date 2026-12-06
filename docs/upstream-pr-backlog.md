@@ -19,7 +19,7 @@ already be unnecessary. See [agent guidance](../AGENTS.md#upstream-pull-requests
 
 ## 1. Adapter-only callback dispatch optimization
 
-Status: deferred; first candidate to reconsider. The combined patch has not been
+Status: deferred; a performance candidate to reconsider. The combined patch has not been
 extracted or benchmarked against upstream.
 
 - Scope: visit registered callback subscribers, reject settled sleepers before
@@ -90,7 +90,8 @@ Status: possible small, independent follow-up.
 
 ## 5. Area detection and notification correctness
 
-Status: implemented downstream on 2026-12-05; integration qualification in progress.
+Status: implemented downstream on 2026-12-05; native and static Web qualification
+passed. Ordinary Web template/browser qualification remains pending.
 Upstream extraction/submission remains deferred. See [implementation and validation](area-detection.md).
 
 - Four small reproductions fail with the current integration runtime and match

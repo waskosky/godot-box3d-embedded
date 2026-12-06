@@ -12,7 +12,21 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Integration candidate: area detection and dormant work
+
+The advancing [area correction](area-detection.md) uses immutable runtime source
+[`7ffff92`](https://github.com/waskosky/godot-box3d-embedded/commit/7ffff92cfadc259b20691b16bb5093593b4180ff).
+It corrects directed detection, live monitoring and compound shape notifications,
+then suspends genuinely unused sensor events and caches unchanged environment
+settings. Its matching static Debug/Release builds passed 28 checks in Chromium
+and Firefox, plus both six-cycle cleanup workloads. The linked record retains
+the source/artifact receipts, native and ordinary Web status, timing limits and
+the lack of a demonstrated active-damping speedup. Preview 8 assets are unchanged.
+
 ## Integration candidate: awake-body dispatch
+
+This earlier snapshot's qualification is retained for history; the newer area
+candidate above includes its runtime work.
 
 The frozen [runtime source `9039e7d`](https://github.com/waskosky/godot-box3d-embedded/commit/9039e7de29815bfdf3cfc25f64d73276feb97310)
 uses maintained native Box3D

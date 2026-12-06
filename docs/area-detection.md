@@ -61,8 +61,37 @@ check inside its existing movement window. Matching ordinary and freshly linked
 static Web qualification is required; an old template cannot validate this code.
 Local Intel macOS Release checks passed the two new regressions and 12 nearby
 physics/lifecycle tests, plus backend activation and the combined smoke. Twelve
-existing tooling checks and port validation passed. Matching hosted native and
-Web qualification is pending; local native success is not static-Web validation.
+existing tooling checks and port validation passed.
+
+The frozen [runtime source `7ffff92`](https://github.com/waskosky/godot-box3d-embedded/commit/7ffff92cfadc259b20691b16bb5093593b4180ff)
+retains native Box3D `abdff5c` and the unchanged Godot 4.7/Emscripten 4.0.20 tuple.
+
+- [Fresh static Web qualification](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47586631566)
+  passed all 28 required checks in Release/Debug with Chromium 159.0.8154.6 and
+  Firefox 159.0 (Playwright 1.65.2). Both Release workloads passed all six cycles
+  with stable post-warm-up node/resource counts and no captured errors.
+  Download `godot-box3d-embedded-static-web`; keep its archive, checksum,
+  `BUILD_MANIFEST.json`, export manifests and browser reports together.
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47586631706)
+  passed Linux, Windows, universal macOS, minimum Godot, ASan runtime, UBSan
+  runtime and sanitizer compilation. The Linux log confirms all 65 physics
+  tests and 774 native CCD controls passed. This closes the inherited
+  macOS/ASan runner gap for this newer runtime, not for historical artifacts.
+- [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47586631602)
+  has compiled its extension; template production and browser qualification
+  are still running. Static success does not qualify that separate profile.
+
+The static archive SHA-256 is
+`03a858a02d044627a927221b05953c62a6b7e2e3ed803ff5a57cf6137040058d`.
+Its clean source/native-fork receipt, all six packaged entries and tested export
+template identities independently verify. Recorded template SHA-256 values:
+
+- Release: `4654d91a349301b2b76cd0e1d9c5e9b1dcdb60667585ffcaf9920292b9259e1f`
+- Debug: `f02cd67ffe61a4116d088cdda017889978a1403aa05ecf164ee0f7151f090b7e`
+
+These are functional/software-GL checks, not physical-device, visual acceptance,
+application-budget or memory-leak certification. No release, `main` promotion
+or consumer deployment was performed.
 
 ## Bounded native timing observation
 
@@ -93,3 +122,6 @@ geometry changes query visibility and is not the implemented optimization. These
 are native/headless observations, not rendered FPS, Web or device measurements.
 No meaningful RAM improvement was measured or claimed. Earlier uncached-Callable
 filter measurements are development evidence, not the final implementation.
+The timed library predates only the tail-slot-removal guard and whitespace
+cleanup; those do not affect the measured steady-state path. The final runtime
+was separately rebuilt and its focused regressions passed.
