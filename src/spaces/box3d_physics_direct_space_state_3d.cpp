@@ -44,6 +44,12 @@ bool should_report(void* p_user_data, const Box3DQueryFilter3D& p_filter, Box3DS
 	if (p_filter.should_exclude(object->get_rid(), object->get_instance_id())) {
 		return false;
 	}
+	// Exception lists are owned one-sided, but motion pairs reject either side's
+	// exception. Direct queries have no originating body and keep their own filters.
+	if (p_filter.motion_body.is_valid() && !is_area &&
+			static_cast<Box3DBodyImpl3D*>(object)->get_collision_exceptions().has(p_filter.motion_body)) {
+		return false;
+	}
 	if (p_filter.pick_ray && !object->is_ray_pickable()) {
 		return false;
 	}
@@ -759,6 +765,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	Box3DQueryFilter3D filter;
 	filter.set_collision_mask(p_body.get_collision_mask());
 	filter.motion_server = Box3DPhysicsServer3D::get_singleton();
+	filter.motion_body = p_body.get_rid();
 	filter.exclude.insert(p_body.get_rid());
 	if (auto* body = dynamic_cast<Box3DBodyImpl3D*>(&p_body)) {
 		for (const KeyValue<RID, Box3DFilterJointImpl3D*>& entry : body->get_collision_exceptions()) {

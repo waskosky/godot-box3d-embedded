@@ -85,6 +85,13 @@ func _run() -> void:
 			"collide_separation_ray affects casting, not overlap recovery")
 
 	var slope_body := StaticBody3D.new()
+	# The obstacle's one-sided exception applies to both ray casting and recovery.
+	floor_body.add_collision_exception_with(body)
+	for parameters in [_motion_parameters(body, true), recovery_parameters]:
+		var result := PhysicsTestMotionResult3D.new()
+		_check(not PhysicsServer3D.body_test_motion(body.get_rid(), parameters, result), "reverse exceptions filter separation rays")
+		_check(result.get_travel().is_equal_approx(parameters.motion), "excepted ray has no recovery displacement")
+	floor_body.remove_collision_exception_with(body)
 	var slope_collision := CollisionShape3D.new()
 	var slope_shape := BoxShape3D.new()
 	slope_shape.size = Vector3(4.0, 1.0, 4.0)

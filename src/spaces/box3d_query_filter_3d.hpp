@@ -20,6 +20,7 @@ struct Box3DQueryFilter3D {
 	HashSet<RID> exclude;
 	const PhysicsDirectSpaceState3DExtension* direct_state = nullptr;
 	const PhysicsServer3DExtension* motion_server = nullptr;
+	RID motion_body;
 	bool collide_with_bodies = true;
 	bool collide_with_areas = false;
 	bool pick_ray = false;

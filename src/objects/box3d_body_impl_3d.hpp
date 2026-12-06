@@ -48,6 +48,8 @@ public:
 
 	void remove_joint(Box3DJointImpl3D* p_joint) { joints.erase(p_joint); }
 
+	const HashSet<Box3DJointImpl3D*>& get_joints() const { return joints; }
+
 	// Lazily creates (on first call) the PhysicsDirectBodyState3DExtension wrapper handed
 	// to scripts and to Godot core's move_and_slide(); reused for the object's lifetime.
 	Box3DPhysicsDirectBodyState3D* get_direct_state_or_null();

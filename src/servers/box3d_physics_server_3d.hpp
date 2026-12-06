@@ -280,6 +280,5 @@ private:
 
 	HashSet<Box3DSpace3D*> active_spaces;
 	// Narrows the reverse lookup when freeing a body, since exceptions are stored one-sided.
-	HashSet<Box3DBodyImpl3D*> bodies_with_exceptions;
 	bool active = true;
 };

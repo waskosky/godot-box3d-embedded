@@ -48,24 +48,19 @@ Box3DShapedObjectImpl3D* Box3DPhysicsServer3D::_get_shaped_object(const RID& p_r
 }
 
 void Box3DPhysicsServer3D::_clear_collision_exceptions(Box3DBodyImpl3D* p_body) {
-	for (const KeyValue<RID, Box3DFilterJointImpl3D*>& entry : p_body->get_collision_exceptions()) {
-		memdelete(entry.value);
-	}
-	p_body->get_collision_exceptions().clear();
-
-	// Exceptions are stored one-sided, so other bodies may still reference this one.
-	const RID rid = p_body->get_rid();
-	for (Box3DBodyImpl3D* other : bodies_with_exceptions) {
-		if (other == p_body) {
-			continue;
-		}
-		HashMap<RID, Box3DFilterJointImpl3D*>::Iterator entry = other->get_collision_exceptions().find(rid);
-		if (entry) {
-			memdelete(entry->value);
-			other->get_collision_exceptions().remove(entry);
+	// Filter joints already link both endpoints, including detached bodies. Visit
+	// only actual neighbours, not every exception owner in the server. Snapshot the
+	// links because deleting a joint removes it from both endpoints' sets.
+	LocalVector<Box3DFilterJointImpl3D*> exceptions;
+	for (Box3DJointImpl3D* joint : p_body->get_joints()) {
+		if (auto* filter = dynamic_cast<Box3DFilterJointImpl3D*>(joint)) {
+			exceptions.push_back(filter);
 		}
 	}
-	bodies_with_exceptions.erase(p_body);
+	for (Box3DFilterJointImpl3D* joint : exceptions) {
+		joint->get_body_a()->get_collision_exceptions().erase(joint->get_body_b()->get_rid());
+		memdelete(joint);
+	}
 }
 
 RID Box3DPhysicsServer3D::_resolve_area_rid(const RID& p_rid) const {
@@ -824,7 +819,6 @@ void Box3DPhysicsServer3D::_body_add_collision_exception(const RID& p_body, cons
 	// Godot records the exception on the requesting body only, matching GodotBody3D, even
 	// though the filter joint it backs stops collision in both directions.
 	body->get_collision_exceptions().insert(p_excepted_body, joint);
-	bodies_with_exceptions.insert(body);
 }
 
 void Box3DPhysicsServer3D::_body_remove_collision_exception(const RID& p_body, const RID& p_excepted_body) {
@@ -842,10 +836,6 @@ void Box3DPhysicsServer3D::_body_remove_collision_exception(const RID& p_body, c
 	// overlapping regains a contact instead of staying interpenetrated.
 	joint->set_collision_disabled(false);
 	memdelete(joint);
-
-	if (body->get_collision_exceptions().is_empty()) {
-		bodies_with_exceptions.erase(body);
-	}
 }
 
 TypedArray<RID> Box3DPhysicsServer3D::_body_get_collision_exceptions(const RID& p_body) const {

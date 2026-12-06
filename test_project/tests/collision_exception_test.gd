@@ -12,6 +12,8 @@ func _run() -> void:
 	await _test_exception_allows_overlap()
 	await _test_removal_restores_collision()
 	await _test_free_with_live_exception()
+	await _test_motion_exceptions()
+	_test_detached_exception_cleanup()
 
 	if failures == 0:
 		print("RESULT: PASS - per-pair collision exceptions are honored")
@@ -114,6 +116,82 @@ func _test_free_with_live_exception() -> void:
 	b.queue_free()
 	c.queue_free()
 	await physics_frame
+
+
+func _test_motion_exceptions() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.position.y = -0.5
+	var floor_collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(10, 1, 10)
+	floor_collision.shape = box
+	floor_body.add_child(floor_collision)
+	root.add_child(floor_body)
+	var character := CharacterBody3D.new()
+	var collision := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.25
+	collision.shape = sphere
+	character.add_child(collision)
+	root.add_child(character)
+	await physics_frame
+	for mode in ["none", "forward", "reverse", "both", "remove_forward", "remove_both"]:
+		if mode == "remove_forward":
+			character.remove_collision_exception_with(floor_body)
+		else:
+			character.remove_collision_exception_with(floor_body)
+			floor_body.remove_collision_exception_with(character)
+			if mode in ["forward", "both"]: character.add_collision_exception_with(floor_body)
+			if mode in ["reverse", "both"]: floor_body.add_collision_exception_with(character)
+		for recovery in [false, true]:
+			var params := PhysicsTestMotionParameters3D.new()
+			params.from.origin.y = 0.1 if recovery else 2.0
+			params.motion = Vector3.ZERO if recovery else Vector3(0, -3, 0)
+			params.recovery_as_collision = true
+			var result := PhysicsTestMotionResult3D.new()
+			var hit := PhysicsServer3D.body_test_motion(character.get_rid(), params, result)
+			var blocked: bool = mode in ["none", "remove_both"]
+			_check(hit == blocked and (result.get_collision_count() > 0) == blocked,
+				"%s exception during %s" % [mode, "recovery" if recovery else "sweep"])
+			if not blocked:
+				_check(result.get_travel().is_equal_approx(params.motion), "excepted motion remains complete")
+	# Rebuilding endpoints retains one-sided ownership and reverse motion filtering.
+	floor_body.add_collision_exception_with(character)
+	PhysicsServer3D.body_set_space(floor_body.get_rid(), RID())
+	PhysicsServer3D.body_set_space(floor_body.get_rid(), root.world_3d.space)
+	var params := PhysicsTestMotionParameters3D.new()
+	params.from.origin.y = 2
+	params.motion = Vector3(0, -3, 0)
+	_check(not PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new()), "reverse exception survives detach/reattach")
+	# Ordinary direct queries must not inherit a character's pair exceptions.
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 2, 0), Vector3(0, -2, 0))
+	ray.exclude = [character.get_rid()]
+	_check(root.world_3d.direct_space_state.intersect_ray(ray).get("collider") == floor_body, "direct query is independent of motion exceptions")
+	character.add_collision_exception_with(floor_body)
+	floor_body.free()
+	_check(character.get_collision_exceptions().is_empty(), "target deletion clears the remaining incoming list")
+	character.free()
+	await physics_frame
+
+
+func _test_detached_exception_cleanup() -> void:
+	var target := StaticBody3D.new()
+	var owners: Array[StaticBody3D] = []
+	for index in 64:
+		var owner := StaticBody3D.new()
+		owner.add_collision_exception_with(target)
+		target.add_collision_exception_with(owner)
+		owners.append(owner)
+	# Outgoing and incoming links can coexist, even before any native body exists.
+	owners[0].remove_collision_exception_with(target)
+	_check(target.get_collision_exceptions().size() == 64, "removal preserves opposite-direction ownership")
+	owners[1].free()
+	owners.remove_at(1)
+	_check(target.get_collision_exceptions().size() == 63, "owner deletion removes only its actual incoming link")
+	target.free()
+	for owner in owners:
+		_check(owner.get_collision_exceptions().is_empty(), "detached target cleanup leaves no stale list entry")
+		owner.free()
 
 
 func _make_body(position: Vector3) -> RigidBody3D:
