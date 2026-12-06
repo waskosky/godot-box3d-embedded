@@ -114,8 +114,10 @@ artifacts cannot qualify these new runtime changes. Device and visual testing
 remain deferred; no consumer deployment is included.
 
 - [Maintained native fork qualification](https://github.com/waskosky/box3d/actions/runs/47645016955): passed, including sanitizers, optimized, double-precision, scalar ARM64 and Emscripten jobs.
-- [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282399): running.
-- [Ordinary Web smoke/package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282390): running.
-- [Fresh static Debug/Release, both browsers and cleanup](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282689): running.
+- [Adapter native/platform/sanitizers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282399): passed.
+- [Ordinary Web smoke/package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282390): passed.
+- [Fresh static Debug/Release, both browsers and cleanup](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47645282689): passed.
 
-Do not treat pending hosted checks as passing or use an older template as fixed.
+These results qualify `1954fe2` with native `a497d08`, not the subsequent
+[native upstream API integration](native-upstream-migration.md). Older templates
+are not fixed, and newer native source is not automatically adapter-qualified.

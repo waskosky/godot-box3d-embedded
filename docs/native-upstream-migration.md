@@ -1,0 +1,37 @@
+# Native upstream integration and the adapter pin
+
+The maintained native fork has integrated `erincatto/box3d` main through
+`c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`, preserving the downstream corrections.
+The native source candidate is
+[`f3f34148625d0ae93af2da24be594cd094494a8a`](https://github.com/waskosky/box3d/commit/f3f34148625d0ae93af2da24be594cd094494a8a);
+its [integration record](https://github.com/waskosky/box3d/blob/f3f34148625d0ae93af2da24be594cd094494a8a/docs/upstream-sync.md)
+details the merge and compatibility changes. Native cross-platform qualification
+is [recorded separately](https://github.com/waskosky/box3d/actions/runs/47653112000).
+
+This adapter deliberately remains pinned to maintained native
+`a497d081387f94c7aa724016278c9d8c92bd65b9`. Its [CCD/query batch](ccd-and-query-corrections.md)
+has matching native and ordinary/static Web qualification; those binaries do not
+contain the later native upstream integration. Do not update the submodule or
+lock alone, mix the new headers with an old archive, or treat fork `main` as an
+unpinned production dependency.
+
+Before advancing the adapter pin:
+
+- Replace removed per-body `b3MotionLocks` APIs with a tested mapping to the new
+  constraint/fixed-rotation APIs. Preserve every Godot linear/angular axis-lock
+  combination, rigid-linear mode, live edits, rotated bodies and detach/transfer.
+  A planar angular-lock joint is not automatically a substitute for an arbitrary
+  single-axis angular lock; do not drop unsupported combinations silently.
+- Audit scheduler/host code for enqueue's `b3TaskType` argument and new pull/phase
+  completion protocol. Preserve worker-main ownership and callback lifetimes;
+  do not use function-pointer casts as a migration.
+- Keep the maintained CCD response/sensor, surface/friction, moving-mesh,
+  query and lifecycle regressions. Reuse native tests where appropriate rather
+  than creating adapter-side source overlays.
+- Advance the immutable submodule/lock/validator together, build matching native
+  artifacts, then run affected regressions and one combined qualification batch.
+  A newly linked static Debug/Release host needs actual browser physics checks.
+
+This is a migration boundary, not a reason to roll back the native fork or replace
+its dependency with the original upstream repository. No consumer deployment or
+upstream PR work is included.
