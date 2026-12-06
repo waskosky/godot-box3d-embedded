@@ -12,6 +12,11 @@ directed filters, live monitoring and shape notifications while reducing unused
 sensor work and repeated environment calculation. Its qualification is separate
 from older preview artifacts.
 
+The next [static-surface/contact-report batch](surface-and-contact-runtime.md)
+corrects override composition, adds non-moving surface response and full friction
+impulses, and avoids rebuilding unchanged sleeping contact reports. Its frozen
+source and matching qualification are recorded separately from published previews.
+
 The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.

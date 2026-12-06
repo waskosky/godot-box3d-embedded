@@ -38,6 +38,15 @@ See [body lifecycle qualification](physics-readiness.md#body-lifecycle-and-sleep
 and [mass-property qualification](physics-readiness.md#mass-property-corrections-after-preview-7)
 for exact scope. These fixes do not promise identical trajectories to another solver.
 
+## Advancing integration behavior
+
+Advancing integration behavior (not preview 8) is described in
+[static surfaces and contact reports](surface-and-contact-runtime.md): area
+replace-combine includes defaults; static conveyors/spinning surfaces affect
+passengers without moving geometry; contact impulses include full-tick friction.
+Kinematic target motion is unchanged. Use the linked record for qualification
+limits rather than assuming published binaries contain these changes.
+
 ## Separation rays are query-only
 
 `SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`. It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.

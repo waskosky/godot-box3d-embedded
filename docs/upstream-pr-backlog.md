@@ -91,7 +91,7 @@ Status: possible small, independent follow-up.
 ## 5. Area detection and notification correctness
 
 Status: implemented downstream on 2026-12-05; native and static Web qualification
-passed. Ordinary Web template/browser qualification remains pending.
+passed. Ordinary Web template/browser/package qualification also passed.
 Upstream extraction/submission remains deferred. See [implementation and validation](area-detection.md).
 
 - Four small reproductions fail with the current integration runtime and match
@@ -127,6 +127,14 @@ queries are not cached. See [scope and validation](area-detection.md).
   indiscriminately. Evidence is in the same local review directory as candidate 5.
 
 ## Already covered or deliberately excluded
+
+The downstream [surface/contact follow-up](surface-and-contact-runtime.md) now
+implements three further confirmed gaps: replace-combine gravity composition,
+static surface response and full friction-impulse reporting. Conservative sleeping
+report reuse has a bounded native A/B. Keep these as separately reviewable future
+candidate groups, with their native prerequisites and qualification limits;
+extraction and upstream work remain paused. The small persistent-load change has
+no measured win and is not a performance submission candidate.
 
 - Contact-query hull reuse already has [PR #51](https://github.com/bearlikelion/godot-box3d/pull/51);
   it is not another submission candidate.

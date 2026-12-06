@@ -78,8 +78,8 @@ retains native Box3D `abdff5c` and the unchanged Godot 4.7/Emscripten 4.0.20 tup
   tests and 774 native CCD controls passed. This closes the inherited
   macOS/ASan runner gap for this newer runtime, not for historical artifacts.
 - [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/47586631602)
-  has compiled its extension; template production and browser qualification
-  are still running. Static success does not qualify that separate profile.
+  passed extension/template production, all 28 Release Chromium checks and
+  packaging. This independently qualifies that separate profile.
 
 The static archive SHA-256 is
 `03a858a02d044627a927221b05953c62a6b7e2e3ed803ff5a57cf6137040058d`.
