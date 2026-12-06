@@ -9,6 +9,8 @@
 #include <box3d/box3d.h>
 
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
+	// Do this while the derived body is alive; the shared base also destroys Areas.
+	invalidate_contact_reports();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}

@@ -188,7 +188,6 @@ b3ShapeId create_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
-	invalidate_contact_reports();
 	for (auto& instance : shapes) {
 		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
@@ -505,7 +504,9 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
 }
 
 void Box3DShapedObjectImpl3D::invalidate_contact_reports() {
-	if (get_space() != nullptr) {
+	// Sensor geometry cannot change rigid manifolds. Area overlap/environment
+	// invalidation has its own path; do not discard every sleeping contact report.
+	if (!_is_sensor_body() && get_space() != nullptr) {
 		get_space()->invalidate_contact_reports();
 	}
 }

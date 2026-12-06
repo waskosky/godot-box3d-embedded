@@ -49,6 +49,25 @@ func _run() -> void:
 	_check(count > 1, "sleeping cache fixture has compound contact points")
 	await _ticks(8)
 	_check(state.get_contact_count() == count and body.sleeping, "unchanged sleepers retain their report without waking")
+	var area := Area3D.new()
+	area.position = Vector3(100, 100, 100)
+	area.monitoring = false
+	area.monitorable = false
+	var area_collision := CollisionShape3D.new()
+	var shared_shape := BoxShape3D.new()
+	area_collision.shape = shared_shape
+	area.add_child(area_collision)
+	root.add_child(area)
+	for tick in 4:
+		area.position.x += 1
+		area_collision.position.y += 1
+		shared_shape.size += Vector3.ONE * 0.1
+		area_collision.disabled = tick % 2 == 0
+		await _ticks(2)
+		_check(state.get_contact_count() == count and body.sleeping, "sensor mutations preserve valid sleeping reports")
+	area.free()
+	await _ticks()
+	_check(state.get_contact_count() == count, "sensor destruction preserves rigid contact identities")
 	body.max_contacts_reported = 1
 	await _ticks()
 	_check(state.get_contact_count() == 1, "positive report-count edits invalidate a sleeping snapshot")
