@@ -39,13 +39,15 @@ func _run() -> void:
 				parameters.exclude_objects = [floor_body.get_instance_id()]
 			var result := PhysicsTestMotionResult3D.new()
 			var hit := PhysicsServer3D.body_test_motion(character.get_rid(), parameters, result)
+			if PhysicsServer3D.body_test_motion(character.get_rid(), parameters) != hit:
+				_fail("omitting the result changed the %s hit decision (%s exclusion)" % ["recovery" if recovery else "cast", exclusion])
 			if exclusion == "none":
 				if not hit or result.get_collision_count() == 0:
 					_fail("an earlier exclusion leaked into the next motion query")
 			elif hit or result.get_collision_count() or not result.get_travel().is_equal_approx(parameters.motion) or not result.get_remainder().is_zero_approx():
 				_fail("%s exclusion was ignored during %s" % [exclusion, "recovery" if recovery else "casting"])
 	if failures == 0:
-		print("RESULT: PASS - body/object exclusions apply to recovery and casting without leaking between queries")
+		print("RESULT: PASS - motion handles optional results and exclusions for casts and recovery")
 	quit(1 if failures else 0)
 
 

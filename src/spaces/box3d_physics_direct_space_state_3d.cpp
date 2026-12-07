@@ -359,6 +359,12 @@ float motion_cast_result_fcn(
 		return -1.0f;
 	}
 
+	if (ctx->collisions == nullptr) {
+		// Boolean-only queries can stop at the first accepted, refined hit.
+		ctx->has_hit = true;
+		return 0.0f;
+	}
+
 	const int32_t collider_shape = object->find_shape_index(p_shape_id);
 	MotionCollisionData collision;
 	collision.object = object;
@@ -747,18 +753,15 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		bool p_recovery_as_collision,
 		PhysicsServer3DExtensionMotionResult* p_result) const {
 	ERR_FAIL_NULL_V(space, false);
-	ERR_FAIL_NULL_V(p_result, false);
-
-	p_result->travel = Vector3();
-	p_result->remainder = p_motion;
-	p_result->collision_depth = 0.0f;
-	p_result->collision_safe_fraction = 1.0f;
-	p_result->collision_unsafe_fraction = 1.0f;
-	p_result->collision_count = 0;
-
-	if (p_body.get_shape_count() == 0) {
+	if (p_result != nullptr) {
 		p_result->travel = p_motion;
 		p_result->remainder = Vector3();
+		p_result->collision_depth = 0.0f;
+		p_result->collision_safe_fraction = 1.0f;
+		p_result->collision_unsafe_fraction = 1.0f;
+		p_result->collision_count = 0;
+	}
+	if (p_body.get_shape_count() == 0) {
 		return false;
 	}
 
@@ -900,7 +903,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 
 		MotionCastContext context;
 		context.filter = &filter;
-		context.collisions = &cast_collisions;
+		context.collisions = p_result != nullptr ? &cast_collisions : nullptr;
 		context.query_shape = p_body.get_shape_id(i);
 		context.query_transform = godot_to_b3_transform(recovered_transform);
 		context.motion = godot_to_b3(p_motion);
@@ -918,6 +921,9 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 				filter.filter,
 				motion_cast_result_fcn,
 				&context);
+		if (context.has_hit && p_result == nullptr) {
+			return true;
+		}
 		if (context.has_hit && (!found_collision || context.fraction < best_context.fraction)) {
 			best_context = context;
 			found_collision = true;
@@ -925,23 +931,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	}
 
 	if (!found_supported_shape) {
-		p_result->travel = p_motion;
-		p_result->remainder = Vector3();
 		return false;
 	}
 
-	const Vector3 recovery = recovered_transform.origin - p_transform.origin;
 	const float unsafe_fraction = found_collision ? best_context.fraction : 1.0f;
-	const float motion_length = (float)p_motion.length();
-	const float safe_backoff_fraction = found_collision && motion_length > CMP_EPSILON ?
-			MIN(1.0f, MAX((float)margin, B3_LINEAR_SLOP) / motion_length) :
-			0.0f;
-	const float safe_fraction = found_collision ? MAX(0.0f, unsafe_fraction - safe_backoff_fraction) : 1.0f;
-	p_result->travel = recovery + p_motion * safe_fraction;
-	p_result->remainder = p_motion * (1.0f - safe_fraction);
-	p_result->collision_safe_fraction = safe_fraction;
-	p_result->collision_unsafe_fraction = unsafe_fraction;
-
 	LocalVector<MotionCollisionData> reported_collisions;
 	if (found_collision && best_context.object != nullptr) {
 		MotionCollisionData collision;
@@ -991,6 +984,22 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			}
 		}
 	}
+
+	if (p_result == nullptr) {
+		// Recovery-only hits must still survive the shared end-pose check above.
+		return !reported_collisions.is_empty();
+	}
+
+	const Vector3 recovery = recovered_transform.origin - p_transform.origin;
+	const float motion_length = (float)p_motion.length();
+	const float safe_backoff_fraction = found_collision && motion_length > CMP_EPSILON ?
+			MIN(1.0f, MAX((float)margin, B3_LINEAR_SLOP) / motion_length) :
+			0.0f;
+	const float safe_fraction = found_collision ? MAX(0.0f, unsafe_fraction - safe_backoff_fraction) : 1.0f;
+	p_result->travel = recovery + p_motion * safe_fraction;
+	p_result->remainder = p_motion * (1.0f - safe_fraction);
+	p_result->collision_safe_fraction = safe_fraction;
+	p_result->collision_unsafe_fraction = unsafe_fraction;
 
 	for (uint32_t i = 0; i < reported_collisions.size(); i++) {
 		uint32_t best = i;
