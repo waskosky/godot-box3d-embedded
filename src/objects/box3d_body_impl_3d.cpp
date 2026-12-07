@@ -315,12 +315,18 @@ void Box3DBodyImpl3D::mark_environment_dirty() {
 
 void Box3DBodyImpl3D::set_friction(real_t p_friction) {
 	ERR_FAIL_COND(!Math::is_finite(p_friction));
+	if (friction == p_friction) {
+		return;
+	}
 	friction = p_friction;
 	_update_material();
 }
 
 void Box3DBodyImpl3D::set_bounce(real_t p_bounce) {
 	ERR_FAIL_COND(!Math::is_finite(p_bounce));
+	if (bounce == p_bounce) {
+		return;
+	}
 	bounce = p_bounce;
 	_update_material();
 }
