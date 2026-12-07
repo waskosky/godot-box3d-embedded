@@ -119,6 +119,39 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Live mode, motion query, and material changes
+
+- Freezing a moving rigid body in kinematic mode clears its live linear and
+  angular velocity on the mode change. An explicit velocity or transform set
+  afterward can still move it. Thawing does not restore pre-freeze momentum.
+- `PhysicsServer3D.body_test_motion()` accepts its optional result. A boolean-only
+  sweep can stop at the first confirmed hit, using the same filters, refinement
+  and recovery rules as a query with a result.
+- Equal friction and bounce writes skip the fixture work. Real material edits
+  apply to the body's attached shapes and invalidate their cached contacts in
+  one pass. They do not rebuild geometry or wake sleepers. Mixing, per-shape
+  native writes and the recording format are unchanged.
+
+The motion and freeze checks extend the existing headless and Web smoke cases.
+The native material regression checks cached contacts on two fixtures and
+reads both updated materials from a replay.
+
+A local diagnostic edited friction on one 512-fixture static body
+supporting 512 confirmed sleeping crates. Per-edit time fell from
+**2.77–3.39 ms to 8.4–10.9 µs**. Each range spans the means of eight
+16-edit windows (two native Release launches per build in ABBA order,
+Godot 4.7 on macOS x86-64, one requested worker). The unchanged-write guards
+alone roughly halved real resource edit time in a separate comparison; the
+batch removes the remaining repeated contact walks. These are synchronous
+edit costs under shared host load, not a solver-step, frame-rate, or memory
+comparison.
+
+Local qualification of runtime `ef1a0c5` and native `ac80caf`: focused
+headless motion, lifecycle, material, and contact checks, all 27 combined
+native smoke checks, and the sanitized native world, recording and CCD suites
+passed. Static worker-main templates and device budgets are not qualified by
+these results.
+
 ## Body lifecycle and sleep contracts
 
 The advancing source preserves live linear/angular velocity and sleep state

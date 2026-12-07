@@ -10,12 +10,15 @@ details the merge and compatibility changes. All nineteen native CI jobs passed
 unchanged Windows sanitizer retry after an initial time limit. The source was
 then promoted to native `main`; subsequent note updates do not change that runtime.
 
-This adapter deliberately remains pinned to maintained native
-`a497d081387f94c7aa724016278c9d8c92bd65b9`. Its [CCD/query batch](ccd-and-query-corrections.md)
-has matching native and ordinary/static Web qualification; those binaries do not
-contain the later native upstream integration. Do not update the submodule or
-lock alone, mix the new headers with an old archive, or treat fork `main` as an
-unpinned production dependency.
+This adapter deliberately remains on the pre-migration native API. The current
+pin [`ac80caf`](https://github.com/waskosky/box3d/commit/ac80caf9cb4f31515ad052698c826c43b0cb7fbe)
+adds one-pass material edits to maintained native
+`a497d081387f94c7aa724016278c9d8c92bd65b9` on `adapter/compatible-materials`.
+The earlier [CCD/query batch](ccd-and-query-corrections.md) with `a497d08` has
+its own qualification; those binaries contain neither the material batch nor
+the later native upstream integration. Do not update the submodule or lock
+alone, mix new headers with an old archive, or treat fork `main` as an unpinned
+production dependency.
 
 Before advancing the adapter pin:
 
@@ -27,9 +30,10 @@ Before advancing the adapter pin:
 - Audit scheduler/host code for enqueue's `b3TaskType` argument and new pull/phase
   completion protocol. Preserve worker-main ownership and callback lifetimes;
   do not use function-pointer casts as a migration.
-- Keep the maintained CCD response/sensor, surface/friction, moving-mesh,
-  query and lifecycle regressions. Reuse native tests where appropriate rather
-  than creating adapter-side source overlays.
+- Carry forward the body material batch, and keep the maintained CCD
+  response/sensor, surface/friction, moving-mesh, query and lifecycle regressions.
+  Reuse native tests where appropriate rather than creating adapter-side source
+  overlays.
 - Advance the immutable submodule/lock/validator together, build matching native
   artifacts, then run affected regressions and one combined qualification batch.
   A newly linked static Debug/Release host needs actual browser physics checks.
