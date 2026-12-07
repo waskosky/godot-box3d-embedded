@@ -141,6 +141,12 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 	kinematic_transform_initialized = false;
 	if (has_body_id()) {
 		b3Body_SetType(body_id, to_box3d_body_type(mode));
+		if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+			// Box3D preserves velocities on a dynamic-to-kinematic transition.
+			// Godot's kinematic freeze must stop until motion is explicitly set.
+			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
+			b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
+		}
 		_update_motion_locks();
 		_refresh_mass_data();
 	}

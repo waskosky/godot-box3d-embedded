@@ -47,6 +47,30 @@ func _node() -> RigidBody3D:
 	return body
 
 
+func _check_kinematic_freeze() -> void:
+	var body := _node()
+	body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	root.add_child(body)
+	var rid := body.get_rid()
+	body.linear_velocity = Vector3.RIGHT * 3
+	body.angular_velocity = Vector3.UP * 2
+	for tick in 3: await physics_frame
+	_motion(rid, Vector3.RIGHT * 3, Vector3.UP * 2, "before freeze")
+	var frozen_pose: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	body.freeze = true
+	_motion(rid, Vector3.ZERO, Vector3.ZERO, "entering kinematic freeze")
+	for tick in 8: await physics_frame
+	_check(body.global_transform.is_equal_approx(frozen_pose), "kinematic freeze stops both travel and spin")
+	body.freeze = false
+	for tick in 3: await physics_frame
+	_check(body.global_transform.is_equal_approx(frozen_pose), "thaw does not restore pre-freeze momentum")
+	body.freeze = true
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT)
+	for tick in 8: await physics_frame
+	_check(body.global_position.x > frozen_pose.origin.x + 0.02, "explicit kinematic velocity still moves the body")
+	body.free()
+
+
 func _run() -> void:
 	await physics_frame
 	var home := root.world_3d.space
@@ -140,6 +164,7 @@ func _run() -> void:
 	parent.free()
 	PhysicsServer3D.free_rid(other)
 	PhysicsServer3D.free_rid(shape)
+	await _check_kinematic_freeze()
 	if failures == 0:
-		print("RESULT: PASS - live motion and sleep survive body space/node lifecycle")
+		print("RESULT: PASS - body space/node lifecycle, sleep and kinematic freeze")
 	quit(1 if failures else 0)
