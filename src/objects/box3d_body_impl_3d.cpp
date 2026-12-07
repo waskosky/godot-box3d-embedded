@@ -335,11 +335,8 @@ void Box3DBodyImpl3D::_update_material() {
 	if (get_space() != nullptr) {
 		get_space()->invalidate_contact_reports();
 	}
-	const b3SurfaceMaterial material = box3d_surface_material((float)friction, (float)bounce);
-	for (int32_t i = 0; i < get_shape_count(); i++) {
-		if (has_shape_id(i)) {
-			b3Shape_SetSurfaceMaterial(get_shape_id(i), material);
-		}
+	if (has_body_id()) {
+		b3Body_SetShapeSurfaceMaterial(body_id, box3d_surface_material((float)friction, (float)bounce));
 	}
 }
 
