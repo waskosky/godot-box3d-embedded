@@ -265,6 +265,13 @@ func _body_space_state_contract() -> void:
 	PhysicsServer3D.body_set_space(rid, other)
 	ok = ok and state.linear_velocity.distance_to(linear) < 0.0001 and state.angular_velocity.distance_to(angular) < 0.0001
 	PhysicsServer3D.body_set_space(rid, get_viewport().world_3d.space)
+	var freeze_pose := state.transform
+	body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	body.freeze = true
+	for tick in 3: await get_tree().physics_frame
+	ok = ok and state.linear_velocity.is_zero_approx() and state.angular_velocity.is_zero_approx()
+	ok = ok and state.transform.is_equal_approx(freeze_pose)
+	body.freeze = false
 	body.sleeping = true
 	remove_child(body)
 	add_child(body)
@@ -686,8 +693,10 @@ func _motion_limit_contract() -> void:
 		params.motion = Vector3.ZERO if recovery else Vector3(0, -3, 0)
 		params.recovery_as_collision = true
 		ok = ok and PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new())
+		ok = ok and PhysicsServer3D.body_test_motion(character.get_rid(), params)
 		floor_body.add_collision_exception_with(character)
 		ok = ok and not PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new())
+		ok = ok and not PhysicsServer3D.body_test_motion(character.get_rid(), params)
 		floor_body.remove_collision_exception_with(character)
 	character.free()
 	floor_body.free()
