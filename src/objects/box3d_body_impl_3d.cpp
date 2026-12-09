@@ -739,8 +739,10 @@ void Box3DBodyImpl3D::refresh_contacts() {
 		return;
 	}
 
-	// max_contacts_reported counts points, not pairs, so fetch every pair and truncate below.
-	const int pair_capacity = b3Body_GetContactCapacity(body_id);
+	// Each touching native pair contains at least one manifold point (including
+	// mesh contacts). The requested point count therefore bounds how many pairs
+	// can contribute to the selected prefix; keep truncating within manifolds below.
+	const int pair_capacity = MIN(b3Body_GetContactCapacity(body_id), max_contacts_reported);
 	if (pair_capacity <= 0) {
 		return;
 	}

@@ -106,5 +106,61 @@ func _run() -> void:
 	_check(state.get_contact_count() == 0, "disabling reporting clears the snapshot immediately")
 	body.free()
 	await _ticks(2)
+	await _small_contact_caps()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - full friction impulse and sleeping contact-report lifecycle")
 	quit(1 if failures else 0)
+
+
+func _small_contact_caps() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.position.x = 60
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 64)
+	for offset in [-5.0, 0.0, 5.0]:
+		var collision := CollisionShape3D.new()
+		collision.position = Vector3(offset, -0.5, 0)
+		if offset == 5.0:
+			var mesh := ConcavePolygonShape3D.new()
+			mesh.set_faces(PackedVector3Array([
+				Vector3(-2, 0.5, -2), Vector3(2, 0.5, -2), Vector3(-2, 0.5, 2),
+				Vector3(2, 0.5, -2), Vector3(2, 0.5, 2), Vector3(-2, 0.5, 2)]))
+			collision.shape = mesh
+		else:
+			var box := BoxShape3D.new()
+			box.size = Vector3(4, 1, 4)
+			collision.shape = box
+		floor_body.add_child(collision)
+	root.add_child(floor_body)
+	var bodies: Array[RigidBody3D] = []
+	for index in 4:
+		var body := RigidBody3D.new()
+		body.position = floor_body.position + Vector3(-5 + 5 * mini(index, 2), 0.55, 1.4 if index == 3 else 0.0)
+		body.lock_rotation = true
+		var collision := CollisionShape3D.new()
+		collision.shape = SphereShape3D.new() if index == 3 else BoxShape3D.new()
+		body.add_child(collision)
+		root.add_child(body)
+		bodies.append(body)
+	await _ticks(160)
+	var state := PhysicsServer3D.body_get_direct_state(floor_body.get_rid())
+	var full: Array[Dictionary] = []
+	var slots: Array[int] = []
+	for contact in state.get_contact_count():
+		full.append({"rid":state.get_contact_collider(contact), "shape":state.get_contact_local_shape(contact),
+			"point":state.get_contact_local_position(contact), "normal":state.get_contact_local_normal(contact),
+			"impulse":state.get_contact_impulse(contact)})
+		if not slots.has(state.get_contact_local_shape(contact)): slots.append(state.get_contact_local_shape(contact))
+	_check(full.size() > 5 and slots.size() == 3, "bounded reporting fixture has multiple primitive and mesh contacts")
+	for body in bodies: _check(body.sleeping, "bounded reporting controls are settled")
+	for limit in [1, 2, 3, 5, 64, 0, 2]:
+		PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), limit)
+		await _ticks(2)
+		_check(state.get_contact_count() == mini(limit, full.size()), "small contact limits retain all requested points")
+		for contact in state.get_contact_count():
+			var expected := full[contact]
+			_check(state.get_contact_collider(contact) == expected.rid and state.get_contact_local_shape(contact) == expected.shape,
+				"bounding pairs preserves collider and compound slot order")
+			_check(state.get_contact_local_position(contact).is_equal_approx(expected.point)
+				and state.get_contact_local_normal(contact).is_equal_approx(expected.normal)
+				and state.get_contact_impulse(contact).is_equal_approx(expected.impulse), "truncation preserves the selected points and impulse shares")
+	for body in bodies: body.free()
+	floor_body.free()
