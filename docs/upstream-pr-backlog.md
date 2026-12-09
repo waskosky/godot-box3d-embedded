@@ -136,6 +136,12 @@ closest-point corrections live independently in the maintained engine fork.
 These remain unextracted candidates; check upstream applicability and existing
 work only after the user resumes PR work. No additional PR is being prepared.
 
+The later [joint and live-edit evidence](physics-readiness.md#joint-exclusions-and-live-filter-edits)
+extends collision exclusions to motion queries with active joints; contact
+rediscovery and one-pass refiltering also require native changes. The
+point-gravity no-op guard depends on the environment cache in candidate 6.
+These are downstream results, not new upstream candidates ready to submit.
+
 The downstream [surface/contact follow-up](surface-and-contact-runtime.md) now
 implements three further confirmed gaps: replace-combine gravity composition,
 static surface response and full friction-impulse reporting. Conservative sleeping

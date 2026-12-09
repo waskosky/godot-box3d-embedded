@@ -152,6 +152,45 @@ native smoke checks, and the sanitized native world, recording and CCD suites
 passed. Static worker-main templates and device budgets are not qualified by
 these results.
 
+## Joint exclusions and live filter edits
+
+- Body sweeps and overlap recovery now honor active collision-disabled joints
+  as well as explicit body exceptions. Standalone rays still use their own
+  filters. Removing the last blocking joint rechecks a stationary pair; another
+  joint or explicit exception can still block it.
+- A live layer or mask edit updates proxy categories in place, walks the
+  body's contact list once, and keeps contacts that still pass filtering.
+  Losing a supporting contact wakes the affected body; newly allowed overlaps
+  are reconsidered next step. Native custom contact filters are re-evaluated
+  at the usual broad-phase stage. The recorded body-wide operation requires
+  the updated native replay reader.
+- Sending an unchanged pose to a point-gravity area no longer dirties every
+  occupant's environment. Real point-area motion still updates the field.
+
+A local native Release A/B compared `e2437ec` to
+[`9030c7b`](https://github.com/waskosky/godot-box3d-embedded/commit/9030c7b1102fd84a7e46503faf163749f1b00d15)
+with native [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445).
+Same Godot 4.7 build, Intel macOS, one requested worker, two launches per
+variant in ABBA order:
+
+- On one static body with 512 fixtures and 512 sleeping crates, an irrelevant
+  mask edit went from a **1.42–1.48 ms** median per launch to **20 µs** (eight
+  edits per launch). All 512 crates used to wake; now none wake. The
+  intermediate per-shape fix kept them asleep but still took about 1.27 ms.
+- With 4,096 sleeping bodies in a point-gravity area, assigning the same
+  `global_transform` each tick went from **4.75–5.75 ms** to
+  **2.66–3.41 ms** in window medians (160 ticks per window). Candidate
+  no-write controls were **2.67–2.99 ms**. This measures the tick interval
+  including the assignment, not time spent inside the native solver alone.
+
+These are workload-specific native results, not Web or device performance.
+The candidate dylib SHA-256 was
+`498aa415c58750d9a797e84ebe01e8c5b890951428df93327d418b01afc7c063`.
+All six focused Godot checks (including backend activation), 27 combined
+native smoke checks, and the sanitized native joint, shape, world, recording,
+CCD response and determinism suites passed. Existing static host templates
+do not include these changes and require a new build and browser check.
+
 ## Body lifecycle and sleep contracts
 
 The advancing source preserves live linear/angular velocity and sleep state
