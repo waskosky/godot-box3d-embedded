@@ -12,6 +12,19 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Advancing candidate: joint state and dormant work
+
+The [joint RID, motor-lifetime and bounded contact-report changes](physics-readiness.md#joint-rid-state-motor-lifetime-and-bounded-contact-reporting)
+have focused native regression and timing evidence. The smoke fixture now also
+checks collision policy through joint type/clear transitions, a motor budget
+after disable/edit/enable and native rebuild, and a bounded contact report.
+These extend existing cases rather than add a separate workload matrix.
+
+Fresh native/platform, ordinary Web, and static worker-main qualification of
+this settled candidate is pending. Do not use the earlier build below as proof
+of these changes. Downstream `main`, published previews and consumer deployments
+are unchanged by this development record.
+
 ## Qualified downstream runtime: joint exclusions and live edits
 
 The clean [source `f128dea`](https://github.com/waskosky/godot-box3d-embedded/commit/f128dea692e99691311586104c65e1dfdd8497ac)

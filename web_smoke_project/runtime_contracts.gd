@@ -143,6 +143,12 @@ func _surface_contact_contract() -> void:
 	body.sleeping = true
 	for tick in 6: await get_tree().physics_frame
 	ok = ok and state.get_contact_count() > 0
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 8)
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and floor_state.get_contact_count() > 0
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 1)
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and floor_state.get_contact_count() == 1 and floor_state.get_contact_collider(0) == body.get_rid()
 	floor_body.collision_mask = 8192 | 4
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and state.sleeping and state.get_contact_count() > 0
@@ -709,6 +715,17 @@ func _motion_limit_contract() -> void:
 	sweep.from = character.global_transform
 	sweep.motion = Vector3.DOWN * 3
 	ok = ok and not PhysicsServer3D.body_test_motion(rid, sweep)
+	for kind in ["pin", "hinge", "slider"]:
+		var frame := Transform3D(Basis(), Vector3.UP * 2.5)
+		match kind:
+			"pin": PhysicsServer3D.joint_make_pin(pin, floor_body.get_rid(), frame.origin, rid, Vector3.ZERO)
+			"hinge": PhysicsServer3D.joint_make_hinge(pin, floor_body.get_rid(), frame, rid, Transform3D.IDENTITY)
+			"slider": PhysicsServer3D.joint_make_slider(pin, floor_body.get_rid(), frame, rid, Transform3D.IDENTITY)
+		ok = ok and PhysicsServer3D.joint_is_disabled_collisions_between_bodies(pin) and not PhysicsServer3D.body_test_motion(rid, sweep)
+	PhysicsServer3D.joint_clear(pin)
+	ok = ok and PhysicsServer3D.joint_is_disabled_collisions_between_bodies(pin) and PhysicsServer3D.body_test_motion(rid, sweep)
+	PhysicsServer3D.joint_make_pin(pin, floor_body.get_rid(), Vector3.UP * 2.5, rid, Vector3.ZERO)
+	ok = ok and not PhysicsServer3D.body_test_motion(rid, sweep)
 	PhysicsServer3D.free_rid(pin)
 	ok = ok and PhysicsServer3D.body_test_motion(rid, sweep)
 	character.free()
@@ -997,6 +1014,12 @@ func _run() -> void:
 			hinge_impulse_ok = absf(weak_rotor.angular_velocity.z - initial_spin - 0.03) < 0.002
 			materials_ok = materials_ok and slider_body.linear_velocity.x > 3.5
 			floor_material.friction = 1.0
+		elif frame == 70:
+			weak_hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, false)
+			weak_hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.002)
+			weak_hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
+			PhysicsServer3D.body_set_space(weak_rotor.get_rid(), RID())
+			PhysicsServer3D.body_set_space(weak_rotor.get_rid(), get_world_3d().space)
 		elif frame == 85:
 			materials_ok = materials_ok and absf(slider_body.linear_velocity.x) < 0.2
 			floor_material.friction = 0.0
@@ -1006,6 +1029,10 @@ func _run() -> void:
 			print("Live joints forward: hinge=", rotor.rotation.z, " slider=", carriage.position)
 			hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.0)
 			carriage.linear_velocity.x = -3.0
+		elif frame == 100:
+			initial_spin = weak_rotor.angular_velocity.z
+		elif frame == 130:
+			hinge_impulse_ok = hinge_impulse_ok and absf(weak_rotor.angular_velocity.z - initial_spin - 0.06) < 0.002
 	materials_ok = materials_ok and absf(slider_body.linear_velocity.x) < 0.2 and bounced[0] and not bounced[1]
 	joints_ok = joints_ok and rotor.rotation.z < -0.2 and rotor.rotation.z > -0.4 and carriage.position.x < -0.3 and carriage.position.x > -0.5
 	print("Live joints reverse: hinge=", rotor.rotation.z, " slider=", carriage.position)

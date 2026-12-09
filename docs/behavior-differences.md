@@ -205,6 +205,13 @@ joints rebuild when their endpoints share a space, or a world-anchored body move
 spaces. Deleting an endpoint invalidates the joint until it is explicitly rebound;
 it does not silently replace a deleted body with the world.
 
+On advancing `integration/next`, a direct-server joint RID retains its generic
+collision-exclusion setting across pin/hinge/slider replacement and explicit
+clear. Clear still removes the live constraint and exclusion; rebinding applies
+the policy to the new endpoints. Empty RIDs can retain the setting before their
+first make. Type-specific parameters are not copied across types. See the
+[joint state and lifetime record](physics-readiness.md#joint-rid-state-motor-lifetime-and-bounded-contact-reporting).
+
 On advancing `integration/next`, inverted slider/hinge bounds (`lower > upper`)
 disable limits instead of sorting them into an active range. Equal bounds still
 lock the joint; hinge activation also respects its requested use-limit flag.

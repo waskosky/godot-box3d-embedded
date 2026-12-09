@@ -193,6 +193,51 @@ CCD response and determinism suites passed. Full native CI and the
 subsequently passed desktop functional qualification. The earlier published
 static templates do not contain these changes.
 
+## Joint RID state, motor lifetime, and bounded contact reporting
+
+The advancing source keeps the collision-exclusion setting on a joint RID
+before construction, across pin/hinge/slider replacement, and after explicit
+clear. Clear removes the live constraint/exclusion; a subsequent make applies
+the retained policy to the new endpoints. Type-specific parameters are not
+copied between different joint types. Scene-node property setup is unchanged.
+
+Hinge motor budgets are registered only while the motor is enabled, removed
+on native teardown (including indirect destruction during detach/transfer),
+and recalculated only after a budget or physics-step duration change. Motor
+impulse semantics, wake behavior, solver settings and the native pin are unchanged.
+Small contact-report limits bound fetched touching pairs before flattening;
+each native touching pair has at least one point. Selected point order and
+the per-manifold friction impulse distribution remain unchanged.
+
+A bounded native Release comparison used the same Godot 4.7 executable, Intel
+macOS, automatic worker request, 4,096 confirmed sleeping bodies, and sequential
+before/after/after/before launches. Each timing window retained 180 tick samples
+after warm-up on a shared host; ranges below are window medians, not solver-only
+time, confidence intervals, or Web/game FPS:
+
+| Workload | Before | After |
+|---|---:|---:|
+| Disabled-motor hinges, no contacts | 45–52 µs | 15–16 µs |
+| Static floor requests one of 16,384 contact points | 61–64 µs | 16–17 µs |
+
+Pin controls were 13–16 µs before and after; reporting-off controls stayed at
+16 µs. Reporting all points showed no improvement (1.78–1.81 ms before,
+1.83–1.89 ms after); do not present this as a general reporting speedup.
+
+Separately, four paused-space batches each created and freed 4,096 hinges.
+After the first warm-up batch, Godot-tracked static allocations previously grew
+by about 0.59 MiB across the remaining three batches; they now stayed flat,
+with motors either enabled or disabled. This corrects deferred bookkeeping
+cleanup, not a permanent leak or a claimed reduction in total process RAM.
+
+The [joint RID regression](../test_project/tests/joint_rebind_test.gd) fails on
+the preceding runtime. Nine focused local checks passed, including rate/time-scale
+motor budgets, rebind/transfer/space destruction, and exact contact-prefix checks
+over compound primitive/mesh fixtures. The expanded combined physics fixture
+also passed natively. Matching Web/static qualification is recorded in
+[Web preview qualification](web-preview.md); older templates and preview 8
+binaries do not acquire these changes.
+
 ## Body lifecycle and sleep contracts
 
 The advancing source preserves live linear/angular velocity and sleep state
