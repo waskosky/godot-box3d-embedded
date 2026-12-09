@@ -188,8 +188,10 @@ The candidate dylib SHA-256 was
 `498aa415c58750d9a797e84ebe01e8c5b890951428df93327d418b01afc7c063`.
 All six focused Godot checks (including backend activation), 27 combined
 native smoke checks, and the sanitized native joint, shape, world, recording,
-CCD response and determinism suites passed. Existing static host templates
-do not include these changes and require a new build and browser check.
+CCD response and determinism suites passed. Full native CI and the
+[matching ordinary and newly linked static Web builds](web-preview.md#qualified-downstream-runtime-joint-exclusions-and-live-edits)
+subsequently passed desktop functional qualification. The earlier published
+static templates do not contain these changes.
 
 ## Body lifecycle and sleep contracts
 

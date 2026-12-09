@@ -12,6 +12,42 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Qualified downstream runtime: joint exclusions and live edits
+
+The clean [source `f128dea`](https://github.com/waskosky/godot-box3d-embedded/commit/f128dea692e99691311586104c65e1dfdd8497ac)
+pins [native Box3D `c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445).
+It includes the preceding area, callback, CCD, and surface fixes as well as the
+[joint exclusions and live-edit changes](physics-readiness.md#joint-exclusions-and-live-filter-edits).
+The published preview 8 binaries are unchanged.
+
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48221428108)
+  passed Linux, Windows, universal macOS, minimum Godot, both sanitizer runtime
+  checks, and the sanitizer compile check. The Linux job passed 68 headless
+  regressions and all 806 native CCD response/sensor controls.
+- [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48221427585)
+  passed Chromium and packaging. The verified package also passed all 32
+  smoke checks in headed Firefox 159.0 on Intel macOS. Its local Firefox
+  screenshot was black, byte-for-byte identical to the preview 8 capture on
+  the same host; the Chromium CI screenshot shows the scene.
+- [Fresh static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48241377646)
+  linked both worker-main hosts with Godot 4.7 and Emscripten 4.0.20.
+  Debug and Release passed all 32 smoke checks in desktop Chromium
+  159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, headed software GL).
+  Release also completed all six cleanup cycles in each browser with stable
+  node and resource counts. Both Release captures show the scene.
+
+The static artifact retains the build and export receipts, checksum and browser
+reports. The six template/archive entries, build inputs, fixture hashes and
+actual exported Wasm were checked against those receipts; neither static export
+contained a side module. Archive SHA-256 values:
+
+- Static Web: `138a9db7984aa7d217a29561fe7466fececae9862ccdab40108e95a1e2e1aa53`
+- Ordinary Web: `d6242b9a8f7a44deffe6f45f4fcd9e08b93c682a5659f60a1e512ab9942490a0`
+
+This is desktop functional qualification, not visual, WebKit/Safari, physical
+device, sustained memory or application-performance acceptance. No new release
+was published. The earlier integration records below retain their own results.
+
 ## Integration candidate: area detection and dormant work
 
 The advancing [area correction](area-detection.md) uses immutable runtime source
