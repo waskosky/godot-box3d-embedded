@@ -143,6 +143,9 @@ func _surface_contact_contract() -> void:
 	body.sleeping = true
 	for tick in 6: await get_tree().physics_frame
 	ok = ok and state.get_contact_count() > 0
+	floor_body.collision_mask = 8192 | 4
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and state.sleeping and state.get_contact_count() > 0
 	floor_collision.disabled = true
 	for tick in 4: await get_tree().physics_frame
 	surface_contacts_ok = ok and state.get_contact_count() == 0 and floor_body.position == Vector3(40, 25, -180)
@@ -698,6 +701,16 @@ func _motion_limit_contract() -> void:
 		ok = ok and not PhysicsServer3D.body_test_motion(character.get_rid(), params, PhysicsTestMotionResult3D.new())
 		ok = ok and not PhysicsServer3D.body_test_motion(character.get_rid(), params)
 		floor_body.remove_collision_exception_with(character)
+	var pin := PhysicsServer3D.joint_create()
+	var rid := character.get_rid()
+	PhysicsServer3D.joint_make_pin(pin, floor_body.get_rid(), Vector3.UP * 2.5, rid, Vector3.ZERO)
+	PhysicsServer3D.joint_disable_collisions_between_bodies(pin, true)
+	var sweep := PhysicsTestMotionParameters3D.new()
+	sweep.from = character.global_transform
+	sweep.motion = Vector3.DOWN * 3
+	ok = ok and not PhysicsServer3D.body_test_motion(rid, sweep)
+	PhysicsServer3D.free_rid(pin)
+	ok = ok and PhysicsServer3D.body_test_motion(rid, sweep)
 	character.free()
 	floor_body.free()
 	for kind in ["slider", "hinge"]:

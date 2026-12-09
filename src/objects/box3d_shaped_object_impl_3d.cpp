@@ -293,13 +293,11 @@ void Box3DShapedObjectImpl3D::set_collision_mask(uint32_t p_mask) {
 }
 
 void Box3DShapedObjectImpl3D::_update_shape_filters() {
-	invalidate_contact_reports();
-	const b3Filter filter = godot_to_b3_filter(collision_layer, collision_mask);
-	for (const auto& instance : shapes) {
-		if (instance.has_shape_id()) {
-			b3Shape_SetFilter(instance.get_shape_id(), filter, true);
-		}
+	if (!has_body_id()) {
+		return;
 	}
+	invalidate_contact_reports();
+	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, collision_mask));
 }
 
 void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_shape) {

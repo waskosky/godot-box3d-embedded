@@ -153,8 +153,14 @@ void Box3DAreaImpl3D::set_space(Box3DSpace3D* p_space) {
 }
 
 void Box3DAreaImpl3D::set_transform(const Transform3D& p_transform) {
+	const bool update_occupants = point_gravity && get_space() != nullptr;
+	if (update_occupants && get_transform() == p_transform) {
+		// The shared setter already skips the native pose write. Skip dirtying
+		// every occupant too when a transform notification carries the same pose.
+		return;
+	}
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
-	if (point_gravity && get_space() != nullptr) {
+	if (update_occupants) {
 		get_space()->update_area_override_membership(this);
 	}
 }

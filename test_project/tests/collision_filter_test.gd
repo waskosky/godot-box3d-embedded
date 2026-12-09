@@ -81,11 +81,24 @@ func _verify_live_filters() -> void:
 	var floor_body := _make_floor(Vector3(28, -0.5, 0), 1, 0)
 	floor_body.collision_mask = 2
 	var body := _make_body(Vector3(28, 3, 0), 2, 0)
+	body.max_contacts_reported = 4
 	for frame in 150:
 		await physics_frame
 	_check(body.position.y > -1.0, "live body mask creates contact pairs")
+	body.can_sleep = true
+	body.sleeping = true
+	await physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	_check(state.sleeping and state.get_contact_count() > 0, "refilter fixture starts asleep on a real contact")
+	floor_body.collision_mask = 2 | 4
+	await physics_frame
+	_check(state.sleeping and state.get_contact_count() > 0, "unrelated mask edits keep the supporting contact and sleep state")
 	floor_body.collision_mask = 0
-	body.sleeping = false
+	_check(not state.sleeping, "removing the supporting pair wakes its body")
+	floor_body.collision_mask = 2
+	for frame in 3: await physics_frame
+	_check(state.get_contact_count() > 0, "newly allowed stationary shapes regain contact")
+	floor_body.collision_mask = 0
 	for frame in 120:
 		await physics_frame
 	_check(body.position.y < -5.0, "live body mask removes contact pairs")

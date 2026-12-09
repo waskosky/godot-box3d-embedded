@@ -1,5 +1,6 @@
 #include "box3d_physics_direct_space_state_3d.hpp"
 
+#include "../joints/box3d_joint_impl_3d.hpp"
 #include "../misc/box3d_shape_proxy.hpp"
 #include "../misc/box3d_recovery_geometry.hpp"
 #include "../misc/type_conversions.hpp"
@@ -773,6 +774,15 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	if (auto* body = dynamic_cast<Box3DBodyImpl3D*>(&p_body)) {
 		for (const KeyValue<RID, Box3DFilterJointImpl3D*>& entry : body->get_collision_exceptions()) {
 			filter.exclude.insert(entry.key);
+		}
+		for (const Box3DJointImpl3D* joint : body->get_joints()) {
+			if (!joint->is_collision_disabled()) {
+				continue;
+			}
+			const Box3DBodyImpl3D* other = joint->get_body_a() == body ? joint->get_body_b() : joint->get_body_a();
+			if (other != nullptr && !filter.exclude.has(other->get_rid()) && joint->has_joint_id()) {
+				filter.exclude.insert(other->get_rid());
+			}
 		}
 	}
 

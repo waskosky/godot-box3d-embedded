@@ -830,11 +830,7 @@ void Box3DPhysicsServer3D::_body_remove_collision_exception(const RID& p_body, c
 		return;
 	}
 	Box3DFilterJointImpl3D* joint = entry->value;
-	body->invalidate_contact_reports();
 	body->get_collision_exceptions().remove(entry);
-	// Re-enabling first makes Box3D re-query the broad-phase, so a pair that is already
-	// overlapping regains a contact instead of staying interpenetrated.
-	joint->set_collision_disabled(false);
 	memdelete(joint);
 }
 

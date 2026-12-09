@@ -13,6 +13,7 @@ func _run() -> void:
 	await _test_removal_restores_collision()
 	await _test_free_with_live_exception()
 	await _test_motion_exceptions()
+	await _test_joint_collision_policy()
 	_test_detached_exception_cleanup()
 
 	if failures == 0:
@@ -192,6 +193,59 @@ func _test_detached_exception_cleanup() -> void:
 	for owner in owners:
 		_check(owner.get_collision_exceptions().is_empty(), "detached target cleanup leaves no stale list entry")
 		owner.free()
+
+
+func _test_joint_collision_policy() -> void:
+	for stacked in [false, true]:
+		var stand := StaticBody3D.new()
+		stand.position = Vector3(60, 10, 0)
+		var fixture := CollisionShape3D.new()
+		fixture.shape = BoxShape3D.new()
+		stand.add_child(fixture)
+		root.add_child(stand)
+		var body := _make_body(stand.position + Vector3.RIGHT * 0.25)
+		body.max_contacts_reported = 4
+		body.lock_rotation = true
+		var pin := PinJoint3D.new()
+		pin.position = body.position
+		root.add_child(pin)
+		pin.node_a = pin.get_path_to(stand)
+		pin.node_b = pin.get_path_to(body)
+		var rid := body.get_rid()
+		var stand_rid := stand.get_rid()
+		var extra := RID()
+		if stacked:
+			extra = PhysicsServer3D.joint_create()
+			PhysicsServer3D.joint_make_pin(extra, stand_rid, Vector3.RIGHT * 0.25, rid, Vector3.ZERO)
+			PhysicsServer3D.joint_disable_collisions_between_bodies(extra, true)
+		for tick in 4: await physics_frame
+		var state := PhysicsServer3D.body_get_direct_state(rid)
+		var sweep := PhysicsTestMotionParameters3D.new()
+		sweep.from.origin = stand.position + Vector3.RIGHT * 3
+		sweep.motion = Vector3.LEFT * 4
+		var recover := PhysicsTestMotionParameters3D.new()
+		recover.from.origin = body.position
+		recover.recovery_as_collision = true
+		_check(state.get_contact_count() == 0 and not PhysicsServer3D.body_test_motion(rid, sweep) and not PhysicsServer3D.body_test_motion(rid, recover),
+			"an excluded joint partner does not collide, block sweeps, or cause recovery")
+		var ray := PhysicsRayQueryParameters3D.create(stand.position + Vector3.UP * 2, stand.position - Vector3.UP * 2, 1, [rid])
+		_check(root.world_3d.direct_space_state.intersect_ray(ray).get("rid") == stand_rid, "standalone rays ignore joint exclusions")
+
+		pin.free()
+		if stacked:
+			for tick in 3: await physics_frame
+			_check(state.get_contact_count() == 0 and not PhysicsServer3D.body_test_motion(rid, sweep), "deleting one joint leaves the other exclusion in force")
+			stand.add_collision_exception_with(body)
+			PhysicsServer3D.joint_clear(extra)
+			for tick in 3: await physics_frame
+			_check(state.get_contact_count() == 0 and not PhysicsServer3D.body_test_motion(rid, sweep), "clearing a joint leaves an explicit exception in force")
+			PhysicsServer3D.free_rid(extra)
+			stand.remove_collision_exception_with(body)
+		for tick in 5: await physics_frame
+		_check(state.get_contact_count() > 0 and PhysicsServer3D.body_test_motion(rid, sweep),
+			"removing the last blocker restores stationary contacts and motion hits")
+		body.free()
+		stand.free()
 
 
 func _make_body(position: Vector3) -> RigidBody3D:
