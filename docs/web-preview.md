@@ -24,9 +24,12 @@ These extend existing cases rather than add a separate workload matrix.
 - [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365225):
   Linux, Windows, minimum Godot, UBSan runtime and sanitizer compilation passed.
   Linux and UBSan passed all 69 headless regressions and 806 native CCD controls.
-  Hosted universal macOS and runtime ASan jobs were still queued on 2026-12-09;
-  these remain pending, not passing or failed. Local Intel macOS checks do not
-  replace those jobs. Keep the prior reviewed `main` until that gap is closed.
+  Hosted universal macOS and runtime ASan jobs did not acquire runners; GitHub
+  reported macOS ARM64 capacity constraints, and neither job executed tests.
+  One unchanged retry of only those missing jobs was requested on 2026-12-09
+  (attempt 2). Those checks remain unqualified pending that result. Local Intel
+  macOS checks do not replace them; keep the prior reviewed `main` until the
+  gap is closed. Do not rerun the successful matrix or Web builds for this gap.
 - [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365078):
   all 32 Chromium smoke checks and packaging passed. The package's source,
   maintained native pin, both side modules and three template/manifest entries
