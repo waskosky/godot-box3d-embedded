@@ -14,16 +14,42 @@ source or replace its artifact identity. Ordinary Web CI does not qualify static
 
 ## Advancing candidate: joint state and dormant work
 
-The [joint RID, motor-lifetime and bounded contact-report changes](physics-readiness.md#joint-rid-state-motor-lifetime-and-bounded-contact-reporting)
-have focused native regression and timing evidence. The smoke fixture now also
+Clean [source `d733503`](https://github.com/waskosky/godot-box3d-embedded/commit/d733503fc46a717a4388acb8bb7b4f157ba5da52)
+contains the [joint RID, motor-lifetime and bounded contact-report changes](physics-readiness.md#joint-rid-state-motor-lifetime-and-bounded-contact-reporting),
+with the same native `c10c0ac` pin as the preceding baseline. The smoke fixture also
 checks collision policy through joint type/clear transitions, a motor budget
 after disable/edit/enable and native rebuild, and a bounded contact report.
 These extend existing cases rather than add a separate workload matrix.
 
-Fresh native/platform, ordinary Web, and static worker-main qualification of
-this settled candidate is pending. Do not use the earlier build below as proof
-of these changes. Downstream `main`, published previews and consumer deployments
-are unchanged by this development record.
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365225):
+  Linux, Windows, minimum Godot, UBSan runtime and sanitizer compilation passed.
+  Linux and UBSan passed all 69 headless regressions and 806 native CCD controls.
+  Hosted universal macOS and runtime ASan jobs were still queued on 2026-12-09;
+  these remain pending, not passing or failed. Local Intel macOS checks do not
+  replace those jobs. Keep the prior reviewed `main` until that gap is closed.
+- [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365078):
+  all 32 Chromium smoke checks and packaging passed. The package's source,
+  maintained native pin, both side modules and three template/manifest entries
+  were independently verified against its receipt.
+- [Fresh static worker-main build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395393228):
+  newly linked Debug and Release hosts passed all 32 checks in both desktop
+  Chromium 159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, headed software GL).
+  Both Release workloads passed six cleanup cycles with stable post-warm-up
+  node/resource counts and no reported errors. The archived build inputs,
+  fixtures and actual exported Wasm match the receipts and templates; neither
+  static export contains a side module. Both captures show the scene; this is
+  not visual/glyph acceptance.
+
+Archive SHA-256 values:
+
+- Static Web: `02e8f4f07447df25dd228ec75ca2e5b2bae06d01a933803a77d0d7717f090c6a`
+- Ordinary Web: `f07b06f8bc68d08cffb5e1149b1ae2e1a70b0aaca596e2efd71b1d9924bfa1ad`
+
+Retain the static bundle, build/export receipts and browser reports together.
+This is desktop Web functional evidence, not Web performance, whole-process
+memory, physical-device or production certification. The native A/B results
+are not browser speedups. Downstream `main`, published previews, upstream PRs
+and consumer deployments are unchanged by this development record.
 
 ## Qualified downstream runtime: joint exclusions and live edits
 
