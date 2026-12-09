@@ -93,6 +93,25 @@ func _dynamic_pair() -> void:
 	await _measure(0.01, "two dynamic endpoints and a newly created native joint")
 	var total_spin: Vector3 = bodies[0].angular_velocity + bodies[1].angular_velocity
 	_check(total_spin.length() < 0.0005, "dynamic endpoints receive equal and opposite angular impulse")
+	var other := PhysicsServer3D.space_create()
+	for body in bodies: PhysicsServer3D.body_set_space(body.get_rid(), other)
+	# Churn enabled native motors without stepping the space, including explicit
+	# clear. Old budget entries must be retired before ID reuse or space removal.
+	for cycle in 16:
+		PhysicsServer3D.joint_make_hinge(joint, bodies[0].get_rid(), Transform3D.IDENTITY, bodies[1].get_rid(), Transform3D.IDENTITY)
+		PhysicsServer3D.hinge_joint_set_flag(joint, PhysicsServer3D.HINGE_JOINT_FLAG_ENABLE_MOTOR, true)
+		PhysicsServer3D.joint_clear(joint)
+	PhysicsServer3D.joint_make_hinge(joint, bodies[0].get_rid(), Transform3D.IDENTITY, bodies[1].get_rid(), Transform3D.IDENTITY)
+	PhysicsServer3D.hinge_joint_set_param(joint, PhysicsServer3D.HINGE_JOINT_MOTOR_TARGET_VELOCITY, 100.0)
+	PhysicsServer3D.hinge_joint_set_param(joint, PhysicsServer3D.HINGE_JOINT_MOTOR_MAX_IMPULSE, 0.03)
+	PhysicsServer3D.hinge_joint_set_flag(joint, PhysicsServer3D.HINGE_JOINT_FLAG_ENABLE_MOTOR, true)
+	PhysicsServer3D.space_set_active(other, true)
+	await _measure(0.03, "transferred, rebound motor uses its latest budget")
+	PhysicsServer3D.free_rid(other)
+	for body in bodies:
+		_check(not PhysicsServer3D.body_get_space(body.get_rid()).is_valid(), "space destruction detaches motor endpoints")
+		PhysicsServer3D.body_set_space(body.get_rid(), root.world_3d.space)
+	await _measure(0.03, "motor rebuild after owning space destruction")
 	PhysicsServer3D.body_set_force_integration_callback(bodies[1].get_rid(), Callable())
 	PhysicsServer3D.free_rid(joint)
 	for body in bodies:

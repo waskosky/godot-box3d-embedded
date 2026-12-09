@@ -111,6 +111,7 @@ void Box3DJointImpl3D::rebuild() {
 	const b3WorldId world_id = body_a->get_space()->get_world_id();
 
 	const b3BodyId endpoint_b = body_b != nullptr ? body_b->get_body_id() : body_a->get_space()->get_world_anchor_body();
+	joint_space = body_a->get_space();
 	joint_id = _create_joint_id(world_id, body_a->get_body_id(), endpoint_b, frame_a, frame_b);
 
 	if (has_joint_id()) {
@@ -123,6 +124,10 @@ void Box3DJointImpl3D::rebuild() {
 }
 
 void Box3DJointImpl3D::_destroy_joint_id() {
+	if (joint_space != nullptr && B3_IS_NON_NULL(joint_id)) {
+		// Remove even an already-invalid native ID after an endpoint detached.
+		joint_space->remove_hinge_motor_impulse(joint_id);
+	}
 	if (has_joint_id()) {
 		if (body_a != nullptr) {
 			body_a->invalidate_contact_reports();
@@ -133,4 +138,5 @@ void Box3DJointImpl3D::_destroy_joint_id() {
 		b3DestroyJoint(joint_id, true);
 	}
 	joint_id = b3_nullJointId;
+	joint_space = nullptr;
 }

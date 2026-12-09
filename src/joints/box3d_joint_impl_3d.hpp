@@ -10,6 +10,7 @@
 using namespace godot;
 
 class Box3DBodyImpl3D;
+class Box3DSpace3D;
 
 // Base for pin/hinge/slider joint wrappers. Box3D joints are created eagerly against two
 // live b3BodyIds (unlike Godot's PhysicsServer3D API, which allows _joint_make_* to be
@@ -19,6 +20,9 @@ class Box3DBodyImpl3D;
 // the space's shared, shapeless static body; its frame is in world coordinates.
 class Box3DJointImpl3D {
 public:
+	// An empty joint retains generic RID settings before make_* and after clear.
+	Box3DJointImpl3D() = default;
+
 	virtual ~Box3DJointImpl3D();
 
 	virtual PhysicsServer3D::JointType get_type() const { return PhysicsServer3D::JOINT_TYPE_MAX; }
@@ -58,7 +62,7 @@ public:
 protected:
 	Box3DJointImpl3D(Box3DBodyImpl3D* p_body_a, Box3DBodyImpl3D* p_body_b, const Transform3D& p_local_frame_a, const Transform3D& p_local_frame_b);
 
-	virtual b3JointId _create_joint_id(b3WorldId p_world_id, b3BodyId p_body_a, b3BodyId p_body_b, b3Transform p_local_frame_a, b3Transform p_local_frame_b) = 0;
+	virtual b3JointId _create_joint_id(b3WorldId, b3BodyId, b3BodyId, b3Transform, b3Transform) { return b3_nullJointId; }
 
 	void _destroy_joint_id();
 
@@ -72,6 +76,9 @@ private:
 	Box3DBodyImpl3D* body_a = nullptr;
 	Box3DBodyImpl3D* body_b = nullptr;
 	b3JointId joint_id = b3_nullJointId;
+	// Body detach can destroy the native joint before rebuild() sees it. Keep
+	// its owning space until adapter-side bookkeeping has also been removed.
+	Box3DSpace3D* joint_space = nullptr;
 	bool collision_disabled = false;
 	bool endpoints_valid = true;
 };

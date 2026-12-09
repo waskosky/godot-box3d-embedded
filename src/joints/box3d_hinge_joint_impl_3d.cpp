@@ -28,7 +28,9 @@ b3JointId Box3DHingeJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyId
 	def.maxMotorTorque = 0.0f;
 
 	const b3JointId new_joint_id = b3CreateRevoluteJoint(p_world_id, &def);
-	get_body_a()->get_space()->set_hinge_motor_impulse(new_joint_id, (float)motor_max_impulse);
+	if (B3_IS_NON_NULL(new_joint_id) && enable_motor) {
+		get_body_a()->get_space()->set_hinge_motor_impulse(new_joint_id, (float)motor_max_impulse);
+	}
 	return new_joint_id;
 }
 
@@ -122,7 +124,7 @@ void Box3DHingeJointImpl3D::set_flag(Flag p_flag, bool p_enabled) {
 			enable_motor = p_enabled;
 			if (has_joint_id()) {
 				b3RevoluteJoint_EnableMotor(get_joint_id(), enable_motor);
-				_wake_bodies();
+				_apply_motor();
 			}
 			break;
 		default:
@@ -142,7 +144,11 @@ void Box3DHingeJointImpl3D::_apply_limit() {
 void Box3DHingeJointImpl3D::_apply_motor() {
 	if (has_joint_id()) {
 		b3RevoluteJoint_SetMotorSpeed(get_joint_id(), (float)motor_target_velocity);
-		get_body_a()->get_space()->set_hinge_motor_impulse(get_joint_id(), (float)motor_max_impulse);
+		if (enable_motor) {
+			get_body_a()->get_space()->set_hinge_motor_impulse(get_joint_id(), (float)motor_max_impulse);
+		} else {
+			get_body_a()->get_space()->remove_hinge_motor_impulse(get_joint_id());
+		}
 		_wake_bodies();
 	}
 }

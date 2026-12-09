@@ -270,6 +270,9 @@ private:
 	// Destroys every collision exception referencing a body, both directions.
 	void _clear_collision_exceptions(Box3DBodyImpl3D* p_body);
 
+	// Keep supported generic settings on the RID across make_* and clear.
+	void _replace_joint(const RID& p_rid, Box3DJointImpl3D* p_joint);
+
 	static Box3DPhysicsServer3D* singleton;
 
 	RID_PtrOwner<Box3DSpace3D> space_owner;

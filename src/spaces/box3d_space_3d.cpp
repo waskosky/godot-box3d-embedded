@@ -366,13 +366,28 @@ void Box3DSpace3D::refresh_shape_indices(Box3DShapedObjectImpl3D* p_object) {
 }
 
 void Box3DSpace3D::set_hinge_motor_impulse(b3JointId p_joint, float p_impulse) {
-	hinge_motor_limits[b3StoreJointId(p_joint)].impulse = p_impulse;
+	const uint64_t key = b3StoreJointId(p_joint);
+	HingeMotorLimit* limit = hinge_motor_limits.getptr(key);
+	if (limit != nullptr && limit->impulse == p_impulse) {
+		return;
+	}
+	hinge_motor_limits[key].impulse = p_impulse;
+	hinge_motor_limits_dirty = true;
+}
+
+void Box3DSpace3D::remove_hinge_motor_impulse(b3JointId p_joint) {
+	hinge_motor_limits.erase(b3StoreJointId(p_joint));
 }
 
 void Box3DSpace3D::_update_hinge_motor_limits(float p_step) {
 	if (p_step <= 0.0f || !Math::is_finite(p_step)) {
 		return;
 	}
+	if (!hinge_motor_limits_dirty && hinge_motor_step == p_step) {
+		return;
+	}
+	hinge_motor_step = p_step;
+	hinge_motor_limits_dirty = false;
 	const double inverse_step = 1.0 / (double)p_step;
 	for (auto it = hinge_motor_limits.begin(); it != hinge_motor_limits.end();) {
 		const auto current = it;

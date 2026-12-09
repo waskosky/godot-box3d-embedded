@@ -931,24 +931,31 @@ PhysicsDirectBodyState3D* Box3DPhysicsServer3D::_body_get_direct_state(const RID
 // --- Joints ---
 
 RID Box3DPhysicsServer3D::_joint_create() {
-	// Placeholder RID: the concrete Box3DJointImpl3D is only constructed once
-	// _joint_make_pin/_joint_make_hinge/_joint_make_slider is called (see below), since
-	// only then are the joint type and both body RIDs known.
-	const RID rid = joint_owner.make_rid(nullptr);
+	auto* joint = memnew(Box3DJointImpl3D);
+	const RID rid = joint_owner.make_rid(joint);
+	joint->set_rid(rid);
 	return rid;
+}
+
+void Box3DPhysicsServer3D::_replace_joint(const RID& p_rid, Box3DJointImpl3D* p_joint) {
+	Box3DJointImpl3D* previous = joint_owner.get_or_null(p_rid);
+	p_joint->set_rid(p_rid);
+	p_joint->set_collision_disabled(previous->is_collision_disabled());
+	joint_owner.replace(p_rid, p_joint);
+	memdelete(previous);
+	p_joint->rebuild();
 }
 
 void Box3DPhysicsServer3D::_joint_clear(const RID& p_joint) {
 	Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
-	if (joint != nullptr) {
-		memdelete(joint);
-		joint_owner.replace(p_joint, nullptr);
+	ERR_FAIL_NULL(joint);
+	if (joint->get_type() != PhysicsServer3D::JOINT_TYPE_MAX) {
+		_replace_joint(p_joint, memnew(Box3DJointImpl3D));
 	}
 }
 
 void Box3DPhysicsServer3D::_joint_make_pin(const RID& p_joint, const RID& p_body_a, const Vector3& p_local_a, const RID& p_body_b, const Vector3& p_local_b) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
-	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
@@ -959,15 +966,13 @@ void Box3DPhysicsServer3D::_joint_make_pin(const RID& p_joint, const RID& p_body
 	}
 
 	auto* joint = memnew(Box3DPinJointImpl3D(body_a, body_b, Transform3D(Basis(), p_local_a), Transform3D(Basis(), p_local_b)));
-	joint->set_rid(p_joint);
-	joint_owner.replace(p_joint, joint);
-	joint->rebuild();
+	_replace_joint(p_joint, joint);
 }
 
 void Box3DPhysicsServer3D::_pin_joint_set_param(const RID& p_joint, PhysicsServer3D::PinJointParam p_param, double p_value) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
-	if (base_joint == nullptr) {
+	if (base_joint == nullptr || base_joint->get_type() == PhysicsServer3D::JOINT_TYPE_MAX) {
 		return;
 	}
 	auto* joint = dynamic_cast<Box3DPinJointImpl3D*>(base_joint);
@@ -1018,7 +1023,6 @@ Vector3 Box3DPhysicsServer3D::_pin_joint_get_local_b(const RID& p_joint) const {
 
 void Box3DPhysicsServer3D::_joint_make_hinge(const RID& p_joint, const RID& p_body_a, const Transform3D& p_hinge_a, const RID& p_body_b, const Transform3D& p_hinge_b) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
-	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
@@ -1031,14 +1035,11 @@ void Box3DPhysicsServer3D::_joint_make_hinge(const RID& p_joint, const RID& p_bo
 	// transforms are the joint frames as Godot core builds them for HingeJoint3D), so no
 	// remap is required here.
 	auto* joint = memnew(Box3DHingeJointImpl3D(body_a, body_b, p_hinge_a, p_hinge_b));
-	joint->set_rid(p_joint);
-	joint_owner.replace(p_joint, joint);
-	joint->rebuild();
+	_replace_joint(p_joint, joint);
 }
 
 void Box3DPhysicsServer3D::_joint_make_hinge_simple(const RID& p_joint, const RID& p_body_a, const Vector3& p_pivot_a, const Vector3& p_axis_a, const RID& p_body_b, const Vector3& p_pivot_b, const Vector3& p_axis_b) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
-	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
@@ -1056,15 +1057,13 @@ void Box3DPhysicsServer3D::_joint_make_hinge_simple(const RID& p_joint, const RI
 	const Transform3D frame_b(Basis(rotation_b), p_pivot_b);
 
 	auto* joint = memnew(Box3DHingeJointImpl3D(body_a, body_b, frame_a, frame_b));
-	joint->set_rid(p_joint);
-	joint_owner.replace(p_joint, joint);
-	joint->rebuild();
+	_replace_joint(p_joint, joint);
 }
 
 void Box3DPhysicsServer3D::_hinge_joint_set_param(const RID& p_joint, PhysicsServer3D::HingeJointParam p_param, double p_value) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
-	if (base_joint == nullptr) {
+	if (base_joint == nullptr || base_joint->get_type() == PhysicsServer3D::JOINT_TYPE_MAX) {
 		return;
 	}
 	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(base_joint);
@@ -1081,7 +1080,7 @@ double Box3DPhysicsServer3D::_hinge_joint_get_param(const RID& p_joint, PhysicsS
 void Box3DPhysicsServer3D::_hinge_joint_set_flag(const RID& p_joint, PhysicsServer3D::HingeJointFlag p_flag, bool p_enabled) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
-	if (base_joint == nullptr) {
+	if (base_joint == nullptr || base_joint->get_type() == PhysicsServer3D::JOINT_TYPE_MAX) {
 		return;
 	}
 	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(base_joint);
@@ -1097,7 +1096,6 @@ bool Box3DPhysicsServer3D::_hinge_joint_get_flag(const RID& p_joint, PhysicsServ
 
 void Box3DPhysicsServer3D::_joint_make_slider(const RID& p_joint, const RID& p_body_a, const Transform3D& p_local_ref_a, const RID& p_body_b, const Transform3D& p_local_ref_b) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
-	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
@@ -1109,15 +1107,13 @@ void Box3DPhysicsServer3D::_joint_make_slider(const RID& p_joint, const RID& p_b
 	// Godot's SliderJoint3D convention (which also slides along local X), so no axis
 	// remap is required here.
 	auto* joint = memnew(Box3DSliderJointImpl3D(body_a, body_b, p_local_ref_a, p_local_ref_b));
-	joint->set_rid(p_joint);
-	joint_owner.replace(p_joint, joint);
-	joint->rebuild();
+	_replace_joint(p_joint, joint);
 }
 
 void Box3DPhysicsServer3D::_slider_joint_set_param(const RID& p_joint, PhysicsServer3D::SliderJointParam p_param, double p_value) {
 	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
-	if (base_joint == nullptr) {
+	if (base_joint == nullptr || base_joint->get_type() == PhysicsServer3D::JOINT_TYPE_MAX) {
 		return;
 	}
 	auto* joint = dynamic_cast<Box3DSliderJointImpl3D*>(base_joint);
@@ -1319,8 +1315,7 @@ void Box3DPhysicsServer3D::_free_rid(const RID& p_rid) {
 		if (Box3DJointImpl3D* joint = joint_owner.get_or_null(p_rid)) {
 			memdelete(joint);
 		}
-		// _joint_clear() keeps a null placeholder so the RID can be rebound.
-		// Free the owned RID even when no concrete joint remains.
+		// Empty joint RIDs own their generic settings too.
 		joint_owner.free(p_rid);
 		return;
 	}

@@ -79,6 +79,7 @@ public:
 	void replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
 
 	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
+	void remove_hinge_motor_impulse(b3JointId p_joint);
 
 	// Removes cached sensor overlap counts involving a fixture before it is destroyed.
 	// Box3D end events may carry an invalid ID for either side after destruction.
@@ -206,6 +207,8 @@ private:
 	HashMap<Box3DBodyImpl3D*, LocalVector<Box3DAreaImpl3D*>> body_override_areas;
 	HashSet<Box3DBodyImpl3D*> area_gravity_bodies;
 	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
+	float hinge_motor_step = 0.0f;
+	bool hinge_motor_limits_dirty = false;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	LocalVector<PendingAreaEvent> pending_area_events;
