@@ -119,6 +119,65 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Pin rotation, live shapes and dormant contact reports
+
+Baseline [`613e269`](https://github.com/waskosky/godot-box3d-embedded/commit/613e2698e4b29d90508ee49774d5b75a19baeee5)
+and integration [`71d397e`](https://github.com/waskosky/godot-box3d-embedded/commit/71d397ed737fdf93fbe8c4715e8cebb0e7e4087b)
+retain their separate native pins and include three adapter changes. See
+[matching artifact qualification](web-preview.md#pin-rotation-live-shapes-and-dormant-contact-reports).
+
+- Pin joints constrain their anchors, not relative rotation. The old adapter
+  incorrectly enabled a spherical **angular** spring: a COM-pinned sphere lost
+  its 2 rad/s spin, and a two-body pin transferred spin between the bodies.
+  Both built-in backends preserve those rotational freedoms. The correction
+  disables that spring and keeps native positional defaults. Pin bias/damping
+  remain available for round-tripping but are ignored with a warning, not
+  speculatively mapped onto another tuning API. See [migration notes](behavior-differences.md#ignored-joint-parameters).
+- Meaningful live collision-shape edits wake attached rigid/rigid-linear owners,
+  including shared-resource resize, local movement, replacement, add/remove,
+  clear, enable/disable and freeing an attached shape. No-op writes, disabled
+  fixture edits, mass-only recalculation, detached construction and internal
+  reconstruction on space transfer remain quiet. Sensors and static/kinematic
+  owners do not acquire rigid sleep behavior.
+- Contact reporting uses a dense work queue instead of visiting all unchanged
+  sleepers every step. Body move/final-sleep events and explicit invalidation
+  requeue reporters; settled snapshots retire from the queue. External geometry,
+  filter and lifecycle changes retain the conservative all-reporter revision
+  fallback. Static and kinematic reporters stay scheduled for moving-endpoint
+  data. This is work selection, not a change to contact limits or native solving.
+
+The existing pin test now checks free spin on three axes, independent two-body
+rotation, live tuning and reconstruction, alongside anchor following. Shape
+lifecycle checks cover both rigid modes, quiet operations and shared owners.
+Contact checks retain final-sleep snapshots, impulse wake, static reporters,
+report-limit changes, pending deletion/transfer and bodies surviving space
+destruction. Both branches passed the focused local tests and 31 non-render
+combined smoke checks. Existing browser cases add pin rotation and shape waking;
+there is no new test framework or larger smoke matrix.
+
+A bounded native A/B uses the same 4,096-body, 90-warm-up/240-sample whole-tick
+method as the load diagnostic below. It compares integration `14e3fcf` with
+`71d397e`, same native pin, Godot 4.7 Release extension and automatic workers (`0`),
+on a shared Intel macOS host. Bodies are separated non-colliding RIDs with gravity
+and callbacks off. Reporting OFF/ON/ON/OFF windows run twice per variant in
+before/after/after/before order; expected sleep counts and exactly one physics
+step per sample are checked in accelerated headless `--fixed-fps 60` execution.
+
+| Whole-tick median (microseconds) | Before | After |
+| --- | ---: | ---: |
+| 4,096 sleepers, contact reports on | 72–82 | 16 |
+| Same sleepers, reports off | 15–16 | 16–17 |
+| 4,096 awake bodies, reports on | 748–1,045 | 714–992 |
+
+The idle reporting cost returns to the unloaded control. Awake ranges/tails
+overlap under shared-host noise; no active-simulation, peak, Web or FPS speedup is
+claimed. The retained queue costs about **32 KiB** of additional Godot-tracked
+static allocations for 4,096 reporters (28,608,177 versus 28,640,941 bytes in the
+sleeping diagnostic; these raw counters also include run/project overheads).
+Capacity is reused after reports are disabled. This is not process RSS, native
+engine total memory, Wasm heap usage or application-budget acceptance. Solver
+settings, worker defaults and the published preview are unchanged.
+
 ## Partial inertia and dormant persistent loads
 
 Reviewed baseline [`ae346aa`](https://github.com/waskosky/godot-box3d-embedded/commit/ae346aa40b8895338d88c6def7f49e9d78ef7b50)

@@ -134,6 +134,14 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The later downstream [pin/shape/contact-work batch](physics-readiness.md#pin-rotation-live-shapes-and-dormant-contact-reports)
+corrects unintended angular resistance in pin joints and missing wakes after
+live collision-shape edits. Keep those as separate future correctness candidates;
+the dormant contact work queue has its own native A/B and memory tradeoff.
+Existing regressions and browser cases cover the changes. Upstream applicability
+and existing PR overlap have not been rechecked; no extraction or submission is
+being prepared while paused.
+
 The downstream partial-inertia correction `ed6aec2` clears cross-axis terms
 touching explicitly overridden axes while retaining the automatic submatrix.
 Small positive overrides previously produced invalid inertia and suppressed
