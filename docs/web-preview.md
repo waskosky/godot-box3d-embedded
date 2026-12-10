@@ -12,6 +12,29 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Baseline correction: wake after live axis-lock edits
+
+Clean [runtime source `554e94e`](https://github.com/waskosky/godot-box3d-embedded/commit/554e94e12ddc34c4a06a3151bfa21f9c5d493585)
+keeps the maintained native `c10c0ac` pin and corrects
+[wake-up after real axis-lock changes](physics-readiness.md#live-axis-lock-edits).
+It does not incorporate the newer native API migration. Identical lock writes
+and quiet lifecycle cleanup remain non-waking; unlocking Y resumes gravity.
+The extended existing regression fails on the preceding frozen runtime.
+
+Local Intel macOS/Godot 4.7 checks passed: backend activation, pose/lock waking,
+direct mass state and body-space lifecycle, plus all 31 non-render checks in
+the combined smoke fixture. Those native results are not browser qualification.
+
+At the implementation handoff, the matching
+[native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763183),
+[ordinary Web CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763353)
+and [fresh static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763401)
+were still running. The main-branch static compilation cache was cold.
+Complete and inspect those runs and their artifact receipts before describing
+this baseline correction as fully qualified or publishing matching binaries.
+Earlier qualified templates and preview 8 do not contain the wake fix.
+No release or consumer deployment was changed.
+
 ## Qualified downstream runtime: joint state and dormant work
 
 Clean [source `d733503`](https://github.com/waskosky/godot-box3d-embedded/commit/d733503fc46a717a4388acb8bb7b4f157ba5da52)
@@ -49,8 +72,9 @@ Archive SHA-256 values:
 Retain the static bundle, build/export receipts and browser reports together.
 This is desktop Web functional evidence, not Web performance, whole-process
 memory, physical-device or production certification. The native A/B results
-are not browser speedups. This source is the reviewed downstream `main`
-baseline. Published previews, upstream PRs and consumer deployments are unchanged.
+are not browser speedups. This snapshot was promoted to downstream `main`;
+later corrections need their own matching qualification. Published previews,
+upstream PRs and consumer deployments are unchanged.
 
 ## Qualified downstream runtime: joint exclusions and live edits
 
