@@ -26,10 +26,11 @@ These extend existing cases rather than add a separate workload matrix.
   Linux and UBSan passed all 69 headless regressions and 806 native CCD controls.
   Hosted universal macOS and runtime ASan jobs did not acquire runners; GitHub
   reported macOS ARM64 capacity constraints, and neither job executed tests.
-  One unchanged retry of only those missing jobs was requested on 2026-12-09
-  (attempt 2). Those checks remain unqualified pending that result. Local Intel
-  macOS checks do not replace them; keep the prior reviewed `main` until the
-  gap is closed. Do not rerun the successful matrix or Web builds for this gap.
+  The single failed-job-only retry (attempt 2, 2026-12-09) ended the same way,
+  before either job ran any steps. Keep the prior reviewed `main` and
+  preview 8; local Intel macOS checks do not replace these jobs. Defer until
+  suitable runner capacity is available. Keep the matching Web artifacts;
+  neither the successful checks nor the Web builds need repeating for this gap.
 - [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365078):
   all 32 Chromium smoke checks and packaging passed. The package's source,
   maintained native pin, both side modules and three template/manifest entries
