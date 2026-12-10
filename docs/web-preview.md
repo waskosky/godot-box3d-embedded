@@ -12,6 +12,32 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Advancing candidate: native API migration
+
+Clean [adapter source `bd0e04f`](https://github.com/waskosky/godot-box3d-embedded/commit/bd0e04f316ab883a925e1e7666d4aad310dd6ebe)
+pins [maintained Box3D `0b89558`](https://github.com/waskosky/box3d/commit/0b8955820a119bad9b1577bb4a634c54d161b2e4).
+This is the [constraint and task API migration](native-upstream-migration.md),
+with the preceding joint state and dormant-work fixes retained. It requires
+matching binaries; older templates do not contain it.
+
+- [Native engine CI](https://github.com/waskosky/box3d/actions/runs/48449130103):
+  all 19 jobs passed. Windows double precision passed on a single unchanged
+  retry after its first job reached the ten-minute limit late in the suite.
+- [Adapter CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48449330349):
+  Linux, Windows, universal macOS, minimum Godot, ASan/UBSan runtime and
+  sanitizer compilation passed. All six runtime jobs passed 70 headless tests
+  and all 806 CCD controls, including the new 64-combination axis-lock case.
+- [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48449330248):
+  the 32 Chromium smoke checks and package passed. The receipt identifies the
+  new source and native pin; both side modules and all three template/manifest
+  entries match the package. Archive SHA-256:
+  `4cfeb7b869e7d61b65c80f93e09a618bd400f08f2d7983f3cccd1c2b35cc3bd7`.
+- [Fresh static worker-main build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48449329190):
+  in progress. Native or ordinary Web passes do not qualify this profile.
+
+The migration is on `integration/next` only. It is not part of the reviewed
+baseline, published previews, device acceptance or a performance comparison.
+
 ## Advancing candidate: joint state and dormant work
 
 Clean [source `d733503`](https://github.com/waskosky/godot-box3d-embedded/commit/d733503fc46a717a4388acb8bb7b4f157ba5da52)
