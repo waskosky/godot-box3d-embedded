@@ -12,7 +12,48 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
-## Advancing candidate: native API migration
+## Advancing candidate: corrected live axis-lock edits
+
+Clean [runtime source `d305ea3`](https://github.com/waskosky/godot-box3d-embedded/commit/d305ea3b87648c5f0991040b8e0e8a8e374ea6bc)
+keeps the maintained native `0b89558` pin. It includes the baseline wake fix and
+[preserves linear anchors during unrelated lock edits](native-upstream-migration.md#axis-lock-mapping).
+Only newly enabled axes capture new coordinates. The extended existing tests
+reproduce both defects on the preceding binaries; no new test framework or
+per-step body scan was added.
+
+- [Native adapter CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48486097566):
+  all seven jobs passed, including universal macOS, minimum Godot, ASan/UBSan
+  runtime and sanitizer compilation. All six runtime jobs passed 70 headless
+  tests and 806 CCD controls. The native dependency did not change.
+- [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48486097519):
+  all 32 Chromium smoke checks and packaging passed. The clean source/pin,
+  both side modules and all three template/manifest entries match the receipt.
+- [Fresh static worker-main build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48486097067):
+  Debug and Release passed all 32 smoke checks in Chromium 159.0.8154.6 and
+  Firefox 159.0 (Playwright 1.65.2, headed software GL). Each Release browser
+  also passed six cleanup cycles with stable tracked node/resource counts and
+  no reported errors. The six archived entries, source/build inputs, fixture
+  hashes and actual exported Wasm match their receipts. Neither export has a
+  side module; both Release captures show the scene.
+
+Archive SHA-256 values:
+
+- Static Web: `d4eb7fce69c4832f44652d84f919e560ab02f73468404fd8ba2f3119803aab1a`
+- Ordinary Web: `f6ce62d4728d1c5f831b621a4b05c9cab1386ce98e73d75d22ddcd4bf1304731`
+
+Local focused tests and all 31 non-render combined smoke checks also passed.
+In the normal-gravity reproduction, 120 unrelated lock edits no longer accumulate
+about 5.7 mm of drift; edited bodies and the no-edit control settle at the same
+approximately 0.07 mm deflection. Avoiding constraint reconstruction removes edit
+bookkeeping, not a demonstrated general solver-step, FPS or Web speedup.
+
+These are desktop functional results, not visual/glyph acceptance, WebKit/Safari,
+physical-device, sustained-memory or hardware-performance qualification. Keep
+the archive, build/export receipts and browser reports together. The migration
+remains on `integration/next`; the baseline wake-only build has its own status
+below. No release, consumer deployment or upstream PR was changed.
+
+## Earlier candidate: initial native API migration
 
 Clean [adapter source `bd0e04f`](https://github.com/waskosky/godot-box3d-embedded/commit/bd0e04f316ab883a925e1e7666d4aad310dd6ebe)
 pins [maintained Box3D `0b89558`](https://github.com/waskosky/box3d/commit/0b8955820a119bad9b1577bb4a634c54d161b2e4).
@@ -45,6 +86,29 @@ Retain the static archive, build/export receipts and browser results together.
 The migration is on `integration/next` only. These are desktop functional
 results, not hardware timing, visual acceptance or device qualification. The
 reviewed baseline and published previews do not contain the migration.
+
+## Baseline correction: wake after live axis-lock edits
+
+Clean [runtime source `554e94e`](https://github.com/waskosky/godot-box3d-embedded/commit/554e94e12ddc34c4a06a3151bfa21f9c5d493585)
+keeps the maintained native `c10c0ac` pin and corrects
+[wake-up after real axis-lock changes](physics-readiness.md#live-axis-lock-edits).
+It does not incorporate the newer native API migration. Identical lock writes
+and quiet lifecycle cleanup remain non-waking; unlocking Y resumes gravity.
+The extended existing regression fails on the preceding frozen runtime.
+
+Local Intel macOS/Godot 4.7 checks passed: backend activation, pose/lock waking,
+direct mass state and body-space lifecycle, plus all 31 non-render checks in
+the combined smoke fixture. Those native results are not browser qualification.
+
+At the implementation handoff, the matching
+[native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763183),
+[ordinary Web CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763353)
+and [fresh static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763401)
+were still running. The main-branch static compilation cache was cold.
+Complete and inspect those runs and their artifact receipts before describing
+this baseline correction as fully qualified or publishing matching binaries.
+Earlier qualified templates and preview 8 do not contain the wake fix.
+No release or consumer deployment was changed.
 
 ## Qualified downstream runtime: joint state and dormant work
 
@@ -83,8 +147,9 @@ Archive SHA-256 values:
 Retain the static bundle, build/export receipts and browser reports together.
 This is desktop Web functional evidence, not Web performance, whole-process
 memory, physical-device or production certification. The native A/B results
-are not browser speedups. This source is the reviewed downstream `main`
-baseline. Published previews, upstream PRs and consumer deployments are unchanged.
+are not browser speedups. This snapshot was promoted to downstream `main`;
+later corrections need their own matching qualification. Published previews,
+upstream PRs and consumer deployments are unchanged.
 
 ## Qualified downstream runtime: joint exclusions and live edits
 
