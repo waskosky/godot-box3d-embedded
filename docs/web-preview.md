@@ -24,18 +24,23 @@ Both branches passed affected local regressions and all 31 non-render smoke
 checks on Intel macOS/Godot 4.7. Earlier preview binaries do not contain these
 changes; no release or consumer deployment was changed.
 
-Qualification status on 2026-12-10 at 16:25 UTC:
+Qualification status on 2026-12-10 at 16:30 UTC:
 
 | Snapshot | Native matrix | Ordinary Release Web | Fresh static Web |
 | --- | --- | --- | --- |
 | `main` / `ae346aa` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589663015) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662659) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589688406) |
 | `integration/next` / `14e3fcf` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662839) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662727) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589695527) |
 
-Linux, minimum-Godot and UBSan runtime checks passed on both branches: each job
+Linux, Windows, minimum-Godot and UBSan runtime checks passed on both branches: each job
 passed all 69 baseline / 70 integration headless tests and 806 native CCD
-controls. Sanitizer compilation also passed. Windows, ASan runtime and universal
-macOS remain pending; some jobs have not acquired runners. The existing runs are
-left in progress, not retried or represented as a fully green native matrix.
+controls. Sanitizer compilation also passed. ASan runtime and universal macOS
+remain unqualified. On attempt 1, neither universal macOS job nor integration's
+ASan job acquired a runner; GitHub reports hosted-runner capacity constraints.
+Integration's two missing jobs have one targeted retry in progress (attempt 2),
+retaining the other passes. Do not repeat that capacity retry if it fails again.
+Main's ASan job is still running; GitHub rejected the cancelled macOS job's retry
+while that run is active, so main's one targeted retry has not started. This is
+not a fully green native matrix. The passing Web artifacts need no rebuild.
 
 Both ordinary Web builds passed all 32 checks without errors in Chromium
 159.0.8154.6 with Playwright 1.65.2. The packages' clean source/pin receipts,
