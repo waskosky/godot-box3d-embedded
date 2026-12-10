@@ -31,9 +31,12 @@ func _tensor(half: Vector3, mass: float, poses: Array[Transform3D], center: Vect
 	for pose in poses:
 		tensor = _sum(tensor, pose.basis * Basis.from_scale(moments) * pose.basis.transposed())
 		tensor = _sum(tensor, _shift(part_mass, pose.origin - center))
-	if custom.x > 0: tensor.x.x = custom.x
-	if custom.y > 0: tensor.y.y = custom.y
-	if custom.z > 0: tensor.z.z = custom.z
+	# An explicit axis is decoupled; the untouched automatic block is retained.
+	for axis in 3:
+		if custom[axis] <= 0: continue
+		for other in 3:
+			tensor[axis][other] = custom[axis] if other == axis else 0.0
+			tensor[other][axis] = tensor[axis][other]
 	return tensor
 
 
@@ -72,7 +75,8 @@ func _exercise(poses: Array[Transform3D], label: String) -> void:
 	_response(body, _tensor(half, 2, poses, center), rotation, label + " detached center")
 	PhysicsServer3D.body_reset_mass_properties(body)
 	_response(body, _tensor(half, 2, poses, natural_center), rotation, label + " automatic reset")
-	for custom in [Vector3(8, 0, 0), Vector3(0, 9, 0), Vector3(0, 0, 10), Vector3(8, 9, 0), Vector3(8, 9, 10)]:
+	for custom in [Vector3(8, 0, 0), Vector3(0, 9, 0), Vector3(0, 0, 10), Vector3(8, 9, 0), Vector3(8, 9, 10),
+			Vector3(0.01, 0, 0), Vector3(0, 0.01, 0), Vector3(0, 0, 0.01), Vector3(0.01, 0.02, 0)]:
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
 		_response(body, _tensor(half, 2, poses, natural_center, custom), rotation, label + " custom " + str(custom))
@@ -91,17 +95,18 @@ func _exercise(poses: Array[Transform3D], label: String) -> void:
 		_response(body, _tensor(half, 2, poses, natural_center, Vector3(1, 0, 0)), rotation, "single-axis regression")
 	PhysicsServer3D.body_reset_mass_properties(body)
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
-	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(8, 0, 0))
+	var small_override := Vector3(0.01, 0, 0)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, small_override)
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 4.0)
-	_response(body, _tensor(half, 4, poses, center, Vector3(8, 0, 0)), rotation, label + " mass edit")
+	_response(body, _tensor(half, 4, poses, center, small_override), rotation, label + " mass edit")
 	half *= 1.2
 	PhysicsServer3D.shape_set_data(shape, half)
-	_response(body, _tensor(half, 4, poses, center, Vector3(8, 0, 0)), rotation, label + " shared resize")
+	_response(body, _tensor(half, 4, poses, center, small_override), rotation, label + " shared resize")
 	for axis in [PhysicsServer3D.BODY_AXIS_ANGULAR_X, PhysicsServer3D.BODY_AXIS_ANGULAR_Y, PhysicsServer3D.BODY_AXIS_ANGULAR_Z]:
 		PhysicsServer3D.body_set_axis_lock(body, axis, true)
 	for axis in [PhysicsServer3D.BODY_AXIS_ANGULAR_X, PhysicsServer3D.BODY_AXIS_ANGULAR_Y, PhysicsServer3D.BODY_AXIS_ANGULAR_Z]:
 		PhysicsServer3D.body_set_axis_lock(body, axis, false)
-	_response(body, _tensor(half, 4, poses, center, Vector3(8, 0, 0)), rotation, label + " lock/unlock preserves overrides")
+	_response(body, _tensor(half, 4, poses, center, small_override), rotation, label + " lock/unlock preserves overrides")
 	PhysicsServer3D.body_reset_mass_properties(body)
 	_response(body, _tensor(half, 4, poses, natural_center), rotation, label + " final reset")
 	PhysicsServer3D.free_rid(body)

@@ -277,15 +277,23 @@ void Box3DBodyImpl3D::_apply_mass_overrides() {
 			const b3Vec3 offset = b3Sub(mass_data.center, godot_to_b3(center_of_mass_custom));
 			mass_data.inertia = b3AddMM(mass_data.inertia, b3Steiner(mass_data.mass, offset));
 		}
-		// Zero components retain their shape-derived values, as in Godot Physics.
+		// Each explicit axis is independent, as in Godot's Jolt backend. Keeping
+		// its old couplings with a smaller diagonal can make the tensor indefinite.
+		// Zero components retain the untouched automatic sub-block.
 		if (inertia.x > 0.0 && use_custom_inertia) {
 			mass_data.inertia.cx.x = (float)inertia.x;
+			mass_data.inertia.cx.y = mass_data.inertia.cy.x = 0.0f;
+			mass_data.inertia.cx.z = mass_data.inertia.cz.x = 0.0f;
 		}
 		if (inertia.y > 0.0 && use_custom_inertia) {
 			mass_data.inertia.cy.y = (float)inertia.y;
+			mass_data.inertia.cy.x = mass_data.inertia.cx.y = 0.0f;
+			mass_data.inertia.cy.z = mass_data.inertia.cz.y = 0.0f;
 		}
 		if (inertia.z > 0.0 && use_custom_inertia) {
 			mass_data.inertia.cz.z = (float)inertia.z;
+			mass_data.inertia.cz.x = mass_data.inertia.cx.z = 0.0f;
+			mass_data.inertia.cz.y = mass_data.inertia.cy.z = 0.0f;
 		}
 	}
 	if (use_custom_center_of_mass) {

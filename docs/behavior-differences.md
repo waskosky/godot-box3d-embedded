@@ -40,6 +40,16 @@ for exact scope. These fixes do not promise identical trajectories to another so
 
 ## Advancing integration behavior
 
+The newer partial-inertia correction decouples each explicitly overridden axis
+from the automatic tensor, following Godot's Jolt backend. Untouched axes retain
+their automatic sub-block; fully automatic inertia is unchanged. This prevents
+small positive overrides on rotated shapes or shifted centers of mass from
+producing an invalid tensor and losing all torque response. It deliberately
+differs from Godot Physics's diagonal-only replacement. Existing rotational
+tuning with partial overrides may change, including for large override values.
+Earlier preview binaries do not contain this correction; use matching artifacts
+from the [qualification record](web-preview.md).
+
 Advancing integration behavior (not preview 8) is described in
 [static surfaces and contact reports](surface-and-contact-runtime.md): area
 replace-combine includes defaults; static conveyors/spinning surfaces affect

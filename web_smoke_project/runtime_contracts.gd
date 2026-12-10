@@ -540,6 +540,15 @@ func _mass_overrides_contract() -> void:
 	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
 	expected = impulse / Vector3(1, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
 	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
+	# A small partial override must not retain an incompatible automatic coupling.
+	PhysicsServer3D.body_reset_mass_properties(body)
+	PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D(Basis(Vector3.FORWARD, PI / 4), Vector3.ZERO))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3(1, 1, 0))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(0.01, 0, 0))
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_apply_torque_impulse(body, Vector3(0.01, 0, 0))
+	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	mass_overrides_ok = mass_overrides_ok and spin.distance_to(Vector3.RIGHT) < 0.001
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
 
