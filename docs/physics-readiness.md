@@ -22,9 +22,10 @@ sensor crossings, reverse motion exceptions, expensive exception cleanup,
 inverted joint limits, sensor-only report invalidation and rounded closest points.
 Its matching qualification is separate from the earlier surface/contact artifacts.
 
-The [later native upstream integration](native-upstream-migration.md) introduces
-breaking task/axis-lock APIs. The adapter stays on its qualified immutable pin
-until that migration is complete; native fork `main` must not be substituted blindly.
+The [native API migration](native-upstream-migration.md) maps Godot axis
+locks to the newer native solver and retains the built-in task driver. It
+uses a separate immutable pin and fresh binaries; the reviewed baseline's
+pin and published preview binaries do not change with it.
 
 The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph

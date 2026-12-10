@@ -8,8 +8,8 @@ GODOT_CPP_LABEL="godot-4.3-stable"
 GODOT_CPP_REF="fbbf9ec4efd8f1055d00edb8d926eef8ba4c2cce"
 
 BOX3D_REPOSITORY="https://github.com/waskosky/box3d.git"
-BOX3D_LABEL="adapter/compatible-materials"
-BOX3D_REF="c10c0ac0a38882d29df4416831ff5a97a4b32445"
+BOX3D_LABEL="adapter/native-api-next"
+BOX3D_REF="0b8955820a119bad9b1577bb4a634c54d161b2e4"
 
 GODOT_ENGINE_REPOSITORY="https://github.com/godotengine/godot.git"
 GODOT_ENGINE_LABEL="4.7-stable"

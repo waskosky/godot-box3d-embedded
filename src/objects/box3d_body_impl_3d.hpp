@@ -152,7 +152,7 @@ public:
 
 	bool get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const;
 
-	void apply_axis_locks();
+	bool is_rotation_locked() const;
 
 	void apply_central_impulse(const Vector3& p_impulse);
 
@@ -234,7 +234,10 @@ private:
 
 	void _update_material();
 
-	void _update_motion_locks();
+	int _angular_lock_mask() const;
+	void _project_commanded_velocities();
+	void _rebuild_motion_lock_joint();
+	void _destroy_motion_lock_joint();
 
 	void _sync_force_integration_settings();
 
@@ -276,12 +279,8 @@ private:
 	Vector3 surface_angular_velocity;
 	bool cached_sleeping = false;
 
-	bool axis_lock_linear_x = false;
-	bool axis_lock_linear_y = false;
-	bool axis_lock_linear_z = false;
-	bool axis_lock_angular_x = false;
-	bool axis_lock_angular_y = false;
-	bool axis_lock_angular_z = false;
+	uint8_t axis_locks = 0; // PhysicsServer3D::BodyAxis bits.
+	b3JointId motion_lock_joint = b3_nullJointId;
 
 	Vector3 constant_force;
 	Vector3 constant_torque;

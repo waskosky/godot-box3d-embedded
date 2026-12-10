@@ -540,6 +540,22 @@ func _mass_overrides_contract() -> void:
 	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
 	expected = impulse / Vector3(1, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
 	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
+
+	# Exercise both lock kinds on the rotated, shifted center from this mass test.
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0.0)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis.from_euler(Vector3(0.3, -0.45, 0.64)), Vector3(10, 20, 30)))
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_LINEAR_Y, true)
+	PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_ANGULAR_Z, true)
+	var state := PhysicsServer3D.body_get_direct_state(body)
+	var start_center := state.transform.origin + state.center_of_mass
+	state.apply_central_impulse(Vector3(2, 2, 0))
+	state.apply_torque_impulse(Vector3(0.4, 0.2, 0.7))
+	for tick in 12: await get_tree().physics_frame
+	var travel := state.transform.origin + state.center_of_mass - start_center
+	mass_overrides_ok = mass_overrides_ok and absf(travel.y) < 0.008 and travel.x > 0.1
+	mass_overrides_ok = mass_overrides_ok and absf(state.angular_velocity.z) < 0.003 and absf(state.angular_velocity.x) > 0.1
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
 

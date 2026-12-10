@@ -48,7 +48,9 @@ Vector3 Box3DPhysicsDirectBodyState3D::_get_center_of_mass_local() const {
 void Box3DPhysicsDirectBodyState3D::_get_principal_inertia(Basis& r_local_axes, Vector3& r_inverse) const {
 	r_local_axes = Basis();
 	r_inverse = Vector3();
-	if (body->get_mode() != PhysicsServer3D::BODY_MODE_RIGID) {
+	// The local physical tensor is retained for unlock; it is not the
+	// effective inverse tensor when Box3D's fixed-rotation flag is set.
+	if (body->get_mode() != PhysicsServer3D::BODY_MODE_RIGID || body->is_rotation_locked()) {
 		return;
 	}
 	Basis tensor;

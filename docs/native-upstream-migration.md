@@ -1,46 +1,58 @@
 # Native upstream integration and the adapter pin
 
-The maintained native fork has integrated `erincatto/box3d` main through
-`c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`, preserving the downstream corrections.
-The validated native source is
-[`f3f34148625d0ae93af2da24be594cd094494a8a`](https://github.com/waskosky/box3d/commit/f3f34148625d0ae93af2da24be594cd094494a8a);
-its [integration record](https://github.com/waskosky/box3d/blob/f3f34148625d0ae93af2da24be594cd094494a8a/docs/upstream-sync.md)
-details the merge and compatibility changes. All nineteen native CI jobs passed
-[qualification](https://github.com/waskosky/box3d/actions/runs/47653112000), with one
-unchanged Windows sanitizer retry after an initial time limit. The source was
-then promoted to native `main`; subsequent note updates do not change that runtime.
+The maintained native fork integrated `erincatto/box3d` main through
+`c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`. The
+[qualified merge](https://github.com/waskosky/box3d/commit/f3f34148625d0ae93af2da24be594cd094494a8a)
+preserves downstream behavior corrections, including the CCD response/sensor
+regressions. Its [integration record](https://github.com/waskosky/box3d/blob/f3f34148625d0ae93af2da24be594cd094494a8a/docs/upstream-sync.md)
+details the merge and its [19-job qualification](https://github.com/waskosky/box3d/actions/runs/47653112000).
 
-This adapter deliberately remains on the pre-migration native API. The advancing
-pin [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
-adds contact rediscovery after joint removal and one-pass filter edits on top of
-the one-pass material edits in
-[`ac80caf`](https://github.com/waskosky/box3d/commit/ac80caf9cb4f31515ad052698c826c43b0cb7fbe)
-and maintained native
-`a497d081387f94c7aa724016278c9d8c92bd65b9` on `adapter/compatible-materials`.
-The earlier [CCD/query batch](ccd-and-query-corrections.md) with `a497d08` has
-its own qualification; those binaries contain neither the material batch nor
-the later native upstream integration. Do not update the submodule or lock
-alone, mix new headers with an old archive, or treat fork `main` as an unpinned
-production dependency.
+The previous adapter runtime uses
+[`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
+on `adapter/compatible-materials`. The advancing migration pins
+[`0b89558`](https://github.com/waskosky/box3d/commit/0b8955820a119bad9b1577bb4a634c54d161b2e4)
+on `adapter/native-api-next` in the same maintained fork. This keeps the material
+and filter batches and joint-removal contact rediscovery, based on the new task
+and constraint APIs. The submodule, lock and validator move together. CMake
+and SCons compile the same native source without an adapter overlay.
 
-Before advancing the adapter pin:
+## Axis-lock mapping
 
-- Replace removed per-body `b3MotionLocks` APIs with a tested mapping to the new
-  constraint/fixed-rotation APIs. Preserve every Godot linear/angular axis-lock
-  combination, rigid-linear mode, live edits, rotated bodies and detach/transfer.
-  A planar angular-lock joint is not automatically a substitute for an arbitrary
-  single-axis angular lock; do not drop unsupported combinations silently.
-- Audit scheduler/host code for enqueue's `b3TaskType` argument and new pull/phase
-  completion protocol. Preserve worker-main ownership and callback lifetimes;
-  do not use function-pointer casts as a migration.
-- Carry forward the body material and filter batches and joint-removal fix, and keep the maintained CCD
-  response/sensor, surface/friction, moving-mesh, query and lifecycle regressions.
-  Reuse native tests where appropriate rather than creating adapter-side source
-  overlays.
-- Advance the immutable submodule/lock/validator together, build matching native
-  artifacts, then run affected regressions and one combined qualification batch.
-  A newly linked static Debug/Release host needs actual browser physics checks.
+- A rigid body's linear locks constrain its center of mass against a shared,
+  world-aligned anchor. Pose or center-of-mass edits establish a new anchor;
+  locks are rebuilt on space or mode changes, and released with the body.
+- Fully locked rotation and rigid-linear mode use native fixed rotation.
+  Effective inverse inertia is zero while locked, but the physical tensor
+  remains available for unlock. No helper joint is needed for this alone.
+- Partial angular locks constrain the selected **world velocity components**
+  with the maintained fork's motion-lock joint option. Its solver rows react
+  through the inertia tensor without imposing a reference orientation or
+  removing a second axis. A planar angular lock is not equivalent.
+- Kinematic motion is commanded rather than solved: velocity and animated
+  target commands honor the mask, while explicit teleports remain legal.
+  Unlocked bodies do not get a motion-lock joint.
 
-This is a migration boundary, not a reason to roll back the native fork or replace
-its dependency with the original upstream repository. No consumer deployment or
-upstream PR work is included.
+Linear joints have finite solver compliance rather than exact coordinate
+projection. Under the existing area gravity regression, the observed
+deflection was about 0.07 mm and stopped growing, with zero locked-axis
+velocity. The test checks a 0.2 mm position bound and no continuing drift.
+Body/world sizes, timesteps and loads still affect constraint error.
+
+## Task ownership and artifacts
+
+Both hosts already call the blocking `b3World_Step` entry point. Box3D's own
+driver joins the pull-model phases before Godot reads events, invokes callbacks
+or tears down the world. We do not implement a separate task queue or cast a
+legacy callback signature. Ordinary Web stays serial; worker-main builds keep
+the configured internal physics worker count. The new runtime requires new
+matching editor, Web side-module and static host binaries. Native snapshots use
+layout 15 and the recording stream is 8.14; use the original binary to play
+snapshots with older layouts.
+
+The focused regression covers all 64 masks on rotated bodies, live mode and
+axis changes, shifted centers, transfer and space destruction. The established
+browser fixture also checks translated and angular motion under impulses.
+Native checks alone do not qualify a newly linked static host. See
+[Web preview qualification](web-preview.md) for the matching candidate's
+receipts and browser results. No consumer deployment or upstream PR work is
+included.

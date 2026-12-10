@@ -99,6 +99,7 @@ func _sleep_and_modes() -> void:
 	locked.add_child(_box(Vector3.ONE))
 	root.add_child(locked)
 	for tick in 120: await physics_frame
+	var locked_y_at_120 := locked.position.y
 	body.syncs = 0
 	var sleeping_ticks := 0
 	for tick in 60:
@@ -107,7 +108,9 @@ func _sleep_and_modes() -> void:
 	_check(sleeping_ticks == 60 and body.syncs == 0, "area gravity leaves a resting body asleep without sync callbacks")
 	var pose: Transform3D = PhysicsServer3D.body_get_state(kinematic, PhysicsServer3D.BODY_STATE_TRANSFORM)
 	_check(pose.origin.distance_to(initial.origin) < 0.00001, "raw kinematic body is not accelerated by area gravity")
-	_check(absf(locked.position.y - 8) < 0.00001, "area gravity respects linear motion locks")
+	# The native joint settles with finite compliance, not accumulating motion.
+	_check(absf(locked.position.y - 8) < 0.0002 and absf(locked.position.y - locked_y_at_120) < 0.00001
+		and absf(locked.linear_velocity.y) < 0.0001, "area gravity respects linear motion locks")
 	# Like world gravity, changing a field does not implicitly wake an existing sleeper.
 	area.gravity_direction = Vector3.UP
 	for tick in 3: await physics_frame

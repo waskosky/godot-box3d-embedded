@@ -11,6 +11,7 @@
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
 	// Do this while the derived body is alive; the shared base also destroys Areas.
 	invalidate_contact_reports();
+	_destroy_motion_lock_joint();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}
@@ -32,6 +33,7 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		cached_linear_velocity = get_linear_velocity();
 		cached_angular_velocity = get_angular_velocity();
 		cached_sleeping = is_sleeping();
+		_destroy_motion_lock_joint();
 	}
 	contacts.clear();
 	contact_snapshot_valid = false;
@@ -55,6 +57,10 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
 	}
+	if (has_body_id()) {
+		_project_commanded_velocities();
+		_rebuild_motion_lock_joint();
+	}
 	if (target_driven || _has_constant_load() || applied_force != Vector3() || applied_torque != Vector3()) {
 		_queue_pre_step();
 	}
@@ -72,6 +78,25 @@ Box3DPhysicsDirectBodyState3D* Box3DBodyImpl3D::get_direct_state_or_null() {
 }
 
 namespace {
+constexpr int LOCK_ALL_AXES = 7;
+
+bool is_body_axis(uint32_t p_axis) {
+	return p_axis != 0 && p_axis <= PhysicsServer3D::BODY_AXIS_ANGULAR_Z && (p_axis & (p_axis - 1)) == 0;
+}
+
+Vector3 mask_axes(Vector3 p_velocity, int p_mask) {
+	if (p_mask & 1) {
+		p_velocity.x = 0;
+	}
+	if (p_mask & 2) {
+		p_velocity.y = 0;
+	}
+	if (p_mask & 4) {
+		p_velocity.z = 0;
+	}
+	return p_velocity;
+}
+
 b3BodyType to_box3d_body_type(PhysicsServer3D::BodyMode p_mode) {
 	switch (p_mode) {
 		case PhysicsServer3D::BODY_MODE_STATIC:
@@ -92,8 +117,8 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.type = to_box3d_body_type(mode);
 	def.position = t.p;
 	def.rotation = t.q;
-	def.linearVelocity = godot_to_b3(cached_linear_velocity);
-	def.angularVelocity = godot_to_b3(cached_angular_velocity);
+	def.linearVelocity = godot_to_b3(mask_axes(cached_linear_velocity, axis_locks));
+	def.angularVelocity = godot_to_b3(mask_axes(cached_angular_velocity, _angular_lock_mask()));
 	def.linearDamping = omit_force_integration ? 0.0f : (float)linear_damping;
 	def.angularDamping = omit_force_integration ? 0.0f : (float)angular_damping;
 	def.gravityScale = omit_force_integration ? 0.0f : (float)gravity_scale;
@@ -106,12 +131,7 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.isAwake = !cached_sleeping;
 	def.isBullet = ccd_enabled;
 	def.isEnabled = true;
-	def.motionLocks.linearX = axis_lock_linear_x;
-	def.motionLocks.linearY = axis_lock_linear_y;
-	def.motionLocks.linearZ = axis_lock_linear_z;
-	def.motionLocks.angularX = axis_lock_angular_x || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
-	def.motionLocks.angularY = axis_lock_angular_y || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
-	def.motionLocks.angularZ = axis_lock_angular_z || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
+	def.fixedRotation = is_rotation_locked();
 
 	// rebuild_shapes() derives mass from the complete fixture set after attachment.
 	return b3CreateBody(p_world_id, &def);
@@ -140,6 +160,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 	target_driven = false;
 	kinematic_transform_initialized = false;
 	if (has_body_id()) {
+		_destroy_motion_lock_joint();
 		b3Body_SetType(body_id, to_box3d_body_type(mode));
 		if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
 			// Box3D preserves velocities on a dynamic-to-kinematic transition.
@@ -147,8 +168,10 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
 			b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
 		}
-		_update_motion_locks();
+		b3Body_SetFixedRotation(body_id, is_rotation_locked());
+		_project_commanded_velocities();
 		_refresh_mass_data();
+		_rebuild_motion_lock_joint();
 	}
 	mark_environment_dirty();
 }
@@ -183,7 +206,13 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	const bool sleeping_rigid = has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID ||
 			mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) && is_sleeping();
 	const Transform3D previous_pose = sleeping_rigid ? get_transform() : Transform3D();
+	const bool has_linear_lock = B3_IS_NON_NULL(motion_lock_joint) && (axis_locks & LOCK_ALL_AXES) != 0;
+	const b3Vec3 previous_center = has_linear_lock ? b3Body_GetWorldCenter(body_id) : b3Vec3_zero;
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
+	if (has_linear_lock && b3LengthSquared(b3Sub(b3Body_GetWorldCenter(body_id), previous_center)) != 0) {
+		// An explicit pose edit establishes a new lock position.
+		_rebuild_motion_lock_joint();
+	}
 	if (sleeping_rigid) {
 		const Transform3D pose = get_transform();
 		if (pose.origin != previous_pose.origin || !pose.basis.is_equal_approx(previous_pose.basis)) {
@@ -292,6 +321,11 @@ void Box3DBodyImpl3D::_apply_mass_overrides() {
 		mass_data.center = godot_to_b3(center_of_mass_custom);
 	}
 	b3Body_SetMassData(body_id, mass_data);
+	if (B3_IS_NON_NULL(motion_lock_joint) && (axis_locks & LOCK_ALL_AXES) != 0 &&
+			b3LengthSquared(b3Sub(b3Joint_GetLocalFrameB(motion_lock_joint).p, mass_data.center)) != 0) {
+		// An offset anchor would couple translation to spin after a mass edit.
+		_rebuild_motion_lock_joint();
+	}
 }
 
 void Box3DBodyImpl3D::set_linear_damping(real_t p_damping) {
@@ -415,12 +449,12 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 	}
 	target_driven = false;
 	kinematic_target_pending = false;
-	cached_linear_velocity = p_velocity;
-	if (p_velocity != Vector3()) {
+	cached_linear_velocity = mask_axes(p_velocity, axis_locks);
+	if (cached_linear_velocity != Vector3()) {
 		cached_sleeping = false;
 	}
 	if (has_body_id()) {
-		b3Body_SetLinearVelocity(body_id, godot_to_b3(p_velocity));
+		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
 		invalidate_contact_reports();
@@ -447,12 +481,12 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 	}
 	target_driven = false;
 	kinematic_target_pending = false;
-	cached_angular_velocity = p_velocity;
-	if (p_velocity != Vector3()) {
+	cached_angular_velocity = mask_axes(p_velocity, _angular_lock_mask());
+	if (cached_angular_velocity != Vector3()) {
 		cached_sleeping = false;
 	}
 	if (has_body_id()) {
-		b3Body_SetAngularVelocity(body_id, godot_to_b3(p_velocity));
+		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
 		invalidate_contact_reports();
@@ -531,73 +565,86 @@ void Box3DBodyImpl3D::set_ccd_enabled(bool p_enabled) {
 }
 
 void Box3DBodyImpl3D::set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_lock) {
-	switch (p_axis) {
-		case PhysicsServer3D::BODY_AXIS_LINEAR_X:
-			axis_lock_linear_x = p_lock;
-			break;
-		case PhysicsServer3D::BODY_AXIS_LINEAR_Y:
-			axis_lock_linear_y = p_lock;
-			break;
-		case PhysicsServer3D::BODY_AXIS_LINEAR_Z:
-			axis_lock_linear_z = p_lock;
-			break;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_X:
-			axis_lock_angular_x = p_lock;
-			break;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_Y:
-			axis_lock_angular_y = p_lock;
-			break;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_Z:
-			axis_lock_angular_z = p_lock;
-			break;
-		default:
-			break;
+	const uint32_t axis = uint32_t(p_axis);
+	if (!is_body_axis(axis) || get_axis_lock(p_axis) == p_lock) {
+		return;
 	}
-	apply_axis_locks();
+	axis_locks = p_lock ? axis_locks | axis : axis_locks & ~axis;
+	cached_linear_velocity = mask_axes(cached_linear_velocity, axis_locks);
+	cached_angular_velocity = mask_axes(cached_angular_velocity, _angular_lock_mask());
+	if (has_body_id()) {
+		b3Body_SetFixedRotation(body_id, is_rotation_locked());
+		_project_commanded_velocities();
+		_rebuild_motion_lock_joint();
+	}
 }
 
 bool Box3DBodyImpl3D::get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const {
-	switch (p_axis) {
-		case PhysicsServer3D::BODY_AXIS_LINEAR_X:
-			return axis_lock_linear_x;
-		case PhysicsServer3D::BODY_AXIS_LINEAR_Y:
-			return axis_lock_linear_y;
-		case PhysicsServer3D::BODY_AXIS_LINEAR_Z:
-			return axis_lock_linear_z;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_X:
-			return axis_lock_angular_x;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_Y:
-			return axis_lock_angular_y;
-		case PhysicsServer3D::BODY_AXIS_ANGULAR_Z:
-			return axis_lock_angular_z;
-		default:
-			return false;
+	const uint32_t axis = uint32_t(p_axis);
+	return is_body_axis(axis) && (axis_locks & axis) != 0;
+}
+
+int Box3DBodyImpl3D::_angular_lock_mask() const {
+	return mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR ? LOCK_ALL_AXES : axis_locks >> 3;
+}
+
+bool Box3DBodyImpl3D::is_rotation_locked() const {
+	return _angular_lock_mask() == LOCK_ALL_AXES;
+}
+
+void Box3DBodyImpl3D::_project_commanded_velocities() {
+	const int linear_mask = axis_locks & LOCK_ALL_AXES;
+	const int angular_mask = _angular_lock_mask();
+	if (linear_mask != 0) {
+		const Vector3 velocity = get_linear_velocity();
+		const Vector3 projected = mask_axes(velocity, linear_mask);
+		if (velocity != projected) {
+			b3Body_SetLinearVelocity(body_id, godot_to_b3(projected));
+		}
+	}
+	if (angular_mask != 0 && angular_mask != LOCK_ALL_AXES) {
+		const Vector3 velocity = get_angular_velocity();
+		const Vector3 projected = mask_axes(velocity, angular_mask);
+		if (velocity != projected) {
+			b3Body_SetAngularVelocity(body_id, godot_to_b3(projected));
+		}
 	}
 }
 
-void Box3DBodyImpl3D::apply_axis_locks() {
-	_update_motion_locks();
+void Box3DBodyImpl3D::_destroy_motion_lock_joint() {
+	if (B3_IS_NON_NULL(motion_lock_joint)) {
+		b3DestroyJoint(motion_lock_joint, false);
+		motion_lock_joint = b3_nullJointId;
+	}
 }
 
-void Box3DBodyImpl3D::_update_motion_locks() {
-	if (!has_body_id()) {
+void Box3DBodyImpl3D::_rebuild_motion_lock_joint() {
+	_destroy_motion_lock_joint();
+	// Kinematic velocities are commanded, not solved; they need no joint.
+	if (mode != PhysicsServer3D::BODY_MODE_RIGID && mode != PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
 		return;
 	}
-	b3MotionLocks locks;
-	locks.linearX = axis_lock_linear_x;
-	locks.linearY = axis_lock_linear_y;
-	locks.linearZ = axis_lock_linear_z;
-	locks.angularX = axis_lock_angular_x || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
-	locks.angularY = axis_lock_angular_y || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
-	locks.angularZ = axis_lock_angular_z || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR;
-	const b3MotionLocks previous = b3Body_GetMotionLocks(body_id);
-	const bool was_fixed = previous.angularX && previous.angularY && previous.angularZ;
-	const bool is_fixed = locks.angularX && locks.angularY && locks.angularZ;
-	b3Body_SetMotionLocks(body_id, locks);
-	if (was_fixed != is_fixed) {
-		// Box3D recalculates shape mass when crossing the fully locked state.
-		// Restore Godot's explicit mass, center and inertia on that fresh data.
-		_apply_mass_overrides();
+
+	const int linear_mask = axis_locks & LOCK_ALL_AXES;
+	const int angular_mask = _angular_lock_mask();
+	const bool partial_rotation = angular_mask != 0 && angular_mask != LOCK_ALL_AXES;
+	if (linear_mask == 0 && !partial_rotation) {
+		return;
+	}
+
+	b3MotionLockJointDef def = b3DefaultMotionLockJointDef();
+	def.base.bodyIdA = get_space()->get_world_anchor_body();
+	def.base.bodyIdB = body_id;
+	def.base.localFrameA.p = b3Body_GetLocalPoint(def.base.bodyIdA, b3Body_GetWorldCenter(body_id));
+	def.base.localFrameB.p = b3Body_GetLocalCenter(body_id);
+	def.base.collideConnected = true;
+	def.lockLinearX = (linear_mask & 1) != 0;
+	def.lockLinearY = (linear_mask & 2) != 0;
+	def.lockLinearZ = (linear_mask & 4) != 0;
+	motion_lock_joint = b3CreateMotionLockJoint(get_space()->get_world_id(), &def);
+	if (partial_rotation && B3_IS_NON_NULL(motion_lock_joint)) {
+		// Godot locks world velocity components, not a body's local orientation.
+		b3MotionLockJoint_SetAngularVelocityMask(motion_lock_joint, angular_mask);
 	}
 }
 
@@ -832,6 +879,7 @@ bool Box3DBodyImpl3D::pre_step() {
 			// Animated targets must not inherit the mover API's sleep dead zone.
 			b3Body_SetSleepThreshold(body_id, 0.0f);
 			b3Body_SetTargetTransform(body_id, godot_to_b3_transform(kinematic_target), get_space()->get_last_step(), true);
+			_project_commanded_velocities();
 			b3Body_SetSleepThreshold(body_id, (float)sleep_threshold);
 		} else {
 			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
