@@ -291,7 +291,15 @@ func _body_space_state_contract() -> void:
 	body.sleeping = true
 	add_child(body)
 	for tick in 3: await get_tree().physics_frame
-	body_space_state_ok = ok and PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	ok = ok and PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	var collision := body.get_child(0) as CollisionShape3D
+	collision.position.x = 0.2
+	collision.force_update_transform()
+	ok = ok and not PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	body.sleeping = true
+	var shape := collision.shape as BoxShape3D
+	shape.size *= 1.1
+	body_space_state_ok = ok and not PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
 	body.free()
 
 
@@ -919,6 +927,8 @@ func _world_joint_contract() -> void:
 		var joint: Joint3D
 		if kind == 0:
 			joint = PinJoint3D.new()
+			body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+			body.angular_velocity = Vector3(1, 2, 3)
 		elif kind == 1:
 			joint = HingeJoint3D.new()
 		else:
@@ -948,13 +958,13 @@ func _world_joint_contract() -> void:
 		if frame == 70:
 			var hinge_relative := frames[1].affine_inverse() * bodies[1].global_transform
 			var slider_relative := frames[2].affine_inverse() * bodies[2].global_transform
-			ok = bodies[0].global_position.distance_to(frames[0].origin) < 0.04 and absf(hinge_relative.basis.get_euler().z + 0.35) < 0.04 and absf(slider_relative.origin.x - 0.4) < 0.04
+			ok = bodies[0].global_position.distance_to(frames[0].origin) < 0.04 and bodies[0].angular_velocity.distance_to(Vector3(1, 2, 3)) < 0.002 and absf(hinge_relative.basis.get_euler().z + 0.35) < 0.04 and absf(slider_relative.origin.x - 0.4) < 0.04
 			PhysicsServer3D.pin_joint_set_local_b(joints[0].get_rid(), frames[0].origin + Vector3.UP)
 			joints[1].set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.0)
 			bodies[2].apply_central_impulse(frames[2].basis * Vector3(-8, 0, 0))
 	var hinge_relative := frames[1].affine_inverse() * bodies[1].global_transform
 	var slider_relative := frames[2].affine_inverse() * bodies[2].global_transform
-	world_joints_ok = ok and bodies[0].global_position.distance_to(frames[0].origin + Vector3.UP) < 0.04 and hinge_relative.origin.length() < 0.04 and absf(hinge_relative.basis.get_euler().z - 0.2) < 0.04 and absf(slider_relative.origin.x + 0.4) < 0.04 and Vector2(slider_relative.origin.y, slider_relative.origin.z).length() < 0.04
+	world_joints_ok = ok and bodies[0].global_position.distance_to(frames[0].origin + Vector3.UP) < 0.04 and bodies[0].angular_velocity.distance_to(Vector3(1, 2, 3)) < 0.002 and hinge_relative.origin.length() < 0.04 and absf(hinge_relative.basis.get_euler().z - 0.2) < 0.04 and absf(slider_relative.origin.x + 0.4) < 0.04 and Vector2(slider_relative.origin.y, slider_relative.origin.z).length() < 0.04
 	print("World joints: pin=", bodies[0].global_position, " hinge=", hinge_relative.basis.get_euler(), " slider=", slider_relative.origin)
 
 

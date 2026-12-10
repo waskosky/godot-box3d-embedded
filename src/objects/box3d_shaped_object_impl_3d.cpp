@@ -225,7 +225,7 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 
 	if (has_body_id()) {
 		_create_shape_instance(shapes[shapes.size() - 1]);
-		_finish_shape_mutation();
+		_finish_shape_mutation(!p_disabled);
 	}
 }
 
@@ -233,8 +233,10 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 	// Freeing a shared resource is one synchronous operation per owner. Keep the
 	// old reverse fixture/exit order, then compact the surviving slots just once.
 	uint32_t first = shapes.size();
+	bool live_change = false;
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		if (shapes[i].get_shape() == p_shape) {
+			live_change |= !shapes[i].is_disabled();
 			_destroy_shape_instance(shapes[i]);
 			shapes[i].get_shape()->remove_owner(this);
 			first = (uint32_t)i;
@@ -256,12 +258,13 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 	if (space != nullptr && first < write) {
 		space->refresh_shape_indices(this);
 	}
-	_finish_shape_mutation();
+	_finish_shape_mutation(live_change);
 }
 
 void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	ERR_FAIL_INDEX(p_index, (int32_t)shapes.size());
 	Box3DShapeInstance3D& instance = shapes[p_index];
+	const bool live_change = !instance.is_disabled();
 	_destroy_shape_instance(instance);
 	if (Box3DShapeImpl3D* shape = instance.get_shape()) {
 		shape->remove_owner(this);
@@ -273,7 +276,7 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	if (space != nullptr && p_index < (int32_t)shapes.size()) {
 		space->refresh_shape_indices(this);
 	}
-	_finish_shape_mutation();
+	_finish_shape_mutation(live_change);
 }
 
 void Box3DShapedObjectImpl3D::set_collision_layer(uint32_t p_layer) {
@@ -316,12 +319,17 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 	if (has_body_id()) {
 		_create_shape_instance(instance);
 	}
-	_finish_shape_mutation();
+	_finish_shape_mutation(!instance.is_disabled());
 }
 
 void Box3DShapedObjectImpl3D::clear_shapes() {
+	if (shapes.is_empty()) {
+		return;
+	}
+	bool live_change = false;
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		Box3DShapeInstance3D& instance = shapes[i];
+		live_change |= !instance.is_disabled();
 		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
 			shape->remove_owner(this);
@@ -329,7 +337,7 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 	}
 	shapes.clear();
 	shape_slots.reset();
-	_finish_shape_mutation();
+	_finish_shape_mutation(live_change);
 }
 
 void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_shape) {
@@ -342,6 +350,7 @@ void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_s
 
 void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape) {
 	bool changed = false;
+	bool live_change = false;
 	for (auto& instance : shapes) {
 		if (instance.get_shape() != p_shape) {
 			continue;
@@ -350,9 +359,10 @@ void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape
 			_create_shape_instance(instance);
 		}
 		changed = true;
+		live_change |= !instance.is_disabled();
 	}
 	if (changed) {
-		_finish_shape_mutation();
+		_finish_shape_mutation(live_change);
 	}
 }
 
@@ -431,8 +441,8 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 	if (instance.has_shape_id()) {
 		_destroy_shape_instance(instance);
 		_create_shape_instance(instance);
-		_finish_shape_mutation();
 	}
+	_finish_shape_mutation(!instance.is_disabled());
 }
 
 bool Box3DShapedObjectImpl3D::is_shape_disabled(int32_t p_index) const {
@@ -452,7 +462,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	} else if (has_body_id()) {
 		_create_shape_instance(instance);
 	}
-	_finish_shape_mutation();
+	_finish_shape_mutation(true);
 }
 
 void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
@@ -490,7 +500,7 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 	_finish_shape_mutation();
 }
 
-void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
+void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_shape_edit) {
 	invalidate_contact_reports();
 	if (!has_body_id()) {
 		return;
@@ -499,6 +509,9 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation() {
 	// mass properties must be current before the next Godot query, not next tick.
 	b3Body_ApplyMassFromShapes(body_id);
 	_apply_mass_overrides();
+	if (p_shape_edit) {
+		_on_shape_edit();
+	}
 }
 
 void Box3DShapedObjectImpl3D::invalidate_contact_reports() {

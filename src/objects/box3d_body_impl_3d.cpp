@@ -15,6 +15,9 @@ Box3DBodyImpl3D::~Box3DBodyImpl3D() {
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}
+	if (contact_step_index != UINT32_MAX) {
+		get_space()->remove_contact_refresh(this);
+	}
 	while (!joints.is_empty()) {
 		(*joints.begin())->remove_body(this);
 	}
@@ -42,6 +45,9 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	pending_callback_link.remove_from_list();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
+	}
+	if (contact_step_index != UINT32_MAX) {
+		get_space()->remove_contact_refresh(this);
 	}
 	environment_link.remove_from_list();
 	Box3DShapedObjectImpl3D::set_space(p_space);
@@ -806,6 +812,13 @@ void Box3DBodyImpl3D::set_max_contacts_reported(int32_t p_count) {
 		if (get_space() != nullptr) {
 			get_space()->update_contact_reporting(this);
 		}
+	}
+}
+
+void Box3DBodyImpl3D::invalidate_contacts() {
+	contact_snapshot_valid = false;
+	if (max_contacts_reported > 0 && get_space() != nullptr) {
+		get_space()->queue_contact_refresh(this);
 	}
 }
 

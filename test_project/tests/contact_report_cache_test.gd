@@ -107,6 +107,7 @@ func _run() -> void:
 	body.free()
 	await _ticks(2)
 	await _small_contact_caps()
+	await _reporter_work_lifecycle()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - full friction impulse and sleeping contact-report lifecycle")
 	quit(1 if failures else 0)
 
@@ -135,6 +136,7 @@ func _small_contact_caps() -> void:
 		var body := RigidBody3D.new()
 		body.position = floor_body.position + Vector3(-5 + 5 * mini(index, 2), 0.55, 1.4 if index == 3 else 0.0)
 		body.lock_rotation = true
+		body.max_contacts_reported = 8
 		var collision := CollisionShape3D.new()
 		collision.shape = SphereShape3D.new() if index == 3 else BoxShape3D.new()
 		body.add_child(collision)
@@ -162,5 +164,49 @@ func _small_contact_caps() -> void:
 			_check(state.get_contact_local_position(contact).is_equal_approx(expected.point)
 				and state.get_contact_local_normal(contact).is_equal_approx(expected.normal)
 				and state.get_contact_impulse(contact).is_equal_approx(expected.impulse), "truncation preserves the selected points and impulse shares")
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 64)
+	var lifted := bodies[0]
+	var lifted_state := PhysicsServer3D.body_get_direct_state(lifted.get_rid())
+	_check(lifted_state.get_contact_count() > 0, "final sleep retains the reporter's last contact snapshot")
+	lifted.apply_central_impulse(Vector3.UP * 3)
+	await _ticks(8)
+	_check(lifted_state.get_contact_count() == 0, "an impulse wake retires the old sleeping snapshot")
+	var contains_lifted := false
+	for contact in state.get_contact_count(): contains_lifted = contains_lifted or state.get_contact_collider(contact) == lifted.get_rid()
+	_check(not contains_lifted and state.get_contact_count() > 0, "static reporters track moving endpoints while other bodies sleep")
 	for body in bodies: body.free()
 	floor_body.free()
+
+
+func _reporter_work_lifecycle() -> void:
+	var space := PhysicsServer3D.space_create()
+	PhysicsServer3D.space_set_active(space, true)
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.25)
+	var bodies: Array[RID] = []
+	for index in 4:
+		var body := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_add_shape(body, shape)
+		PhysicsServer3D.body_set_collision_layer(body, 0)
+		PhysicsServer3D.body_set_collision_mask(body, 0)
+		PhysicsServer3D.body_set_max_contacts_reported(body, 1)
+		PhysicsServer3D.body_set_space(body, space)
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+		bodies.append(body)
+	await _ticks()
+	for body in bodies: PhysicsServer3D.body_set_max_contacts_reported(body, 2)
+	# Pending refreshes must not keep pointers to freed or transferred bodies.
+	PhysicsServer3D.free_rid(bodies.pop_back())
+	PhysicsServer3D.body_set_space(bodies[0], root.world_3d.space)
+	PhysicsServer3D.body_set_max_contacts_reported(bodies[1], 0)
+	PhysicsServer3D.free_rid(space)
+	for body in bodies:
+		PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		PhysicsServer3D.body_set_max_contacts_reported(body, 2)
+	await _ticks()
+	for body in bodies:
+		var state := PhysicsServer3D.body_get_direct_state(body)
+		_check(state.sleeping and state.get_contact_count() == 0, "surviving reporters reattach quietly after queued space teardown")
+		PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
+	await _ticks(2)

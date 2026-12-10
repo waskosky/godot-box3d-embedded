@@ -16,9 +16,8 @@ b3JointId Box3DPinJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyId p
 	def.base.bodyIdB = p_body_b;
 	def.base.localFrameA = p_local_frame_a;
 	def.base.localFrameB = p_local_frame_b;
-	def.enableSpring = true;
-	def.hertz = (float)bias * 30.0f;
-	def.dampingRatio = (float)damping;
+	// The optional spherical spring aligns rotations, not the positional anchor.
+	// A Godot pin must leave all three relative angular degrees of freedom free.
 	return b3CreateSphericalJoint(p_world_id, &def);
 }
 
@@ -42,17 +41,11 @@ void Box3DPinJointImpl3D::set_param(Param p_param, real_t p_value) {
 	switch (p_param) {
 		case PhysicsServer3D::PIN_JOINT_DAMPING:
 			damping = p_value;
-			if (has_joint_id()) {
-				b3SphericalJoint_SetSpringDampingRatio(get_joint_id(), (float)damping);
-				_wake_bodies();
-			}
+			WARN_PRINT_ONCE("Box3D: PinJoint3D's DAMPING parameter has no direct Box3D equivalent and is ignored.");
 			break;
 		case PhysicsServer3D::PIN_JOINT_BIAS:
 			bias = p_value;
-			if (has_joint_id()) {
-				b3SphericalJoint_SetSpringHertz(get_joint_id(), (float)bias * 30.0f);
-				_wake_bodies();
-			}
+			WARN_PRINT_ONCE("Box3D: PinJoint3D's BIAS parameter has no direct Box3D equivalent and is ignored.");
 			break;
 		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
 			impulse_clamp = p_value;

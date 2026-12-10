@@ -176,9 +176,27 @@ void Box3DSpace3D::update_body_callbacks(Box3DBodyImpl3D* p_body) {
 void Box3DSpace3D::update_contact_reporting(Box3DBodyImpl3D* p_body) {
 	if (p_body->get_max_contacts_reported() > 0) {
 		contact_reporters.insert(p_body);
+		p_body->invalidate_contacts();
 	} else {
 		contact_reporters.erase(p_body);
+		if (p_body->contact_step_index != UINT32_MAX) {
+			remove_contact_refresh(p_body);
+		}
 	}
+}
+
+void Box3DSpace3D::queue_contact_refresh(Box3DBodyImpl3D* p_body) {
+	if (p_body->contact_step_index == UINT32_MAX) {
+		p_body->contact_step_index = contact_step_bodies.size();
+		contact_step_bodies.push_back(p_body);
+	}
+}
+
+void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
+	const uint32_t index = p_body->contact_step_index;
+	contact_step_bodies[contact_step_bodies.size() - 1]->contact_step_index = index;
+	contact_step_bodies.remove_at_unordered(index);
+	p_body->contact_step_index = UINT32_MAX;
 }
 
 void Box3DSpace3D::update_surface_velocity(Box3DBodyImpl3D* p_body) {
@@ -200,6 +218,9 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	if (p_body->contact_step_index != UINT32_MAX) {
+		remove_contact_refresh(p_body);
+	}
 	constant_load_bodies.erase(p_body);
 	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
 		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
@@ -444,11 +465,28 @@ void Box3DSpace3D::step(float p_step) {
 	_pull_body_events();
 	_pull_sensor_events();
 
-	// Manifold pointers are transient. Snapshot them only for bodies that requested reports.
-	for (Box3DBodyImpl3D* body : contact_reporters) {
-		body->refresh_contacts();
-	}
+	_refresh_contacts();
+}
 
+void Box3DSpace3D::_refresh_contacts() {
+	if (refreshed_contact_revision != contact_report_revision) {
+		// External geometry/filter/lifecycle changes can invalidate sleeping pairs.
+		// Retain the conservative full pass, but only on an actual invalidation.
+		for (Box3DBodyImpl3D* body : contact_reporters) {
+			queue_contact_refresh(body);
+		}
+		refreshed_contact_revision = contact_report_revision;
+	}
+	for (uint32_t i = 0; i < contact_step_bodies.size();) {
+		Box3DBodyImpl3D* body = contact_step_bodies[i];
+		body->refresh_contacts(); // Copy transient manifolds, including final sleep.
+		if (body->contact_snapshot_sleeping) {
+			remove_contact_refresh(body);
+		} else {
+			// Static and kinematic reporters also need current moving-endpoint data.
+			++i;
+		}
+	}
 }
 
 Box3DSpace3D::AreaOverrides Box3DSpace3D::compute_area_overrides(Box3DBodyImpl3D* p_body) const {
