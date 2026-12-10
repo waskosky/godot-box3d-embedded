@@ -196,7 +196,7 @@ static templates do not contain these changes.
 
 ## Joint RID state, motor lifetime, and bounded contact reporting
 
-The advancing source keeps the collision-exclusion setting on a joint RID
+The joint-state update keeps the collision-exclusion setting on a joint RID
 before construction, across pin/hinge/slider replacement, and after explicit
 clear. Clear removes the live constraint/exclusion; a subsequent make applies
 the retained policy to the new endpoints. Type-specific parameters are not

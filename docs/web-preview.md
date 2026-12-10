@@ -38,7 +38,7 @@ matching binaries; older templates do not contain it.
 The migration is on `integration/next` only. It is not part of the reviewed
 baseline, published previews, device acceptance or a performance comparison.
 
-## Advancing candidate: joint state and dormant work
+## Qualified downstream runtime: joint state and dormant work
 
 Clean [source `d733503`](https://github.com/waskosky/godot-box3d-embedded/commit/d733503fc46a717a4388acb8bb7b4f157ba5da52)
 contains the [joint RID, motor-lifetime and bounded contact-report changes](physics-readiness.md#joint-rid-state-motor-lifetime-and-bounded-contact-reporting),
@@ -48,15 +48,12 @@ after disable/edit/enable and native rebuild, and a bounded contact report.
 These extend existing cases rather than add a separate workload matrix.
 
 - [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365225):
-  Linux, Windows, minimum Godot, UBSan runtime and sanitizer compilation passed.
-  Linux and UBSan passed all 69 headless regressions and 806 native CCD controls.
-  Hosted universal macOS and runtime ASan jobs did not acquire runners; GitHub
-  reported macOS ARM64 capacity constraints, and neither job executed tests.
-  The single failed-job-only retry (attempt 2, 2026-12-09) ended the same way,
-  before either job ran any steps. Keep the prior reviewed `main` and
-  preview 8; local Intel macOS checks do not replace these jobs. Defer until
-  suitable runner capacity is available. Keep the matching Web artifacts;
-  neither the successful checks nor the Web builds need repeating for this gap.
+  all seven checks passed: Linux, Windows, universal macOS, minimum Godot,
+  ASan/UBSan runtime and sanitizer compilation. Universal macOS and ASan
+  passed all 69 headless regressions and 806 native CCD controls. The first
+  two attempts for those jobs did not acquire runners. After runner capacity
+  returned, attempt 3 ran only the two missing jobs on the same source and
+  retained the prior passes. The matching Web artifacts did not need rebuilding.
 - [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48395365078):
   all 32 Chromium smoke checks and packaging passed. The package's source,
   maintained native pin, both side modules and three template/manifest entries
@@ -78,8 +75,8 @@ Archive SHA-256 values:
 Retain the static bundle, build/export receipts and browser reports together.
 This is desktop Web functional evidence, not Web performance, whole-process
 memory, physical-device or production certification. The native A/B results
-are not browser speedups. Downstream `main`, published previews, upstream PRs
-and consumer deployments are unchanged by this development record.
+are not browser speedups. This source is the reviewed downstream `main`
+baseline. Published previews, upstream PRs and consumer deployments are unchanged.
 
 ## Qualified downstream runtime: joint exclusions and live edits
 
