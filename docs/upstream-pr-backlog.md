@@ -2,6 +2,7 @@
 
 Last reviewed: 2026-12-05. PR work is paused by user request.
 This is a short decision log, not an implementation queue or a promise to submit.
+Downstream evidence updated 2026-12-10; upstream state has not been rechecked.
 
 ## Submission policy and current state
 
@@ -69,6 +70,11 @@ Status: possible separate follow-up; needs an upstream applicability review.
 
 - Inputs: `b42307e` and `835e999`. Restrict per-step traversal to relevant
   bodies while retaining a dense path when many bodies have work.
+- Downstream `ae346aa` further separates persistent loads from one-shot work,
+  selecting the smaller of load holders and native awake membership. The
+  [bounded native comparison and memory tradeoff](physics-readiness.md#partial-inertia-and-dormant-persistent-loads)
+  support a sleeping-load improvement, not an active-body or Web speedup.
+  This version needs the native enumeration prerequisite in candidate 2.
 - After resumption: check dependencies and overlap with upstream, then preserve
   persistent-force waking, kinematic targets, environment changes and lifecycle
   behavior in an isolated patch with focused coverage.
@@ -128,6 +134,13 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The downstream partial-inertia correction `ed6aec2` clears cross-axis terms
+touching explicitly overridden axes while retaining the automatic submatrix.
+Small positive overrides previously produced invalid inertia and suppressed
+torque response. Existing regression and browser cases cover the correction;
+see [behavior and qualification](physics-readiness.md#partial-inertia-and-dormant-persistent-loads).
+Upstream applicability has not been reviewed and no PR is being prepared.
+
 The downstream [CCD/query/lifecycle follow-up](ccd-and-query-corrections.md)
 implements two possible adapter contributions: collision-exception query/teardown
 correctness and inverted slider/hinge limit semantics. Sensor-only report-cache
@@ -147,8 +160,9 @@ implements three further confirmed gaps: replace-combine gravity composition,
 static surface response and full friction-impulse reporting. Conservative sleeping
 report reuse has a bounded native A/B. Keep these as separately reviewable future
 candidate groups, with their native prerequisites and qualification limits;
-extraction and upstream work remain paused. The small persistent-load change has
-no measured win and is not a performance submission candidate.
+extraction and upstream work remain paused. The earlier small persistent-load
+sum/check tweak has no measured win on its own. The later awake-selection change
+and its separate evidence are recorded under candidate 3.
 
 - Contact-query hull reuse already has [PR #51](https://github.com/bearlikelion/godot-box3d/pull/51);
   it is not another submission candidate.

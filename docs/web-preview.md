@@ -12,6 +12,59 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Partial inertia and dormant persistent loads
+
+Two frozen runtime snapshots contain the [partial-inertia correction and
+persistent-load traversal change](physics-readiness.md#partial-inertia-and-dormant-persistent-loads):
+reviewed baseline [`ae346aa`](https://github.com/waskosky/godot-box3d-embedded/commit/ae346aa40b8895338d88c6def7f49e9d78ef7b50)
+retains native `c10c0ac`, while integration
+[`14e3fcf`](https://github.com/waskosky/godot-box3d-embedded/commit/14e3fcfef3109de0856a050cd2d5750ab8d220d9)
+retains native `0b89558`. The native API migration remains integration-only.
+Both branches passed affected local regressions and all 31 non-render smoke
+checks on Intel macOS/Godot 4.7. Earlier preview binaries do not contain these
+changes; no release or consumer deployment was changed.
+
+Qualification status on 2026-12-10 at 16:25 UTC:
+
+| Snapshot | Native matrix | Ordinary Release Web | Fresh static Web |
+| --- | --- | --- | --- |
+| `main` / `ae346aa` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589663015) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662659) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589688406) |
+| `integration/next` / `14e3fcf` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662839) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662727) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589695527) |
+
+Linux, minimum-Godot and UBSan runtime checks passed on both branches: each job
+passed all 69 baseline / 70 integration headless tests and 806 native CCD
+controls. Sanitizer compilation also passed. Windows, ASan runtime and universal
+macOS remain pending; some jobs have not acquired runners. The existing runs are
+left in progress, not retried or represented as a fully green native matrix.
+
+Both ordinary Web builds passed all 32 checks without errors in Chromium
+159.0.8154.6 with Playwright 1.65.2. The packages' clean source/pin receipts,
+checksums, both side modules and all three template/manifest entries were
+independently verified. Both captures show the scene.
+
+Ordinary Web archive SHA-256 values:
+
+- `main`: `c92e6a5debcd6a50c7711caff67c80a6ca3db4965880d4205a32da3f9cb30052`
+- `integration/next`: `fac0687bd41199852b8e627cc7e3e2b76bd5399ff86ea4bde2b408db75a0222f`
+
+Each snapshot's fresh static Debug/Release hosts passed all 32 checks in Chromium
+159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, headed software GL). Both
+Release workloads on each branch passed six cleanup cycles with stable tracked
+node/resource counts and no reported errors. All six archived entries, nine
+build inputs, fixture hashes and actual exported Wasm match their receipts;
+neither static export has a side module.
+
+Static Web archive SHA-256 values:
+
+- `main`: `0e484e0c28faedb4685c8e7483ea0fe222e2b6cf0d2460e4edfbffda7dc3a9e6`
+- `integration/next`: `1394f5531fb653eb4c3dffd8aa6abf43c987cdb17336cd7f3f2a1242d934bdf3`
+
+The static Release captures show the scene; the integration Firefox capture
+still shows the previously recorded glyph artifacts. Retain matching bundles,
+receipts and browser reports together. This is desktop functional qualification, not visual/glyph,
+WebKit/Safari, physical-device, sustained whole-memory or hardware-performance
+acceptance. The separate native timing/memory diagnostic is not a Web speedup.
+
 ## Baseline correction: wake after live axis-lock edits
 
 Clean [runtime source `554e94e`](https://github.com/waskosky/godot-box3d-embedded/commit/554e94e12ddc34c4a06a3151bfa21f9c5d493585)
