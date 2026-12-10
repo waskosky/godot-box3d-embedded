@@ -221,6 +221,7 @@ protected:
 	float _get_shape_restitution() const override { return (float)bounce; }
 
 	void _apply_mass_overrides() override;
+	void _on_shape_edit() override { set_sleeping(false); }
 
 private:
 	void _queue_pre_step();

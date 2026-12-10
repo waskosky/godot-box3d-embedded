@@ -15,6 +15,7 @@ func _run() -> void:
 	await _test_shape_attachment_mutations()
 	_test_compound_mass_before_step()
 	await _test_free_attached_shape_rid()
+	await _test_live_shape_wake()
 
 	if failures == 0:
 		print("RESULT: PASS - shared shape lifecycle is safe and live")
@@ -188,6 +189,67 @@ func _test_free_attached_shape_rid() -> void:
 	PhysicsServer3D.free_rid(survivor)
 	_check(PhysicsServer3D.body_get_shape_count(body) == 0, "freeing an attached shape removes every reference")
 	PhysicsServer3D.free_rid(body)
+
+
+func _test_live_shape_wake() -> void:
+	var fixtures: Array[Dictionary] = []
+	var shared := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shared, Vector3.ONE * 0.5)
+	for mode in [PhysicsServer3D.BODY_MODE_RIGID, PhysicsServer3D.BODY_MODE_RIGID_LINEAR]:
+		for operation in ["resize", "move", "disable", "enable", "replace", "add", "remove", "clear", "free_shape"]:
+			var body := PhysicsServer3D.body_create()
+			var shape := PhysicsServer3D.box_shape_create()
+			var spare := PhysicsServer3D.sphere_shape_create()
+			PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.5)
+			PhysicsServer3D.shape_set_data(spare, 0.4)
+			PhysicsServer3D.body_set_mode(body, mode)
+			PhysicsServer3D.body_set_collision_layer(body, 0)
+			PhysicsServer3D.body_set_collision_mask(body, 0)
+			PhysicsServer3D.body_add_shape(body, shape, Transform3D.IDENTITY, operation == "enable")
+			PhysicsServer3D.body_add_shape(body, spare, Transform3D.IDENTITY, true)
+			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, 10, 0)))
+			PhysicsServer3D.body_set_space(body, root.world_3d.space)
+			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+			# No-op and disabled-fixture edits must not wake an unrelated sleeper.
+			PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D.IDENTITY)
+			PhysicsServer3D.body_set_shape(body, 0, shape)
+			PhysicsServer3D.body_set_shape_disabled(body, 0, operation == "enable")
+			PhysicsServer3D.body_set_shape_transform(body, 1, Transform3D(Basis(), Vector3.RIGHT))
+			PhysicsServer3D.shape_set_data(spare, 0.6)
+			PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+			PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3.ONE)
+			_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "no-op/disabled edits and mass-only refresh remain quiet")
+			match operation:
+				"resize": PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.75)
+				"move": PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D(Basis(), Vector3.RIGHT))
+				"disable": PhysicsServer3D.body_set_shape_disabled(body, 0, true)
+				"enable": PhysicsServer3D.body_set_shape_disabled(body, 0, false)
+				"replace": PhysicsServer3D.body_set_shape(body, 0, spare)
+				"add": PhysicsServer3D.body_add_shape(body, spare)
+				"remove": PhysicsServer3D.body_remove_shape(body, 0)
+				"clear": PhysicsServer3D.body_clear_shapes(body)
+				"free_shape": PhysicsServer3D.free_rid(shape)
+			_check(not PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "live shape edit wakes rigid owner: " + operation)
+			fixtures.append({"body":body, "shape":shape, "spare":spare, "freed":operation == "free_shape"})
+		# One resource shared by two distinct sleeping rigid owners.
+		var owner := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_mode(owner, mode)
+		PhysicsServer3D.body_set_collision_layer(owner, 0)
+		PhysicsServer3D.body_set_collision_mask(owner, 0)
+		PhysicsServer3D.body_add_shape(owner, shared)
+		PhysicsServer3D.body_set_space(owner, root.world_3d.space)
+		PhysicsServer3D.body_set_state(owner, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+		fixtures.append({"body":owner})
+	PhysicsServer3D.shape_set_data(shared, Vector3.ONE * 0.75)
+	for tick in 4: await physics_frame
+	for fixture in fixtures:
+		var velocity: Vector3 = PhysicsServer3D.body_get_state(fixture.body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		_check(velocity.y < -0.1, "gravity resumes after topology/shared-resource edit without an explicit wake")
+		PhysicsServer3D.free_rid(fixture.body)
+		if fixture.has("shape"):
+			if not fixture.freed: PhysicsServer3D.free_rid(fixture.shape)
+			PhysicsServer3D.free_rid(fixture.spare)
+	PhysicsServer3D.free_rid(shared)
 
 
 func _make_static_body(position: Vector3, shape: Shape3D) -> StaticBody3D:
