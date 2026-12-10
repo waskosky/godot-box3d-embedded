@@ -205,7 +205,7 @@ joints rebuild when their endpoints share a space, or a world-anchored body move
 spaces. Deleting an endpoint invalidates the joint until it is explicitly rebound;
 it does not silently replace a deleted body with the world.
 
-On advancing `integration/next`, a direct-server joint RID retains its generic
+In the reviewed development baseline, a direct-server joint RID retains its generic
 collision-exclusion setting across pin/hinge/slider replacement and explicit
 clear. Clear still removes the live constraint and exclusion; rebinding applies
 the policy to the new endpoints. Empty RIDs can retain the setting before their
