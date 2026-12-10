@@ -33,10 +33,18 @@ matching binaries; older templates do not contain it.
   entries match the package. Archive SHA-256:
   `4cfeb7b869e7d61b65c80f93e09a618bd400f08f2d7983f3cccd1c2b35cc3bd7`.
 - [Fresh static worker-main build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48449329190):
-  in progress. Native or ordinary Web passes do not qualify this profile.
+  newly linked Debug and Release hosts passed all 32 checks in headed
+  Chromium 159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, software GL).
+  Both Release browsers passed six cleanup cycles with stable post-warm-up
+  node/resource counts and no reported errors. The build, fixture and export
+  receipts match the archived templates and actual Wasm; neither export has
+  a side module. Both Release captures show the scene. Archive SHA-256:
+  `6c7b864878fd8e74a0111cb6438a1f6f102392a57cbfaabfb9bba59324a09247`.
 
-The migration is on `integration/next` only. It is not part of the reviewed
-baseline, published previews, device acceptance or a performance comparison.
+Retain the static archive, build/export receipts and browser results together.
+The migration is on `integration/next` only. These are desktop functional
+results, not hardware timing, visual acceptance or device qualification. The
+reviewed baseline and published previews do not contain the migration.
 
 ## Qualified downstream runtime: joint state and dormant work
 
