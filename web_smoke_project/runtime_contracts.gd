@@ -621,6 +621,14 @@ func _moving_mesh_contract() -> void:
 
 
 func _transform_wake_contract() -> void:
+	var suspended := RigidBody3D.new()
+	suspended.position = Vector3(0, 10, -20)
+	suspended.collision_layer = 0
+	suspended.collision_mask = 0
+	suspended.axis_lock_linear_y = true
+	suspended.add_child(_box(Vector3.ONE))
+	add_child(suspended)
+	suspended.sleeping = true
 	var floor_body := StaticBody3D.new()
 	floor_body.position = Vector3(0, -0.5, -20)
 	floor_body.collision_layer = 512
@@ -645,9 +653,15 @@ func _transform_wake_contract() -> void:
 	var raised_y: float = brick.global_position.y + 2.0
 	brick.global_position.y = raised_y
 	brick.force_update_transform()
+	suspended.axis_lock_linear_y = true
+	var lock_noop_asleep: bool = PhysicsServer3D.body_get_state(suspended.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+	suspended.axis_lock_linear_y = false
+	var unlock_awake: bool = not PhysicsServer3D.body_get_state(suspended.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
 	for tick in 20:
 		await get_tree().physics_frame
 	transform_wake_ok = asleep and stayed_asleep and brick.global_position.y < raised_y - 0.15 and brick.linear_velocity.y < -0.5
+	transform_wake_ok = transform_wake_ok and lock_noop_asleep and unlock_awake and suspended.position.y < 9.8 and suspended.linear_velocity.y < -0.5
+	suspended.queue_free()
 	brick.queue_free()
 	floor_body.queue_free()
 

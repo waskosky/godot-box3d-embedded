@@ -54,9 +54,53 @@ func _run() -> void:
 		await physics_frame
 	_check(lifted.global_position.y < raised_y - 0.2 and lifted.linear_velocity.y < -0.5,
 			"the lifted body fell under gravity without an explicit wake")
+	await _check_axis_lock_wake()
 	if failures == 0:
-		print("RESULT: PASS - changed rigid-body poses wake sleepers; identical writes leave them asleep")
+		print("RESULT: PASS - changed rigid-body poses and axis locks wake sleepers; identical writes leave them asleep")
 	quit(1 if failures > 0 else 0)
+
+
+func _check_axis_lock_wake() -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.5)
+	var released: Array[RID] = []
+	for mode in [PhysicsServer3D.BODY_MODE_RIGID, PhysicsServer3D.BODY_MODE_RIGID_LINEAR]:
+		for attached in [false, true]:
+			var body := PhysicsServer3D.body_create()
+			PhysicsServer3D.body_set_mode(body, mode)
+			PhysicsServer3D.body_add_shape(body, shape)
+			PhysicsServer3D.body_set_collision_layer(body, 0)
+			PhysicsServer3D.body_set_collision_mask(body, 0)
+			PhysicsServer3D.body_set_state(body, TRANSFORM, Transform3D(Basis.IDENTITY, Vector3(0, 10, 0)))
+			if attached: PhysicsServer3D.body_set_space(body, root.world_3d.space)
+			for axis in [1, 2, 4, 8, 16, 32]:
+				PhysicsServer3D.body_set_axis_lock(body, axis, true)
+				PhysicsServer3D.body_set_state(body, SLEEPING, true)
+				PhysicsServer3D.body_set_axis_lock(body, axis, true)
+				_check(PhysicsServer3D.body_get_state(body, SLEEPING), "identical enabled lock leaves sleeper asleep: %s/%s/%s" % [mode, attached, axis])
+				PhysicsServer3D.body_set_axis_lock(body, axis, false)
+				_check(not PhysicsServer3D.body_get_state(body, SLEEPING), "unlock wakes attached or detached rigid body: %s/%s/%s" % [mode, attached, axis])
+				PhysicsServer3D.body_set_state(body, SLEEPING, true)
+				PhysicsServer3D.body_set_axis_lock(body, axis, false)
+				_check(PhysicsServer3D.body_get_state(body, SLEEPING), "identical disabled lock leaves sleeper asleep: %s/%s/%s" % [mode, attached, axis])
+				PhysicsServer3D.body_set_axis_lock(body, axis, true)
+				_check(not PhysicsServer3D.body_get_state(body, SLEEPING), "new lock wakes rigid body: %s/%s/%s" % [mode, attached, axis])
+				PhysicsServer3D.body_set_axis_lock(body, axis, false)
+			# Attaching a body after a detached edit must not restore stale sleep.
+			if not attached:
+				PhysicsServer3D.body_set_space(body, root.world_3d.space)
+				_check(not PhysicsServer3D.body_get_state(body, SLEEPING), "detached lock edit survives attachment")
+			PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_LINEAR_Y, true)
+			PhysicsServer3D.body_set_state(body, SLEEPING, true)
+			PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_LINEAR_Y, false)
+			released.append(body)
+	for tick in 20: await physics_frame
+	for body in released:
+		var pose: Transform3D = PhysicsServer3D.body_get_state(body, TRANSFORM)
+		var velocity: Vector3 = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		_check(pose.origin.y < 9.8 and velocity.y < -0.5, "unlocking Y resumes gravity without an explicit wake")
+		PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
 
 
 func _add_box(body: PhysicsBody3D, size: Vector3) -> void:

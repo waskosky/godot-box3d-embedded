@@ -577,6 +577,9 @@ void Box3DBodyImpl3D::set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_loc
 		_project_commanded_velocities();
 		_rebuild_motion_lock_joint();
 	}
+	// A live constraint edit must be solved even if the body had settled.
+	// This also updates the cached sleep state of a detached rigid body.
+	set_sleeping(false);
 }
 
 bool Box3DBodyImpl3D::get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const {
