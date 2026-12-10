@@ -197,14 +197,19 @@ independent terrain tiles to be welded automatically.
 
 ## Ignored joint parameters
 
-Godot's joint API exposes parameters Box3D has no equivalent for, including `HingeJoint3D`'s `LIMIT_RELAXATION` and `LIMIT_SOFTNESS`, `PinJoint3D`'s `IMPULSE_CLAMP`, and most of `SliderJoint3D`'s per-axis tuning (Box3D's prismatic joint is a pure 1-DOF slider).
+Godot's joint API exposes parameters Box3D has no direct equivalent for, including `HingeJoint3D`'s `LIMIT_RELAXATION` and `LIMIT_SOFTNESS`, `PinJoint3D`'s `BIAS`, `DAMPING` and `IMPULSE_CLAMP`, and most of `SliderJoint3D`'s per-axis tuning (Box3D's prismatic joint is a pure 1-DOF slider).
 
-Setting one logs a warning and is ignored, rather than silently mapping onto something that behaves differently.
+Changed unsupported values are retained for round-tripping, with a warning once
+per call site, but do not change the native solver. Pin joints use native positional defaults
+and leave relative rotation free. Earlier fork binaries incorrectly mapped pin
+bias/damping onto an angular spring that resisted rotation; use matching new
+artifacts for this correction. The native positional tuning API is not an exact
+mapping of Godot's parameters, so it is not substituted speculatively.
 
 Supported live joint edits wake the constrained bodies, including motor reversal,
-limit edits, pin anchors and spring changes. Repeated identical motor, limit,
-spring and anchor writes leave sleeping bodies alone. Setters do not call through native handles destroyed when
-a connected body leaves its space.
+limit edits and pin anchors. Repeated identical motor, limit and anchor writes
+leave sleeping bodies alone. Unsupported pin tuning does not wake bodies. Setters
+do not call through native handles destroyed when a connected body leaves its space.
 
 Pin, hinge and slider joints support one body anchored to the world. Leave either
 Joint3D body NodePath empty; the remaining body is server endpoint A. In direct

@@ -12,6 +12,63 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Pin rotation, live shapes and dormant contact reports
+
+Baseline [`613e269`](https://github.com/waskosky/godot-box3d-embedded/commit/613e2698e4b29d90508ee49774d5b75a19baeee5)
+retains maintained native `c10c0ac`; integration
+[`71d397e`](https://github.com/waskosky/godot-box3d-embedded/commit/71d397ed737fdf93fbe8c4715e8cebb0e7e4087b)
+retains `0b89558`. Both include the [pin/shape/contact-work corrections](physics-readiness.md#pin-rotation-live-shapes-and-dormant-contact-reports)
+and extend existing smoke cases, not the 32-check matrix. The native API migration
+remains integration-only. Local Intel macOS/Godot 4.7 passed 9 baseline / 10
+integration focused checks and all 31 non-render combined smoke checks.
+
+Matching qualification runs (2026-12-10):
+
+| Snapshot | Native matrix | Ordinary Release Web | Fresh static Web |
+| --- | --- | --- | --- |
+| `main` / `613e269` | [Partial; targeted retry running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634019481) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634019584) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634104556) |
+| `integration/next` / `71d397e` | [Partial; targeted retry running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634018938) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634019046) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48634111062) |
+
+On attempt 1, integration's minimum-version job stopped before compilation/tests:
+runner package setup could not locate `ninja-build`. Windows compiled both
+libraries but could not install Godot because `unzip` was absent; no Windows
+runtime tests ran. Universal macOS and ASan jobs on both branches never acquired
+runners or ran any steps; annotations cite hosted/macOS-arm64 capacity.
+
+Main's Linux, minimum-Godot and UBSan runtime jobs passed all 69 headless tests
+and 806 native CCD controls. Integration's Linux and UBSan jobs passed all 70
+tests and 806 controls. Sanitizer compilation passed on both branches. At 20:16
+UTC, one unchanged retry of only the failed/cancelled jobs was started on each
+run (attempt 2), retaining those passes. Results remain pending; do not call this
+a fully green native matrix. Repeated runner-capacity gaps must be deferred
+after this retry. A repeat Windows extraction failure needs an explicit `unzip`
+prerequisite or extraction fallback, not a physics workaround or repeated retries.
+
+Both ordinary Release exports passed all 32 checks in Chromium 159.0.8154.6,
+Playwright 1.65.2, without reported errors. The archive checksums, five binary/
+template receipt entries and clean source/pin identities were independently
+verified. Both screenshots show the scene. Ordinary Web archive SHA-256 values:
+
+- `main`: `b0b5f34ad9f22f128c04efb070b9eb793d9e9c3e130a11c21530f02267d87470`
+- `integration/next`: `1ccfbc668c403b199634d0be206f4c648ef758a8f45e67f7b5a6919df1fdbbfb`
+
+Both fresh static Debug/Release hosts passed all 32 checks without errors in
+Chromium 159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, headed software GL).
+Each Release browser on each branch passed six cleanup cycles with stable tracked
+node/resource counts. Archive checksums, all six archived entries, nine build
+inputs, fixture hashes and actual exported Wasm match their receipts; neither
+static export contains a side module. Static archive SHA-256 values:
+
+- `main`: `1a9219c0cdb42dab4e571a906a0facdb1f9ec0cf3c336d5d2c65f4f154f18214`
+- `integration/next`: `b34bfd18ee4d4e8147004abaea1be625ed15fceab1910216a4174b4c3dbcf068`
+
+Release captures show the scene, with the previously recorded glyph artifacts
+in some integration captures. Keep the bundles, build/export receipts and browser
+reports together. This is desktop functional qualification, not visual/glyph,
+WebKit/Safari, physical-device, whole-memory or hardware-performance acceptance.
+The native diagnostic is not a Web speedup. No release, consumer deployment or
+upstream PR changed; published preview binaries do not contain this batch.
+
 ## Partial inertia and dormant persistent loads
 
 Two frozen runtime snapshots contain the [partial-inertia correction and
@@ -24,23 +81,22 @@ Both branches passed affected local regressions and all 31 non-render smoke
 checks on Intel macOS/Godot 4.7. Earlier preview binaries do not contain these
 changes; no release or consumer deployment was changed.
 
-Qualification status on 2026-12-10 at 16:30 UTC:
+Qualification status on 2026-12-10, including the later runner follow-up:
 
 | Snapshot | Native matrix | Ordinary Release Web | Fresh static Web |
 | --- | --- | --- | --- |
-| `main` / `ae346aa` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589663015) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662659) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589688406) |
-| `integration/next` / `14e3fcf` | [Partial; pending jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662839) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662727) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589695527) |
+| `main` / `ae346aa` | [Partial; runner gap](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589663015) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662659) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589688406) |
+| `integration/next` / `14e3fcf` | [Partial; runner gaps](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662839) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589662727) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48589695527) |
 
 Linux, Windows, minimum-Godot and UBSan runtime checks passed on both branches: each job
 passed all 69 baseline / 70 integration headless tests and 806 native CCD
-controls. Sanitizer compilation also passed. ASan runtime and universal macOS
-remain unqualified. On attempt 1, neither universal macOS job nor integration's
-ASan job acquired a runner; GitHub reports hosted-runner capacity constraints.
-Integration's two missing jobs have one targeted retry in progress (attempt 2),
-retaining the other passes. Do not repeat that capacity retry if it fails again.
-Main's ASan job is still running; GitHub rejected the cancelled macOS job's retry
-while that run is active, so main's one targeted retry has not started. This is
-not a fully green native matrix. The passing Web artifacts need no rebuild.
+controls. Sanitizer compilation also passed. In the later follow-up, main's
+ASan runtime passed the same 69 tests and 806 controls. Its universal macOS job
+never acquired a runner. Integration's universal macOS/ASan jobs never acquired
+runners on attempt 1 or the single targeted retry (attempt 2); annotations cite
+hosted/macOS-arm64 capacity. Those gaps are deferred, not a fully green native
+matrix or an observed physics failure. No more capacity retries or Web rebuilds
+are warranted for this older snapshot while qualifying a newer runtime.
 
 Both ordinary Web builds passed all 32 checks without errors in Chromium
 159.0.8154.6 with Playwright 1.65.2. The packages' clean source/pin receipts,
