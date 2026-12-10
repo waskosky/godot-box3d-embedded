@@ -120,6 +120,20 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Live axis-lock edits
+
+Changing an axis-lock flag wakes a sleeping rigid or rigid-linear body, including
+its cached state while detached from a space. An identical write leaves it
+asleep. Unlocking a suspended body therefore resumes gravity without a separate
+wake call. Static/kinematic bodies and quiet teardown/space transfer retain their
+existing sleep handling.
+
+The existing pose-wake regression also checks enabling and disabling all six
+flags, no-op writes, detached edits and the resulting fall. The combined browser
+fixture reuses its wake check for the same suspended-body case. This correction
+does not change the native dependency or migrate the reviewed baseline's axis-lock
+implementation; the advancing constraint mapping is documented separately.
+
 ## Live mode, motion query, and material changes
 
 - Freezing a moving rigid body in kinematic mode clears its live linear and

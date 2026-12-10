@@ -21,6 +21,9 @@ and SCons compile the same native source without an adapter overlay.
 - A rigid body's linear locks constrain its center of mass against a shared,
   world-aligned anchor. Pose or center-of-mass edits establish a new anchor;
   locks are rebuilt on space or mode changes, and released with the body.
+  Live flag edits update an existing constraint in place: continuously locked
+  coordinates retain their anchors, and only newly enabled axes capture their
+  current coordinates. Releasing and re-enabling an axis captures a new anchor.
 - Fully locked rotation and rigid-linear mode use native fixed rotation.
   Effective inverse inertia is zero while locked, but the physical tensor
   remains available for unlock. No helper joint is needed for this alone.
@@ -37,6 +40,20 @@ projection. Under the existing area gravity regression, the observed
 deflection was about 0.07 mm and stopped growing, with zero locked-axis
 velocity. The test checks a 0.2 mm position bound and no continuing drift.
 Body/world sizes, timesteps and loads still affect constraint error.
+
+The initial migration rebuilt the constraint on every flag change. Resetting
+an unchanged axis to its deflected position accumulated error: toggling an
+unrelated flag for 120 ticks under normal gravity moved a continuously Y-locked
+body about 5.7 mm. With in-place updates it stays within the same approximately
+0.07 mm deflection as the no-edit control. The regression now checks the 0.2 mm
+bound through unrelated linear/angular edits, full/partial rotation-lock changes,
+and capture of newly enabled or re-enabled coordinates. The browser mass/lock
+fixture repeats unrelated edits under gravity within its existing time window.
+
+Real flag changes also wake sleepers, while no-op writes and space-transfer
+cleanup remain quiet. That separate correction is shared with the reviewed
+baseline; it does not require the new native API. In-place edits avoid native
+joint/island bookkeeping, but no general solver-step or Web speedup is claimed.
 
 ## Task ownership and artifacts
 
