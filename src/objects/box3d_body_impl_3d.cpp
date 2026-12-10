@@ -531,6 +531,9 @@ void Box3DBodyImpl3D::set_ccd_enabled(bool p_enabled) {
 }
 
 void Box3DBodyImpl3D::set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_lock) {
+	if (get_axis_lock(p_axis) == p_lock) {
+		return;
+	}
 	switch (p_axis) {
 		case PhysicsServer3D::BODY_AXIS_LINEAR_X:
 			axis_lock_linear_x = p_lock;
@@ -551,9 +554,12 @@ void Box3DBodyImpl3D::set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_loc
 			axis_lock_angular_z = p_lock;
 			break;
 		default:
-			break;
+			return;
 	}
 	apply_axis_locks();
+	// A live constraint edit must be solved even if the body had settled.
+	// This also updates the cached sleep state of a detached rigid body.
+	set_sleeping(false);
 }
 
 bool Box3DBodyImpl3D::get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const {
