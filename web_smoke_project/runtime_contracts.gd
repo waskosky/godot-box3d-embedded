@@ -556,6 +556,17 @@ func _mass_overrides_contract() -> void:
 	var travel := state.transform.origin + state.center_of_mass - start_center
 	mass_overrides_ok = mass_overrides_ok and absf(travel.y) < 0.008 and travel.x > 0.1
 	mass_overrides_ok = mass_overrides_ok and absf(state.angular_velocity.z) < 0.003 and absf(state.angular_velocity.x) > 0.1
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.0)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_CAN_SLEEP, false)
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+	var anchor := state.transform.origin + state.center_of_mass
+	for tick in 96:
+		PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_LINEAR_X, tick % 2 == 0)
+		PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_ANGULAR_Z, tick % 4 < 2)
+		await get_tree().physics_frame
+	# Repeated unrelated edits must not turn finite Y-lock compliance into drift.
+	mass_overrides_ok = mass_overrides_ok and absf((state.transform.origin + state.center_of_mass).y - anchor.y) < 0.0002
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
 

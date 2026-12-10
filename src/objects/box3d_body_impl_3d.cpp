@@ -569,13 +569,14 @@ void Box3DBodyImpl3D::set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_loc
 	if (!is_body_axis(axis) || get_axis_lock(p_axis) == p_lock) {
 		return;
 	}
+	const int previous_linear_mask = axis_locks & LOCK_ALL_AXES;
 	axis_locks = p_lock ? axis_locks | axis : axis_locks & ~axis;
 	cached_linear_velocity = mask_axes(cached_linear_velocity, axis_locks);
 	cached_angular_velocity = mask_axes(cached_angular_velocity, _angular_lock_mask());
 	if (has_body_id()) {
 		b3Body_SetFixedRotation(body_id, is_rotation_locked());
 		_project_commanded_velocities();
-		_rebuild_motion_lock_joint();
+		_update_motion_lock_joint(previous_linear_mask);
 	}
 	// A live constraint edit must be solved even if the body had settled.
 	// This also updates the cached sleep state of a detached rigid body.
@@ -623,31 +624,56 @@ void Box3DBodyImpl3D::_destroy_motion_lock_joint() {
 
 void Box3DBodyImpl3D::_rebuild_motion_lock_joint() {
 	_destroy_motion_lock_joint();
-	// Kinematic velocities are commanded, not solved; they need no joint.
-	if (mode != PhysicsServer3D::BODY_MODE_RIGID && mode != PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
-		return;
-	}
+	_update_motion_lock_joint(0);
+}
 
+void Box3DBodyImpl3D::_update_motion_lock_joint(int p_previous_linear_mask) {
 	const int linear_mask = axis_locks & LOCK_ALL_AXES;
 	const int angular_mask = _angular_lock_mask();
 	const bool partial_rotation = angular_mask != 0 && angular_mask != LOCK_ALL_AXES;
-	if (linear_mask == 0 && !partial_rotation) {
+	// Kinematic velocities are commanded, not solved; they need no joint.
+	if ((mode != PhysicsServer3D::BODY_MODE_RIGID && mode != PhysicsServer3D::BODY_MODE_RIGID_LINEAR) ||
+			(linear_mask == 0 && !partial_rotation)) {
+		_destroy_motion_lock_joint();
 		return;
 	}
 
-	b3MotionLockJointDef def = b3DefaultMotionLockJointDef();
-	def.base.bodyIdA = get_space()->get_world_anchor_body();
-	def.base.bodyIdB = body_id;
-	def.base.localFrameA.p = b3Body_GetLocalPoint(def.base.bodyIdA, b3Body_GetWorldCenter(body_id));
-	def.base.localFrameB.p = b3Body_GetLocalCenter(body_id);
-	def.base.collideConnected = true;
-	def.lockLinearX = (linear_mask & 1) != 0;
-	def.lockLinearY = (linear_mask & 2) != 0;
-	def.lockLinearZ = (linear_mask & 4) != 0;
-	motion_lock_joint = b3CreateMotionLockJoint(get_space()->get_world_id(), &def);
-	if (partial_rotation && B3_IS_NON_NULL(motion_lock_joint)) {
+	if (B3_IS_NULL(motion_lock_joint)) {
+		b3MotionLockJointDef def = b3DefaultMotionLockJointDef();
+		def.base.bodyIdA = get_space()->get_world_anchor_body();
+		def.base.bodyIdB = body_id;
+		def.base.localFrameA.p = b3Body_GetLocalPoint(def.base.bodyIdA, b3Body_GetWorldCenter(body_id));
+		def.base.localFrameB.p = b3Body_GetLocalCenter(body_id);
+		def.base.collideConnected = true;
+		def.lockLinearX = (linear_mask & 1) != 0;
+		def.lockLinearY = (linear_mask & 2) != 0;
+		def.lockLinearZ = (linear_mask & 4) != 0;
+		motion_lock_joint = b3CreateMotionLockJoint(get_space()->get_world_id(), &def);
+	} else {
+		const int new_axes = linear_mask & ~p_previous_linear_mask;
+		if (new_axes != 0) {
+			// Capture only newly locked coordinates. Resetting the others to the
+			// current center would accumulate solver deflection on every edit.
+			b3Transform frame = b3Joint_GetLocalFrameA(motion_lock_joint);
+			const b3Vec3 center = b3Body_GetLocalPoint(b3Joint_GetBodyA(motion_lock_joint), b3Body_GetWorldCenter(body_id));
+			if (new_axes & 1) {
+				frame.p.x = center.x;
+			}
+			if (new_axes & 2) {
+				frame.p.y = center.y;
+			}
+			if (new_axes & 4) {
+				frame.p.z = center.z;
+			}
+			b3Joint_SetLocalFrameA(motion_lock_joint, frame);
+		}
+		for (int axis = 0; axis < 3; ++axis) {
+			b3MotionLockJoint_EnableLinearLock(motion_lock_joint, axis, (linear_mask & (1 << axis)) != 0);
+		}
+	}
+	if (B3_IS_NON_NULL(motion_lock_joint)) {
 		// Godot locks world velocity components, not a body's local orientation.
-		b3MotionLockJoint_SetAngularVelocityMask(motion_lock_joint, angular_mask);
+		b3MotionLockJoint_SetAngularVelocityMask(motion_lock_joint, partial_rotation ? angular_mask : 0);
 	}
 }
 

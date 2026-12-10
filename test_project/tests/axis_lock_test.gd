@@ -124,12 +124,58 @@ func _ignore_sync(_state: PhysicsDirectBodyState3D) -> void:
 	pass
 
 
+func _check_linear_anchors(space: RID) -> void:
+	var bodies: Array[RID] = []
+	var starts: Array[Vector3] = []
+	for index in 3:
+		var body := _make_body(PhysicsServer3D.BODY_AXIS_LINEAR_Y, Vector3(index * 4, 10, 0))
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.0)
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_CAN_SLEEP, false)
+		PhysicsServer3D.body_set_space(body, space)
+		bodies.append(body)
+		starts.append(_center(body))
+	# Finite solver deflection must not accumulate when another lock changes.
+	# Include full/partial/free rotation transitions without a body mode change.
+	const ANGULAR_MASKS := [0, 4, 7, 3]
+	for tick in 120:
+		var mask: int = ANGULAR_MASKS[tick % ANGULAR_MASKS.size()]
+		for axis in 3:
+			PhysicsServer3D.body_set_axis_lock(bodies[0], AXES[axis + 3], (mask & (1 << axis)) != 0)
+		PhysicsServer3D.body_set_axis_lock(bodies[1], PhysicsServer3D.BODY_AXIS_LINEAR_X, tick % 2 == 0)
+		await physics_frame
+	for index in bodies.size():
+		_check(absf(_center(bodies[index]).y - starts[index].y) < 0.0002, "unrelated lock edits preserve Y anchor: %d / %s" % [index, _center(bodies[index]) - starts[index]])
+
+	var moving := bodies[2]
+	PhysicsServer3D.body_set_state(moving, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3(2, 0, 3))
+	for tick in 12: await physics_frame
+	var lock_at := _center(moving)
+	_check(lock_at.x > starts[2].x + 0.3 and lock_at.z > starts[2].z + 0.4, "unlocked coordinates travel before enabling locks")
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_X, true)
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_Z, true)
+	for tick in 12: await physics_frame
+	_check(_center(moving).distance_to(lock_at) < 0.0002, "newly locked axes capture their current coordinates")
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_X, false)
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_Z, false)
+	PhysicsServer3D.body_set_state(moving, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3(2, 0, -3))
+	for tick in 12: await physics_frame
+	var relock_at := _center(moving)
+	_check(relock_at.x > lock_at.x + 0.3 and relock_at.z < lock_at.z - 0.4, "released axes move independently of the remaining lock")
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_X, true)
+	PhysicsServer3D.body_set_axis_lock(moving, PhysicsServer3D.BODY_AXIS_LINEAR_Z, true)
+	for tick in 12: await physics_frame
+	_check(_center(moving).distance_to(relock_at) < 0.0002, "re-enabled axes use the new coordinates, not stale anchors")
+	_check(absf(_center(moving).y - starts[2].y) < 0.0002, "newly enabled axes do not reanchor the continuously locked axis")
+	for body in bodies: PhysicsServer3D.free_rid(body)
+
+
 func _run() -> void:
 	await physics_frame
 	shape = PhysicsServer3D.box_shape_create()
 	PhysicsServer3D.shape_set_data(shape, Vector3(0.5, 0.7, 0.9))
 	await _check_masks(root.world_3d.space)
 	await _check_edits(root.world_3d.space)
+	await _check_linear_anchors(root.world_3d.space)
 	PhysicsServer3D.free_rid(shape)
 	print("Axis-lock migration: ", "PASS" if failures == 0 else "FAIL")
 	quit(int(failures > 0))

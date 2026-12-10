@@ -236,6 +236,7 @@ private:
 
 	int _angular_lock_mask() const;
 	void _project_commanded_velocities();
+	void _update_motion_lock_joint(int p_previous_linear_mask);
 	void _rebuild_motion_lock_joint();
 	void _destroy_motion_lock_joint();
 
