@@ -317,6 +317,17 @@ func _constant_load_wake_contract() -> void:
 		for tick in 6: await get_tree().physics_frame
 		ok = ok and state.sleeping
 		if operation == 0:
+			state.apply_central_impulse(Vector3(0, 0, 0.01))
+			for tick in 4: await get_tree().physics_frame
+			ok = ok and absf(state.linear_velocity.x - 0.4) < 0.001
+			state.sleeping = true
+			# The transient queue and awake-load traversal must not apply twice.
+			state.apply_central_force(Vector3(-6, 0, 0))
+			await get_tree().physics_frame
+			ok = ok and state.linear_velocity.is_zero_approx()
+			await get_tree().physics_frame
+			ok = ok and absf(state.linear_velocity.x - 0.1) < 0.001
+			state.sleeping = true
 			state.set_constant_force(Vector3(6, 0, 0))
 			ok = ok and not state.sleeping
 			state.sleeping = true

@@ -45,9 +45,11 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	Box3DShapedObjectImpl3D::set_space(p_space);
 	if (old_space != nullptr) {
 		old_space->update_surface_velocity(this);
+		old_space->update_constant_load(this);
 	}
 	if (p_space != nullptr) {
 		p_space->update_surface_velocity(this);
+		p_space->update_constant_load(this);
 	}
 	if (has_body_id() && !cached_sleeping) {
 		// Rebuilding offset fixtures changes the native center of mass and can
@@ -55,7 +57,7 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
 	}
-	if (target_driven || _has_constant_load() || applied_force != Vector3() || applied_torque != Vector3()) {
+	if (target_driven || applied_force != Vector3() || applied_torque != Vector3()) {
 		_queue_pre_step();
 	}
 	for (Box3DJointImpl3D* joint : joints) {
@@ -150,6 +152,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		_update_motion_locks();
 		_refresh_mass_data();
 	}
+	_update_constant_load();
 	mark_environment_dirty();
 }
 
@@ -374,9 +377,7 @@ void Box3DBodyImpl3D::set_omit_force_integration(bool p_enabled) {
 	omit_force_integration = p_enabled;
 	_sync_force_integration_settings();
 	mark_environment_dirty();
-	if (_has_constant_load()) {
-		_queue_pre_step();
-	}
+	_update_constant_load();
 }
 
 void Box3DBodyImpl3D::_sync_force_integration_settings() {
@@ -662,32 +663,32 @@ void Box3DBodyImpl3D::apply_torque(const Vector3& p_torque) {
 
 void Box3DBodyImpl3D::add_constant_central_force(const Vector3& p_force) {
 	constant_force += p_force;
-	_queue_pre_step();
+	_update_constant_load();
 	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& p_position) {
 	// Godot's constant force API allows an off-center application point but stores a
 	// single accumulated force+torque pair; approximate by converting to an equivalent
-	// force+torque about the center of mass, reapplied every step in pre_step().
+	// force+torque about the center of mass, reapplied while awake.
 	constant_force += p_force;
 	const Vector3 com_offset = p_position - get_transform().basis.xform(get_center_of_mass());
 	constant_torque += com_offset.cross(p_force);
-	_queue_pre_step();
+	_update_constant_load();
 	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::add_constant_torque(const Vector3& p_torque) {
 	constant_torque += p_torque;
-	_queue_pre_step();
+	_update_constant_load();
 	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::set_constant_force(const Vector3& p_force) {
 	constant_force = p_force;
-	_queue_pre_step();
+	_update_constant_load();
 	// Wake on the explicit edit, including a same-value nonzero write. Steady
-	// pre_step integration stays non-waking so a constant load can settle.
+	// integration stays non-waking so a constant load can settle.
 	if (!p_force.is_zero_approx()) {
 		set_sleeping(false);
 	}
@@ -695,7 +696,7 @@ void Box3DBodyImpl3D::set_constant_force(const Vector3& p_force) {
 
 void Box3DBodyImpl3D::set_constant_torque(const Vector3& p_torque) {
 	constant_torque = p_torque;
-	_queue_pre_step();
+	_update_constant_load();
 	if (!p_torque.is_zero_approx()) {
 		set_sleeping(false);
 	}
@@ -834,8 +835,29 @@ void Box3DBodyImpl3D::_queue_pre_step() {
 	}
 }
 
+void Box3DBodyImpl3D::_update_constant_load() {
+	if (get_space() != nullptr) {
+		get_space()->update_constant_load(this);
+	}
+}
+
 bool Box3DBodyImpl3D::_has_constant_load() const {
-	return !omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
+	return (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) &&
+			!omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
+}
+
+void Box3DBodyImpl3D::_apply_forces() {
+	if (omit_force_integration || is_sleeping()) {
+		return;
+	}
+	const Vector3 total_force = applied_force + constant_force;
+	const Vector3 total_torque = applied_torque + constant_torque;
+	if (total_force != Vector3()) {
+		b3Body_ApplyForceToCenter(body_id, godot_to_b3(total_force), false);
+	}
+	if (total_torque != Vector3()) {
+		b3Body_ApplyTorque(body_id, godot_to_b3(total_torque), false);
+	}
 }
 
 bool Box3DBodyImpl3D::pre_step() {
@@ -853,17 +875,8 @@ bool Box3DBodyImpl3D::pre_step() {
 		}
 		kinematic_target_pending = false;
 	}
-	if (!omit_force_integration) {
-		const Vector3 total_force = applied_force + constant_force;
-		const Vector3 total_torque = applied_torque + constant_torque;
-		if (total_force != Vector3() && !is_sleeping()) {
-			b3Body_ApplyForceToCenter(body_id, godot_to_b3(total_force), false);
-		}
-		if (total_torque != Vector3() && !is_sleeping()) {
-			b3Body_ApplyTorque(body_id, godot_to_b3(total_torque), false);
-		}
-	}
+	_apply_forces();
 	applied_force = Vector3();
 	applied_torque = Vector3();
-	return stop_next_tick || _has_constant_load();
+	return stop_next_tick;
 }

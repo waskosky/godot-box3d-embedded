@@ -56,6 +56,12 @@ func _run() -> void:
 			state.sleeping = true
 			for tick in 6: await physics_frame
 			_check(state.sleeping, label + ": persistent integration does not wake every tick")
+			# No load setter is called here: existing loads must resume on an
+			# unrelated wake, including torque-only and off-center accumulators.
+			state.apply_central_impulse(Vector3(0, 0, 0.01))
+			for tick in 4: await physics_frame
+			_check(absf(state.linear_velocity.x) + state.angular_velocity.length() > 0.1, label + ": persistent load resumes after an impulse wake")
+			state.sleeping = true
 			if operation < 2:
 				_apply(body, state, operation, direct, 6.0)
 				_check(not state.sleeping, label + ": rewriting the same nonzero load wakes again")
@@ -85,6 +91,57 @@ func _run() -> void:
 		PhysicsServer3D.body_set_space(body, root.world_3d.space)
 		_check(not PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "detached load edit attaches awake")
 		PhysicsServer3D.free_rid(body)
+	await _island_wake(shape.get_rid())
 	if failures == 0:
 		print("RESULT: PASS - persistent load API wake contracts and non-waking steady integration")
 	quit(1 if failures else 0)
+
+
+func _island_wake(shape: RID) -> void:
+	# More dormant loads than awake native bodies forces the awake enumeration
+	# path. A pin-joint wake must resume both loads without touching the setters.
+	var bodies: Array[RID] = []
+	for index in 8:
+		var body := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_add_shape(body, shape)
+		PhysicsServer3D.body_set_collision_layer(body, 0)
+		PhysicsServer3D.body_set_collision_mask(body, 0)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP_MODE, PhysicsServer3D.BODY_DAMP_MODE_REPLACE)
+		PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		PhysicsServer3D.body_set_constant_force(body, Vector3.RIGHT * 60)
+		bodies.append(body)
+	var joint := PhysicsServer3D.joint_create()
+	PhysicsServer3D.joint_make_pin(joint, bodies[0], Vector3.ZERO, bodies[1], Vector3.ZERO)
+	for tick in 2: await physics_frame
+	for body in bodies: PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	for tick in 3: await physics_frame
+	PhysicsServer3D.body_apply_central_impulse(bodies[0], Vector3.UP * 0.1)
+	for tick in 4: await physics_frame
+	for index in 2:
+		var velocity: Vector3 = PhysicsServer3D.body_get_state(bodies[index], PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		_check(absf(velocity.x - 4) < 0.001, "joint-island wake resumes both persistent loads")
+	for index in range(2, bodies.size()):
+		_check(PhysicsServer3D.body_get_state(bodies[index], PhysicsServer3D.BODY_STATE_SLEEPING), "unrelated loaded sleepers remain dormant")
+	PhysicsServer3D.free_rid(joint)
+	# Wake one loaded body through a real collision. Friction is disabled so
+	# the transverse persistent load is independent of the impact response.
+	var mover := bodies[-1]
+	PhysicsServer3D.body_set_constant_force(mover, Vector3.ZERO)
+	PhysicsServer3D.body_set_constant_force(bodies[0], Vector3(0, 0, 6))
+	for body in [bodies[0], mover]:
+		PhysicsServer3D.body_set_collision_layer(body, 1)
+		PhysicsServer3D.body_set_collision_mask(body, 1)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_FRICTION, 0)
+	PhysicsServer3D.body_set_state(bodies[0], PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D.IDENTITY)
+	PhysicsServer3D.body_set_state(mover, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(-2, 0, 0)))
+	for body in bodies: PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	PhysicsServer3D.body_set_state(mover, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT * 6)
+	for tick in 30:
+		await physics_frame
+		if not PhysicsServer3D.body_get_state(bodies[0], PhysicsServer3D.BODY_STATE_SLEEPING): break
+	for tick in 4: await physics_frame
+	var contacted := PhysicsServer3D.body_get_direct_state(bodies[0])
+	_check(not contacted.sleeping and contacted.linear_velocity.z > 0.3, "contact wake resumes the sleeper's existing load")
+	for body in bodies: PhysicsServer3D.free_rid(body)
+	for tick in 2: await physics_frame
