@@ -317,6 +317,17 @@ func _constant_load_wake_contract() -> void:
 		for tick in 6: await get_tree().physics_frame
 		ok = ok and state.sleeping
 		if operation == 0:
+			state.apply_central_impulse(Vector3(0, 0, 0.01))
+			for tick in 4: await get_tree().physics_frame
+			ok = ok and absf(state.linear_velocity.x - 0.4) < 0.001
+			state.sleeping = true
+			# The transient queue and awake-load traversal must not apply twice.
+			state.apply_central_force(Vector3(-6, 0, 0))
+			await get_tree().physics_frame
+			ok = ok and state.linear_velocity.is_zero_approx()
+			await get_tree().physics_frame
+			ok = ok and absf(state.linear_velocity.x - 0.1) < 0.001
+			state.sleeping = true
 			state.set_constant_force(Vector3(6, 0, 0))
 			ok = ok and not state.sleeping
 			state.sleeping = true
@@ -540,6 +551,20 @@ func _mass_overrides_contract() -> void:
 	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
 	expected = impulse / Vector3(1, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
 	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
+	# A small partial override must not retain an incompatible automatic coupling.
+	PhysicsServer3D.body_reset_mass_properties(body)
+	PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D(Basis(Vector3.FORWARD, PI / 4), Vector3.ZERO))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3(1, 1, 0))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(0.01, 0, 0))
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_apply_torque_impulse(body, Vector3(0.01, 0, 0))
+	spin = PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+	mass_overrides_ok = mass_overrides_ok and spin.distance_to(Vector3.RIGHT) < 0.001
+	# Restore the established lock fixture before its impulse/drift controls.
+	PhysicsServer3D.body_reset_mass_properties(body)
+	PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D.IDENTITY)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.UP)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(1, 0, 0))
 
 	# Exercise both lock kinds on the rotated, shifted center from this mass test.
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0.0)

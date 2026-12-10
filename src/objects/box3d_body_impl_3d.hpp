@@ -180,7 +180,7 @@ public:
 
 	void set_constant_torque(const Vector3& p_torque);
 
-	// Returns true if another tick is needed (constant force or a target's stop tick).
+	// One-shot forces and kinematic targets; true schedules a target's stop tick.
 	bool pre_step();
 	void mark_environment_dirty();
 
@@ -224,7 +224,9 @@ protected:
 
 private:
 	void _queue_pre_step();
+	void _update_constant_load();
 	bool _has_constant_load() const;
+	void _apply_forces();
 	friend class Box3DSpace3D; // Maintains per-space work-list membership and indices.
 	uint32_t pre_step_index = UINT32_MAX;
 	SelfList<Box3DBodyImpl3D> environment_link{this};

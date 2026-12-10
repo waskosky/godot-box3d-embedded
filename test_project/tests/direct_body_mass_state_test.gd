@@ -145,6 +145,50 @@ func _live_contract() -> void:
 	PhysicsServer3D.free_rid(shape)
 
 
+func _partial_inertia_contract() -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	var half := Vector3(2, 0.25, 0.25)
+	PhysicsServer3D.shape_set_data(shape, half)
+	var poses: Array[Transform3D] = [Transform3D(Basis(Vector3(1, 2, 3).normalized(), 0.8), Vector3.ZERO)]
+	var body := _body(shape, poses)
+	var rotation := Basis(Vector3(3, 1, 2).normalized(), 0.4)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(rotation, Vector3(10, 20, 30)))
+	for center in [Vector3.ZERO, Vector3(1, 1, 0)]:
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
+		var automatic := _tensor(half, 2, poses, center)
+		for axis in 3:
+			var custom := Vector3.ZERO
+			custom[axis] = 0.01
+			PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
+			# Exercise restoration without changing the configured tensor.
+			PhysicsServer3D.body_set_space(body, RID())
+			PhysicsServer3D.body_set_space(body, root.world_3d.space)
+			var state := PhysicsServer3D.body_get_direct_state(body)
+			var inverse := state.inverse_inertia
+			var positive := inverse.is_finite() and inverse.x > 0 and inverse.y > 0 and inverse.z > 0
+			_check(positive, "small partial override has positive principal inertia")
+			var axes := state.principal_inertia_axes
+			_check(_matrix_close(axes * Basis.from_scale(inverse) * axes.transposed(), state.inverse_inertia_tensor), "partial principal reconstruction")
+			if positive:
+				var local_tensor := rotation.transposed() * state.inverse_inertia_tensor.inverse() * rotation
+				for row in 3:
+					for column in 3:
+						if row != axis and column != axis:
+							_check(absf(local_tensor[row][column] - automatic[row][column]) < 0.001, "untouched automatic block survives partial override")
+			# Independent invariant: torque on the explicit axis has no cross-axis
+			# spin and uses exactly its configured moment, however small it is.
+			var impulse := Vector3.ZERO
+			impulse[axis] = 0.01
+			state.angular_velocity = Vector3.ZERO
+			state.apply_torque_impulse(rotation * impulse)
+			_check(state.angular_velocity.distance_to(rotation * (impulse / 0.01)) < 0.001, "explicit axis torque response is independent")
+			state.angular_velocity = Vector3.ZERO
+	PhysicsServer3D.body_reset_mass_properties(body)
+	_state(body, _tensor(half, 2, poses, Vector3.ZERO), Vector3.ZERO, 2, "partial reset restores full automatic tensor")
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
+
+
 func _run() -> void:
 	await _geometry_contract(Vector3(1, 0.5, 0.25), [Transform3D.IDENTITY], "aligned")
 	await _geometry_contract(Vector3(1, 0.5, 0.25), [Transform3D(Basis(Vector3.FORWARD, PI / 4), Vector3(1, 2, 0.3))], "local rotation")
@@ -153,6 +197,7 @@ func _run() -> void:
 	await _geometry_contract(Vector3.ONE, [Transform3D(Basis(Vector3.UP, 0.4), Vector3.ZERO)], "repeated moments")
 	await _geometry_contract(Vector3(0.01, 0.005, 0.0025), [Transform3D(Basis(Vector3.FORWARD, 0.6), Vector3.ZERO)], "small tensor")
 	_live_contract()
+	_partial_inertia_contract()
 	if failures == 0:
 		print("RESULT: PASS - direct mass/center/tensor reporting and principal reconstruction")
 	quit(1 if failures else 0)

@@ -100,13 +100,28 @@ Local Intel macOS/Godot 4.7 checks passed: backend activation, pose/lock waking,
 direct mass state and body-space lifecycle, plus all 31 non-render checks in
 the combined smoke fixture. Those native results are not browser qualification.
 
-At the implementation handoff, the matching
-[native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763183),
-[ordinary Web CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763353)
-and [fresh static Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763401)
-were still running. The main-branch static compilation cache was cold.
-Complete and inspect those runs and their artifact receipts before describing
-this baseline correction as fully qualified or publishing matching binaries.
+- [Native CI](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763183):
+  all seven qualification jobs passed, including universal macOS, minimum Godot,
+  ASan/UBSan runtime and sanitizer compilation. All six runtime jobs passed
+  69 headless tests and 806 CCD controls.
+- [Ordinary Release Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763353):
+  Chromium smoke and packaging passed. Both side modules and all three
+  template/manifest entries match the clean source/pin receipt.
+- [Fresh static Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48487763401):
+  Debug and Release passed all 32 checks in Chromium 159.0.8154.6 and Firefox
+  159.0 (Playwright 1.65.2, headed software GL). Both Release workloads passed
+  six cleanup cycles with stable tracked node/resource counts and no errors.
+  All six archived entries, build inputs, fixture hashes and actual exported
+  Wasm match their receipts; neither static export has a side module.
+
+Archive SHA-256 values:
+
+- Static Web: `1b8a1eeddfaad186c8271439125372d1fb8c49980428b60ad9992d1ea44e91ba`
+- Ordinary Web: `9490970036e8ac01655c22ebc13d43ff9c0c752a8ec04218e98c19c2c91d86f2`
+
+The ordinary and both static Release captures show the scene. Missing glyphs
+remain visible in some captures; this is functional, not visual/glyph,
+WebKit/Safari, physical-device, sustained-memory or hardware-performance acceptance.
 Earlier qualified templates and preview 8 do not contain the wake fix.
 No release or consumer deployment was changed.
 

@@ -137,6 +137,7 @@ void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
 	invalidate_contact_reports();
 	update_surface_velocity(p_body);
+	update_constant_load(p_body);
 	p_body->mark_environment_dirty();
 	update_contact_reporting(p_body);
 	update_body_callbacks(p_body);
@@ -145,6 +146,14 @@ void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 void Box3DSpace3D::queue_pre_step(Box3DBodyImpl3D* p_body) {
 	p_body->pre_step_index = pre_step_bodies.size();
 	pre_step_bodies.push_back(p_body);
+}
+
+void Box3DSpace3D::update_constant_load(Box3DBodyImpl3D* p_body) {
+	if (p_body->get_space() == this && p_body->_has_constant_load()) {
+		constant_load_bodies.insert(p_body);
+	} else {
+		constant_load_bodies.erase(p_body);
+	}
 }
 
 void Box3DSpace3D::remove_pre_step(Box3DBodyImpl3D* p_body) {
@@ -191,6 +200,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	constant_load_bodies.erase(p_body);
 	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
 		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
 	}
@@ -417,6 +427,7 @@ void Box3DSpace3D::step(float p_step) {
 	}
 
 	_apply_area_overrides();
+	_apply_constant_loads();
 
 	for (uint32_t i = 0; i < pre_step_bodies.size();) {
 		Box3DBodyImpl3D* body = pre_step_bodies[i];
@@ -557,6 +568,35 @@ Box3DSpace3D::AreaOverrides Box3DSpace3D::_compute_area_overrides(Box3DBodyImpl3
 	}
 
 	return result;
+}
+
+void Box3DSpace3D::_apply_constant_loads() {
+	if (constant_load_bodies.is_empty()) {
+		return;
+	}
+	// Pending one-shot work applies the combined load exactly once in pre_step.
+	const auto apply = [](Box3DBodyImpl3D* body) {
+		if (body->pre_step_index == UINT32_MAX) {
+			body->_apply_forces();
+		}
+	};
+	const uint32_t awake_count = b3World_GetAwakeBodyCount(world_id);
+	if (constant_load_bodies.size() <= awake_count) {
+		for (Box3DBodyImpl3D* body : constant_load_bodies) {
+			apply(body);
+		}
+	} else {
+		// Native membership includes API, contact and joint-island wakes. No
+		// sleeper scan or adapter wake-event bookkeeping is needed.
+		awake_body_ids.resize(awake_count);
+		const int count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_count);
+		for (int i = 0; i < count; ++i) {
+			auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
+			if (body != nullptr && constant_load_bodies.has(body)) {
+				apply(body);
+			}
+		}
+	}
 }
 
 void Box3DSpace3D::_apply_area_overrides() {

@@ -65,6 +65,7 @@ public:
 	void invalidate_contact_reports() { ++contact_report_revision; }
 	uint64_t get_contact_report_revision() const { return contact_report_revision; }
 	void update_surface_velocity(Box3DBodyImpl3D* p_body);
+	void update_constant_load(Box3DBodyImpl3D* p_body);
 	void update_body_callbacks(Box3DBodyImpl3D* p_body);
 	void queue_pre_step(Box3DBodyImpl3D* p_body);
 	void remove_pre_step(Box3DBodyImpl3D* p_body);
@@ -169,6 +170,7 @@ private:
 	void _call_body_queries();
 
 	void _apply_area_overrides();
+	void _apply_constant_loads();
 	void _apply_body_environment(Box3DBodyImpl3D* p_body);
 	void _apply_area_gravity(Box3DBodyImpl3D* p_body);
 	AreaOverrides _compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const;
@@ -192,6 +194,7 @@ private:
 
 	HashSet<Box3DBodyImpl3D*> bodies;
 	LocalVector<Box3DBodyImpl3D*> pre_step_bodies;
+	HashSet<Box3DBodyImpl3D*> constant_load_bodies;
 	SelfList<Box3DBodyImpl3D>::List environment_bodies;
 	float last_default_linear_damp = 0.0f;
 	float last_default_angular_damp = 0.0f;
