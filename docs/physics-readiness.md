@@ -120,6 +120,72 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Partial inertia and dormant persistent loads
+
+Reviewed baseline [`ae346aa`](https://github.com/waskosky/godot-box3d-embedded/commit/ae346aa40b8895338d88c6def7f49e9d78ef7b50)
+and integration [`14e3fcf`](https://github.com/waskosky/godot-box3d-embedded/commit/14e3fcfef3109de0856a050cd2d5750ab8d220d9)
+contain two adapter changes. Each branch retains its existing native pin; this
+batch does not promote the integration branch's native API migration to `main`.
+See [matching artifact qualification](web-preview.md#partial-inertia-and-dormant-persistent-loads).
+
+Partial custom inertia now decouples each explicitly overridden body axis from
+the automatic axes. Merely replacing a diagonal while retaining its cross-axis
+terms could make a valid small positive override produce an indefinite tensor
+and suppress torque response. The unoverridden automatic submatrix is retained;
+fully automatic and fully custom inertia are unchanged. This is the Jolt-style
+axis interpretation, not GodotPhysics's diagonal-only replacement. It also affects
+larger partial overrides on rotated or off-center fixtures; see the
+[migration note](behavior-differences.md#advancing-integration-behavior).
+
+The existing mass regressions cover small single-/two-axis overrides, rotated
+fixtures and world poses, shifted centers, detach/reattach, shape/mass edits,
+angular locks and reset. They check positive finite principal moments and
+reconstruct the tensor, with independent pure-axis torque-response checks rather
+than only comparing reporting APIs. The small-axis regression fails on the
+preceding binary. The existing browser mass case now includes the same failure.
+
+Persistent forces and torques are tracked separately from one-shot/kinematic
+pre-step work. Each space traverses the smaller of its load-holder set and native
+awake membership. Dormant holders therefore need no per-body visit when the
+world is asleep. A body with pending one-shot work applies the combined force
+and torque exactly once on the existing queue; explicit load writes retain their
+wake behavior. Contact and joint-island wakes come from native membership, with
+no separate wake-event bookkeeping.
+
+Focused regressions cover cancellation and resumption, unrelated impulse/contact/
+joint wakes, custom integration, mode changes, same-space assignment, transfer,
+body deletion and surviving bodies after space destruction. Both branches passed
+their focused local checks and all 31 non-render checks in the combined smoke
+on Intel macOS with Godot 4.7. These native checks do not qualify a Web binary.
+
+### Bounded native cost comparison
+
+Before integration `d305ea3` versus `14e3fcf`, using the same native pin, Godot
+4.7 Release extension, automatic worker request (`0`) and a shared Intel macOS
+host. Each scene has 4,096 separated, non-colliding rigid body RIDs, no callbacks
+or gravity, and either all sleeping or all awake. Each launch samples persistent
+force OFF/ON/ON/OFF, with 90 warm-up ticks and 240 measured ticks per window.
+Two launches per variant use before/after/after/before order. Accelerated headless
+`--fixed-fps 60` execution verifies one physics step per whole-tick sample and the
+expected awake count. Values are ranges of window medians, not solver-only times.
+
+| Whole-tick median (microseconds) | Before | After |
+| --- | ---: | ---: |
+| 4,096 sleeping bodies, persistent force | 84–89 | 16 |
+| Same sleepers, force off | 15–17 | 16 |
+| 4,096 awake bodies, persistent force | 1,065–1,234 | 1,057–1,146 |
+
+Sleeping-load cost returns to the unloaded control. Awake timing ranges overlap,
+and shared-host tails are noisy: no active-simulation or peak-time improvement is
+claimed. This is not a browser, Jolt comparison, FPS or device-performance result.
+
+The extra load-holder set costs **90,248 bytes (about 88 KiB)** of Godot-tracked
+static allocations in the loaded 4,096-body diagnostic: 28,518,036 bytes before
+versus 28,608,284 after in the sleeping scene. Its capacity is reused after loads
+are cleared. This metric is not whole-process RSS, native engine total memory,
+Wasm heap usage or proof of a leak-free application; no total-memory saving is
+claimed. Solver settings and worker defaults are unchanged.
+
 ## Live axis-lock edits
 
 Changing an axis-lock flag wakes a sleeping rigid or rigid-linear body, including
@@ -406,6 +472,10 @@ templates and published preview binaries are unchanged.
 
 Source [`0c21ff2`](https://github.com/waskosky/godot-box3d-embedded/commit/0c21ff29a15d0485736ca60fb05598917cc99899)
 contains two adapter corrections; the native engine pin is unchanged.
+
+This is historical qualification. The later [partial-axis correction](#partial-inertia-and-dormant-persistent-loads)
+supersedes diagonal-only replacement when the automatic tensor has cross-axis
+terms; the binaries recorded in this section do not contain that follow-up.
 
 - A zero component of custom inertia retains its automatic value. Previously,
   e.g. `Vector3(1, 0, 0)` produced a singular tensor and suppressed all rotation.
