@@ -61,6 +61,8 @@ public:
 	void unregister_body(Box3DBodyImpl3D* p_body);
 
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
+	void queue_contact_refresh(Box3DBodyImpl3D* p_body);
+	void remove_contact_refresh(Box3DBodyImpl3D* p_body);
 	// Conservative external-mutation epoch; no per-contact reverse graph is needed.
 	void invalidate_contact_reports() { ++contact_report_revision; }
 	uint64_t get_contact_report_revision() const { return contact_report_revision; }
@@ -168,6 +170,7 @@ private:
 	void _set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
 
 	void _call_body_queries();
+	void _refresh_contacts();
 
 	void _apply_area_overrides();
 	void _apply_constant_loads();
@@ -200,8 +203,10 @@ private:
 	float last_default_angular_damp = 0.0f;
 	bool last_default_point_gravity = false;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
+	LocalVector<Box3DBodyImpl3D*> contact_step_bodies;
 	HashSet<Box3DBodyImpl3D*> surface_velocity_bodies;
 	uint64_t contact_report_revision = 1;
+	uint64_t refreshed_contact_revision = 0;
 	HashSet<RID> bodies_with_callbacks;
 	SelfList<Box3DBodyImpl3D>::List pending_body_callbacks;
 	LocalVector<b3BodyId> awake_body_ids;

@@ -209,7 +209,7 @@ public:
 
 	// Rebuilds the contact cache; manifold pointers are only valid until the next step.
 	void refresh_contacts();
-	void invalidate_contacts() { contact_snapshot_valid = false; }
+	void invalidate_contacts();
 
 	const LocalVector<Box3DContactPoint3D>& get_contacts() const { return contacts; }
 
@@ -230,6 +230,7 @@ private:
 	void _apply_forces();
 	friend class Box3DSpace3D; // Maintains per-space work-list membership and indices.
 	uint32_t pre_step_index = UINT32_MAX;
+	uint32_t contact_step_index = UINT32_MAX;
 	SelfList<Box3DBodyImpl3D> environment_link{this};
 	SelfList<Box3DBodyImpl3D> pending_callback_link{this};
 	Vector3 cached_area_gravity;
