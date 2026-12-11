@@ -134,6 +134,13 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The downstream [same-space correction](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh)
+preserves body/area overlaps and gravity/damping on a no-op space assignment,
+matching the built-in backends. Keep it separate from the measured kinematic
+contact refresh change, which depends on downstream sleeping-report reuse.
+Both are implemented downstream; upstream applicability and existing PR overlap
+have not been rechecked. No PR preparation or publication is underway.
+
 The later downstream [pin/shape/contact-work batch](physics-readiness.md#pin-rotation-live-shapes-and-dormant-contact-reports)
 corrects unintended angular resistance in pin joints and missing wakes after
 live collision-shape edits. Keep those as separate future correctness candidates;

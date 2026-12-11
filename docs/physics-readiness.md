@@ -119,6 +119,47 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Same-space assignments and scoped kinematic contact refresh
+
+Setting a body or area to its current space now leaves native fixtures, overlap
+notifications, area gravity/damping and registered work intact. Previously the
+server unregistered overlaps before the object-level setter noticed the no-op.
+Real detach/transfer still takes the existing cleanup path. The area lifecycle
+test checks all three endpoints (body, observer and visiting area), no false
+signals and continued acceleration in the area.
+
+Kinematic pose and velocity edits now refresh touching reporters reached via
+the mover's native contact list. This includes the actual target update and
+its stop tick. A new touching contact wakes sleeping rigid endpoints; native
+move events refresh those reports. Static/rigid teleports, shape, filter and
+lifetime changes still use the conservative world-wide revision, as do movers
+with more native contact pairs than registered reporters. No new reverse
+contact graph or per-body allocation is required; one scratch buffer per space
+is reused when reading the mover's pairs. The contact test covers old dormant
+reports, velocity on a new contact, and removal while refreshes are pending.
+
+Native integration A/B: `71d397e` versus `3827bac`, same native pin `0b89558`,
+Godot 4.7 Release on a shared Intel macOS host, `--headless --fixed-fps 60`,
+automatic worker request (`0`). One distant
+kinematic box toggles its position by 0.1 units. The other 4,096 boxes remain
+asleep on a floor, with four reported contacts each when reporting is enabled.
+Four windows per condition (90 warm-up and 240 whole-tick samples per window),
+in before/after/after/before order with reversed inner order. Each sample
+checks one physics tick; each window checks the sleep and contact counts.
+
+| Whole-tick median (microseconds) | Before | After |
+| --- | ---: | ---: |
+| Distant mover, reports on | 2,005–2,197 | 25–28 |
+| Distant mover, reports off | 26–29 | 26–28 |
+| Stationary mover, reports on | 18–19 | 17–19 |
+
+With motion and reports on, window p95 ranged from 2,314–2,908 to 26–30
+microseconds; observed peaks from 2,544–4,163 to 38–65. These are shared-host
+diagnostics, not timing budgets. Tracked static allocations stayed near 34.07
+MB in both builds; the distant mover needs no neighbor buffer in this scene.
+No general memory, active-solver or browser speedup is claimed. See
+[matching qualification](web-preview.md#same-space-assignments-and-scoped-kinematic-contact-refresh).
+
 ## Pin rotation, live shapes and dormant contact reports
 
 Baseline [`613e269`](https://github.com/waskosky/godot-box3d-embedded/commit/613e2698e4b29d90508ee49774d5b75a19baeee5)

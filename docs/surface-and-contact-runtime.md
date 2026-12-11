@@ -64,6 +64,8 @@ edited or moving-kinematic scene can lose the reuse benefit; no reverse-contact
 graph or world-wide overlap cache is added. Removing or freeing the other
 endpoint must never leave a stale collider RID or shape index. This reduces
 reporting work, not collision detection, solver iterations or physics accuracy.
+The [later scoped kinematic refresh](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh)
+narrows motion invalidation while retaining this fallback for other mutations.
 
 Persistent-load list membership remains unchanged. Sleeping loads omit redundant
 non-waking native force calls, but the measurement below shows **no improvement**
