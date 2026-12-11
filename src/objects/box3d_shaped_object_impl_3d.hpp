@@ -86,6 +86,7 @@ protected:
 	// shape (see Box3DAreaImpl3D); regular bodies return false.
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
+	virtual void _before_transform_change() {}
 
 	// Refresh mass/extents once. Explicit live geometry edits also notify the owner;
 	// internal reconstruction and mass-only updates preserve their sleep contract.

@@ -9,7 +9,7 @@
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 
-#include <box3d/id.h>
+#include <box3d/types.h>
 
 using namespace godot;
 
@@ -63,6 +63,7 @@ public:
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 	void queue_contact_refresh(Box3DBodyImpl3D* p_body);
 	void remove_contact_refresh(Box3DBodyImpl3D* p_body);
+	void invalidate_kinematic_contact_reports(Box3DBodyImpl3D* p_body);
 	// Conservative external-mutation epoch; no per-contact reverse graph is needed.
 	void invalidate_contact_reports() { ++contact_report_revision; }
 	uint64_t get_contact_report_revision() const { return contact_report_revision; }
@@ -204,6 +205,7 @@ private:
 	bool last_default_point_gravity = false;
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	LocalVector<Box3DBodyImpl3D*> contact_step_bodies;
+	LocalVector<b3ContactData> kinematic_contact_pairs;
 	HashSet<Box3DBodyImpl3D*> surface_velocity_bodies;
 	uint64_t contact_report_revision = 1;
 	uint64_t refreshed_contact_revision = 0;

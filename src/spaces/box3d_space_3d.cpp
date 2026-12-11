@@ -197,6 +197,37 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
+void Box3DSpace3D::invalidate_kinematic_contact_reports(Box3DBodyImpl3D* p_body) {
+	if (contact_reporters.is_empty() || refreshed_contact_revision != contact_report_revision) {
+		return; // No reporters, or a full refresh is already pending.
+	}
+	const b3BodyId body = p_body->get_body_id();
+	const int capacity = b3Body_GetContactCapacity(body);
+	if (capacity <= 0) {
+		return;
+	}
+	if ((uint32_t)capacity > contact_reporters.size()) {
+		// Avoid walking a large mover's contact list when few bodies report.
+		invalidate_contact_reports();
+		return;
+	}
+
+	// The mover's own reports already refresh every step. Mark its old touching
+	// neighbors before the step can break those contacts. New touching contacts
+	// wake sleeping rigid endpoints and are picked up by the body move events.
+	kinematic_contact_pairs.resize(capacity);
+	const int count = b3Body_GetContactData(body, kinematic_contact_pairs.ptr(), capacity);
+	for (int i = 0; i < count; ++i) {
+		const b3ContactData& pair = kinematic_contact_pairs[i];
+		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
+		const b3BodyId other = B3_ID_EQUALS(body, a) ? b3Shape_GetBody(pair.shapeIdB) : a;
+		auto* neighbor = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(other)));
+		if (neighbor != nullptr && neighbor->get_max_contacts_reported() > 0) {
+			neighbor->invalidate_contacts();
+		}
+	}
+}
+
 void Box3DSpace3D::update_surface_velocity(Box3DBodyImpl3D* p_body) {
 	const bool was_enabled = !surface_velocity_bodies.is_empty();
 	if (p_body->get_space() == this && p_body->has_surface_velocity()) {
