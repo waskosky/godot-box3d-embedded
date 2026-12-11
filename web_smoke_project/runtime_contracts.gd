@@ -194,6 +194,12 @@ func _area_detection_contract() -> void:
 	area.collision_mask = 4096
 	for tick in 4: await get_tree().physics_frame
 	ok = ok and area.overlaps_body(body) and enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1])
+	var space := get_world_3d().space
+	PhysicsServer3D.body_set_space(body.get_rid(), space)
+	PhysicsServer3D.area_set_space(area.get_rid(), space)
+	for tick in 2: await get_tree().physics_frame
+	var body_state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	ok = ok and area.overlaps_body(body) and enters.size() == 2 and exits.is_empty() and body_state.total_gravity.is_equal_approx(Vector3.UP * 12)
 	body.gravity_scale = 0
 	body.linear_velocity = Vector3.ZERO
 	area.monitoring = false
