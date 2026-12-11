@@ -253,10 +253,14 @@ void Box3DPhysicsServer3D::_area_set_space(const RID& p_area, const RID& p_space
 	Box3DAreaImpl3D* area = area_owner.get_or_null(p_area);
 	ERR_FAIL_NULL(area);
 	Box3DSpace3D* old_space = area->get_space();
+	Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	// No native detach follows a no-op. Keep its existing sensor pairs intact.
+	if (old_space == space) {
+		return;
+	}
 	if (old_space != nullptr) {
 		old_space->unregister_area(area);
 	}
-	Box3DSpace3D* space = space_owner.get_or_null(p_space);
 	area->set_space(space);
 	if (space != nullptr) {
 		space->register_area(area);
@@ -426,10 +430,13 @@ void Box3DPhysicsServer3D::_body_set_space(const RID& p_body, const RID& p_space
 	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	Box3DSpace3D* old_space = body->get_space();
+	Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	if (old_space == space) {
+		return;
+	}
 	if (old_space != nullptr) {
 		old_space->unregister_body(body);
 	}
-	Box3DSpace3D* space = space_owner.get_or_null(p_space);
 	body->set_space(space);
 	if (space != nullptr) {
 		space->register_body(body);

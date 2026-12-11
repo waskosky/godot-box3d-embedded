@@ -10,6 +10,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	for endpoint: String in ["body", "observer", "visitor"]:
+		await _test_same_space_preserves_overlaps(endpoint)
 	await _test_detach_body_clears_override()
 	await _test_shape_disable_clears_override()
 	await _test_free_body_during_area_callback()
@@ -17,10 +19,45 @@ func _run() -> void:
 	await _test_shared_fixture_pairs()
 
 	if failures == 0:
-		print("RESULT: PASS - area overlap lifecycle survives detach and callback frees")
+		print("RESULT: PASS - same-space assignments, detach and callback frees preserve area lifecycle")
 	else:
 		print("RESULT: FAIL - ", failures, " area lifecycle assertion(s) failed")
 	quit(1 if failures > 0 else 0)
+
+
+func _test_same_space_preserves_overlaps(endpoint: String) -> void:
+	var area := _make_area(Vector3.ZERO)
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity_direction = Vector3.UP
+	area.gravity = 12.0
+	area.linear_damp_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.linear_damp = 3.0
+	var visitor := _make_area(Vector3.ZERO)
+	visitor.monitoring = false
+	var body := _make_body(Vector3.ZERO)
+	for frame in 6: await physics_frame
+	_check(area.overlaps_body(body) and area.overlaps_area(visitor), "initial body and area overlap")
+
+	var events: Array[String] = []
+	area.body_entered.connect(func(_body): events.append("body_entered"))
+	area.body_exited.connect(func(_body): events.append("body_exited"))
+	area.area_entered.connect(func(_area): events.append("area_entered"))
+	area.area_exited.connect(func(_area): events.append("area_exited"))
+	var space := root.world_3d.space
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	match endpoint:
+		"body": PhysicsServer3D.body_set_space(body.get_rid(), space)
+		"observer": PhysicsServer3D.area_set_space(area.get_rid(), space)
+		"visitor": PhysicsServer3D.area_set_space(visitor.get_rid(), space)
+	body.linear_velocity = Vector3.ZERO
+	for frame in 6: await physics_frame
+	_check(events.is_empty(), "same-space %s assignment emits no overlap events: %s" % [endpoint, events])
+	_check(area.overlaps_body(body) and area.overlaps_area(visitor), "same-space %s assignment preserves overlap pairs" % endpoint)
+	_check(state.total_gravity.is_equal_approx(Vector3.UP * 12.0) and is_equal_approx(state.total_linear_damp, 3.0)
+			and body.linear_velocity.y > 0.5, "same-space %s assignment preserves the effective field" % endpoint)
+	for node in [body, visitor, area]: node.queue_free()
+	await process_frame
+	await physics_frame
 
 
 func _test_detach_body_clears_override() -> void:

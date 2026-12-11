@@ -107,6 +107,7 @@ func _run() -> void:
 	body.free()
 	await _ticks(2)
 	await _small_contact_caps()
+	await _kinematic_contact_updates()
 	await _reporter_work_lifecycle()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - full friction impulse and sleeping contact-report lifecycle")
 	quit(1 if failures else 0)
@@ -176,6 +177,58 @@ func _small_contact_caps() -> void:
 	_check(not contains_lifted and state.get_contact_count() > 0, "static reporters track moving endpoints while other bodies sleep")
 	for body in bodies: body.free()
 	floor_body.free()
+
+
+func _kinematic_contact_updates() -> void:
+	var platform := PhysicsServer3D.body_create()
+	var platform_shape := BoxShape3D.new()
+	platform_shape.size = Vector3(4, 1, 4)
+	var start := Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0))
+	PhysicsServer3D.body_set_mode(platform, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_add_shape(platform, platform_shape.get_rid())
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, start)
+	PhysicsServer3D.body_set_space(platform, root.world_3d.space)
+	var riders: Array[RigidBody3D] = []
+	for x: float in [0.0, 8.0]:
+		var rider := RigidBody3D.new()
+		rider.position = Vector3(x, 0.499, 0)
+		rider.lock_rotation = true
+		rider.gravity_scale = 1.0 if x == 0.0 else 0.0
+		rider.max_contacts_reported = 4
+		var collision := CollisionShape3D.new()
+		collision.shape = BoxShape3D.new()
+		rider.add_child(collision)
+		root.add_child(rider)
+		riders.append(rider)
+	await _ticks(90)
+	var previous := PhysicsServer3D.body_get_direct_state(riders[0].get_rid())
+	var incoming := PhysicsServer3D.body_get_direct_state(riders[1].get_rid())
+	_check(previous.sleeping and previous.get_contact_count() > 0 and previous.get_contact_collider(0) == platform
+			and PhysicsServer3D.body_get_state(platform, PhysicsServer3D.BODY_STATE_SLEEPING),
+			"platform and rider are dormant with a contact snapshot before the pose edit")
+	_check(incoming.sleeping and incoming.get_contact_count() == 0, "future rider is dormant without contacts")
+
+	# A bare RID teleports without the animated-target wake. Refresh any retained
+	# manifold's endpoint rather than keeping old coordinates in a dormant report.
+	var destination := start.translated(Vector3.RIGHT * 8)
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, destination)
+	await _ticks(2)
+	for contact in previous.get_contact_count():
+		if previous.get_contact_collider(contact) == platform:
+			_check(previous.get_contact_collider_position(contact).x > 6.0, "retained contact uses the platform's new position")
+
+	# A newly touching sleeper is picked up by native wake/move events.
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT * 0.25)
+	await _ticks(6)
+	_check(previous.get_contact_count() == 0, "old platform contacts disappear after the mover wakes")
+	_check(not incoming.sleeping and incoming.get_contact_count() > 0 and incoming.get_contact_collider(0) == platform
+			and absf(incoming.get_contact_collider_velocity_at_position(0).x - 0.25) < 0.01, "new rider reports the moving platform and its velocity")
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, destination)
+	riders[1].free()
+	PhysicsServer3D.free_rid(platform)
+	await _ticks(2)
+	_check(previous.get_contact_count() == 0, "pending neighbor refreshes survive rider and platform deletion")
+	riders[0].free()
 
 
 func _reporter_work_lifecycle() -> void:

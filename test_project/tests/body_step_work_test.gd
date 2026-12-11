@@ -94,7 +94,7 @@ func _persistent_lifecycle(shape: RID) -> void:
 		PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
 		await physics_frame
 		_check(is_equal_approx(state.linear_velocity.x, 1), "returning to rigid re-registers the unchanged load")
-	# A same-space assignment unregisters/re-registers at the server boundary.
+	# A same-space assignment must leave existing work membership undisturbed.
 	PhysicsServer3D.body_set_space(body, space)
 	await physics_frame
 	_check(is_equal_approx(state.linear_velocity.x, 2), "same-space assignment retains persistent membership")

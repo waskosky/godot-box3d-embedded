@@ -154,7 +154,25 @@ func _surface_contact_contract() -> void:
 	ok = ok and state.sleeping and state.get_contact_count() > 0
 	floor_collision.disabled = true
 	for tick in 4: await get_tree().physics_frame
-	surface_contacts_ok = ok and state.get_contact_count() == 0 and floor_body.position == Vector3(40, 25, -180)
+	ok = ok and state.get_contact_count() == 0 and floor_body.position == Vector3(40, 25, -180)
+	var floor_rid := floor_body.get_rid()
+	PhysicsServer3D.body_set_mode(floor_rid, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_max_contacts_reported(floor_rid, 0)
+	floor_collision.disabled = false
+	body.position = floor_body.position + Vector3.UP
+	body.linear_velocity = Vector3.ZERO
+	for tick in 6: await get_tree().physics_frame
+	body.sleeping = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and state.sleeping and state.get_contact_count() > 0 and state.get_contact_collider(0) == floor_rid
+	var floor_pose: Transform3D = PhysicsServer3D.body_get_state(floor_rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	var moved_pose := floor_pose.translated(Vector3.RIGHT * 40)
+	PhysicsServer3D.body_set_state(floor_rid, PhysicsServer3D.BODY_STATE_TRANSFORM, moved_pose)
+	for tick in 2: await get_tree().physics_frame
+	for contact in state.get_contact_count():
+		if state.get_contact_collider(contact) == floor_rid:
+			ok = ok and state.get_contact_collider_position(contact).x > moved_pose.origin.x - 11
+	surface_contacts_ok = ok
 	body.free()
 	floor_body.free()
 
@@ -194,6 +212,12 @@ func _area_detection_contract() -> void:
 	area.collision_mask = 4096
 	for tick in 4: await get_tree().physics_frame
 	ok = ok and area.overlaps_body(body) and enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1])
+	var space := get_world_3d().space
+	PhysicsServer3D.body_set_space(body.get_rid(), space)
+	PhysicsServer3D.area_set_space(area.get_rid(), space)
+	for tick in 2: await get_tree().physics_frame
+	var body_state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	ok = ok and area.overlaps_body(body) and enters.size() == 2 and exits.is_empty() and body_state.total_gravity.is_equal_approx(Vector3.UP * 12)
 	body.gravity_scale = 0
 	body.linear_velocity = Vector3.ZERO
 	area.monitoring = false

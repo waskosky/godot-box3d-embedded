@@ -208,9 +208,9 @@ void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	if (get_transform() == p_transform) {
 		return;
 	}
-	invalidate_contact_reports();
 	cached_transform = p_transform;
 	if (has_body_id()) {
+		_before_transform_change();
 		const b3Transform t = godot_to_b3_transform(p_transform);
 		b3Body_SetTransform(body_id, t.p, t.q);
 	}
