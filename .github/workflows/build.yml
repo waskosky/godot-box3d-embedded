@@ -86,7 +86,11 @@ jobs:
           curl -L --fail --retry 3 \
             -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_ARCHIVE}"
-          unzip -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" -d "$RUNNER_TEMP/godot"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            pwsh -NoProfile -Command 'Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP $env:GODOT_ARCHIVE) -DestinationPath (Join-Path $env:RUNNER_TEMP "godot") -Force -ErrorAction Stop'
+          else
+            unzip -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" -d "$RUNNER_TEMP/godot"
+          fi
           chmod +x "$RUNNER_TEMP/godot/${{ matrix.godot-executable }}"
 
       - name: Run headless tests
