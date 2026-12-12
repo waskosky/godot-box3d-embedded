@@ -138,9 +138,73 @@ func _run() -> void:
 		var margin_result := PhysicsTestMotionResult3D.new()
 		if not PhysicsServer3D.body_test_motion(character.get_rid(), parameters, margin_result) or margin_result.get_travel().dot(expected) < 0.02 or margin_result.get_travel().length() > 0.045:
 			_fail(fixture.label + " did not respect the positive-distance margin shell")
+	_test_terrain_edge_rotation()
 	if failures == 0:
 		print("RESULT: PASS - actual contact recovery for five convex shapes on primitive, slope and terrain surfaces")
 	quit(1 if failures else 0)
+
+
+func _test_terrain_edge_rotation() -> void:
+	# Equivalent box/capsule orientations must not change a one-sided edge hit.
+	# Exact rotations exercise floors, walls and ceilings without PI roundoff.
+	var rotations := [Basis(), Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)),
+		Basis(Vector3(1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, -1))]
+	var flip := Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1))
+	for terrain_kind: String in ["mesh", "heightmap"]:
+		var terrain: Shape3D
+		if terrain_kind == "mesh":
+			var mesh := ConcavePolygonShape3D.new()
+			mesh.set_faces(PackedVector3Array([Vector3(-1, 0, -2), Vector3(1, 0, -2), Vector3(-1, 0, 2),
+				Vector3(1, 0, -2), Vector3(1, 0, 2), Vector3(-1, 0, 2)]))
+			terrain = mesh
+		else:
+			var heightmap := HeightMapShape3D.new()
+			heightmap.map_width = 3
+			heightmap.map_depth = 5
+			var data := PackedFloat32Array()
+			data.resize(15)
+			heightmap.map_data = data
+			terrain = heightmap
+		for orientation in rotations.size():
+			var frame := Transform3D(rotations[orientation], Vector3(-50, 40, 30))
+			var target := PhysicsServer3D.body_create()
+			PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+			PhysicsServer3D.body_add_shape(target, terrain.get_rid())
+			PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, frame)
+			PhysicsServer3D.body_set_space(target, root.world_3d.space)
+			for kind: String in ["box", "capsule"]:
+				var shape: Shape3D = BoxShape3D.new()
+				if kind == "capsule":
+					var capsule := CapsuleShape3D.new()
+					capsule.radius = 0.25
+					capsule.height = 1
+					shape = capsule
+				var mover := PhysicsServer3D.body_create()
+				PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
+				PhysicsServer3D.body_set_collision_layer(mover, 0)
+				PhysicsServer3D.body_set_collision_mask(mover, 1)
+				# The shape's center, not the body's origin, determines its side.
+				var attachment := Transform3D(Basis(), Vector3(0, 1.5, 0.2))
+				PhysicsServer3D.body_add_shape(mover, shape.get_rid(), attachment)
+				PhysicsServer3D.body_set_space(mover, root.world_3d.space)
+				for height: float in [0.125, 0.75, -0.125]:
+					for flipped in [false, true]:
+						var label := "%s/%s orientation %d flipped %s height %s" % [terrain_kind, kind, orientation, flipped, height]
+						var parameters := PhysicsTestMotionParameters3D.new()
+						parameters.from = frame * Transform3D(flip if flipped else Basis(), Vector3(2.5, height, 0)) * attachment.affine_inverse()
+						parameters.motion = frame.basis * Vector3(-2.5, 0, 0)
+						parameters.margin = 0.001
+						parameters.recovery_as_collision = true
+						var result := PhysicsTestMotionResult3D.new()
+						var hit := PhysicsServer3D.body_test_motion(mover, parameters, result)
+						if hit != (height == 0.125) or PhysicsServer3D.body_test_motion(mover, parameters) != hit:
+							_fail(label + " changed the one-sided edge hit")
+						if hit and (result.get_collision_count() == 0 or result.get_collider_rid() != target or
+								result.get_collision_normal().dot(frame.basis * Vector3.RIGHT) < 0.9 or
+								result.get_collision_unsafe_fraction() < 0.35 or result.get_collision_unsafe_fraction() > 0.55):
+							_fail(label + " returned an incorrect edge contact")
+				PhysicsServer3D.free_rid(mover)
+			PhysicsServer3D.free_rid(target)
 
 
 func _fail(message: String) -> void:

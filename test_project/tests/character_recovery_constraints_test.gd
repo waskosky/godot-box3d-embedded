@@ -119,9 +119,62 @@ func _run() -> void:
 		_fail("higher-priority walls did not receive stronger recovery protection: %s / %s" % [prefer_left.get_travel(), prefer_right.get_travel()])
 	if not prefer_left.get_travel().is_finite() or not prefer_right.get_travel().is_finite() or prefer_left.get_travel().length() > 0.11 or prefer_right.get_travel().length() > 0.11:
 		_fail("impossible opposing contacts caused unbounded recovery")
+	_test_crowded_recovery()
 	if failures == 0:
 		print("RESULT: PASS - compound floor/wall recovery, read-only queries and bounded priority-aware opposing contacts")
 	quit(1 if failures else 0)
+
+
+func _test_crowded_recovery() -> void:
+	var target := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(80, 0, 0)))
+	var tile := BoxShape3D.new()
+	for x in range(-4, 5):
+		for z in range(-4, 5):
+			PhysicsServer3D.body_add_shape(target, tile.get_rid(), Transform3D(Basis(), Vector3(x, -0.5, z)))
+	var wall := BoxShape3D.new()
+	wall.size = Vector3(1, 3, 12)
+	PhysicsServer3D.body_add_shape(target, wall.get_rid(), Transform3D(Basis(), Vector3(-5.48, 1, 0)))
+	PhysicsServer3D.body_set_space(target, root.world_3d.space)
+	var mover := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_collision_layer(mover, 0)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(10, 1, 10)
+	PhysicsServer3D.body_add_shape(mover, shape.get_rid())
+	PhysicsServer3D.body_set_space(mover, root.world_3d.space)
+	var parameters := PhysicsTestMotionParameters3D.new()
+	parameters.from.origin = Vector3(80, 0.49, 0)
+	parameters.margin = 0.001
+	parameters.recovery_as_collision = true
+	parameters.max_collisions = 32
+	var full := PhysicsTestMotionResult3D.new()
+	var initial: Transform3D = PhysicsServer3D.body_get_state(mover, PhysicsServer3D.BODY_STATE_TRANSFORM)
+	if not PhysicsServer3D.body_test_motion(mover, parameters, full) or full.get_collision_count() != 32:
+		_fail("crowded recovery did not fill the requested contact prefix")
+	if full.get_travel().x < 0.015 or full.get_travel().y < 0.01 or full.get_travel().length() > 0.05:
+		_fail("crowded recovery dropped a floor/wall constraint: %s" % full.get_travel())
+	for limit in [1, 2, 8, 32]:
+		parameters.max_collisions = limit
+		var result := PhysicsTestMotionResult3D.new()
+		if not PhysicsServer3D.body_test_motion(mover, parameters, result) or result.get_collision_count() != limit or not result.get_travel().is_equal_approx(full.get_travel()):
+			_fail("crowded report limit changed recovery or lost contacts")
+		for index in mini(result.get_collision_count(), full.get_collision_count()):
+			if result.get_collider_rid(index) != target or result.get_collision_local_shape(index) != full.get_collision_local_shape(index) or result.get_collider_shape(index) != full.get_collider_shape(index):
+				_fail("crowded report prefix changed collider/shape order")
+			if not result.get_collision_point(index).is_equal_approx(full.get_collision_point(index)) or not result.get_collision_normal(index).is_equal_approx(full.get_collision_normal(index)) or not is_equal_approx(result.get_collision_depth(index), full.get_collision_depth(index)):
+				_fail("crowded report prefix changed point, normal or depth")
+	if not PhysicsServer3D.body_test_motion(mover, parameters) or PhysicsServer3D.body_get_state(mover, PhysicsServer3D.BODY_STATE_TRANSFORM) != initial:
+		_fail("crowded boolean recovery disagreed or changed the live body")
+	parameters.exclude_bodies = [target]
+	if PhysicsServer3D.body_test_motion(mover, parameters):
+		_fail("crowded recovery ignored a per-query exclusion")
+	parameters.exclude_bodies = []
+	PhysicsServer3D.free_rid(target)
+	if PhysicsServer3D.body_test_motion(mover, parameters):
+		_fail("crowded query retained a deleted collider")
+	PhysicsServer3D.free_rid(mover)
 
 
 func _fail(message: String) -> void:
