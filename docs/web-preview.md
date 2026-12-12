@@ -12,6 +12,57 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Terrain query orientation and crowded motion work
+
+Baseline [`bda1fb1`](https://github.com/waskosky/godot-box3d-embedded/commit/bda1fb157f88352a819c6b88a2c5333a9ff4fb11)
+retains maintained native `c10c0ac`; integration
+[`3a1880f`](https://github.com/waskosky/godot-box3d-embedded/commit/3a1880f17c82f018c888067d9a4934662e089894)
+retains `0b89558`. Both contain the [terrain orientation correction and
+crowded query optimization](physics-readiness.md#terrain-query-orientation-and-crowded-motion-work).
+Existing browser direct-query checks include the new behavior within the
+same 32-check scene. The adapter and native solver/dependency profiles stay
+separate: the native API migration is still integration-only.
+
+Local Intel macOS/Godot 4.7 passed the focused physics runs (9 baseline,
+12 integration checks including backend activation); the earlier geometry-only
+baseline run also passed all 8 selected checks. Both settled runtimes passed
+all 31 non-render checks from the combined smoke. All 12 workflow-helper tests
+and workflow/shell lint passed. The Windows installer now uses native ZIP
+extraction rather than relying on the previously missing `unzip`.
+
+| Runtime | Native matrix | Ordinary Release Web | Fresh static Web |
+| --- | --- | --- | --- |
+| `main` | [macOS running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290797) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290745) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907289717) |
+| `integration/next` | [macOS running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290829) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290759) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907293541) |
+
+Both ordinary exports passed all 32 checks without errors in Chromium
+159.0.8154.6, Playwright 1.65.2. Clean source/pin receipts, package checksums
+and all five binary/template entries matched. Ordinary package SHA-256:
+
+- `main`: `12a5d890ec6c07229b51dc21a9dd40dd546992c5935a9cf646a857b280c48c16`
+- `integration/next`: `7577b49b9a6346fa322bf5ce930197a565c1c02934718e3694d2c20ba64fd117`
+
+Both fresh static Debug/Release hosts passed all 32 checks without errors in
+Chromium 159.0.8154.6 and Firefox 159.0, Playwright 1.65.2 (headed software
+GL). Integration also passed six Release cleanup cycles per browser, with
+stable tracked nodes/resources. Checksums, all six bundle entries, nine
+build inputs, fixture hashes and export receipts matched. Exported Wasm
+matches the actual templates and contains no side module. Static archive SHA-256:
+
+- `main`: `b5612b0ffda482d7efe697fb1e429c98d67cbc6c861ca57ea8af1e2035446389`
+- `integration/next`: `3cbc85092efa280d09cfbd188835a1f50a5b0d0a6a8fa284199d90de4db93468`
+
+Native status at recording (2026-12-12 00:56 UTC): Linux, Windows, minimum-Godot,
+ASan, UBSan and sanitizer compilation passed on both branches. Full Linux,
+Windows and ASan runs passed 69 baseline / 70 integration tests and 806 native
+CCD controls each. Both universal macOS builds passed and their runtime
+suites are still running; leave those original jobs active, without another
+qualification build or retry. This is not yet a fully completed native matrix.
+
+Earlier preview binaries do not contain this batch. Physical devices, Safari/
+WebKit, visual acceptance and hardware performance remain separate gates.
+No published release, consumer deployment or upstream PR changed.
+
 ## Same-space assignments and scoped kinematic contact refresh
 
 Baseline [`366b8bc`](https://github.com/waskosky/godot-box3d-embedded/commit/366b8bc2458e54969bef9140f1037068c044f204)
@@ -48,8 +99,8 @@ archive SHA-256:
 
 Native status at this recording: Linux, minimum-Godot, ASan, UBSan and sanitizer
 compilation passed on both branches. Linux passed 69 baseline / 70 integration
-tests and 806 native CCD controls each. Main's universal macOS passed;
-integration's macOS runtime checks were still running. Both Windows jobs linked
+tests and 806 native CCD controls each. Both universal macOS jobs passed.
+Both Windows jobs linked
 the DLL, then stopped before Godot could run because `unzip` was absent. Fix the
 extraction prerequisite before another Windows qualification build; no unchanged
 retry was started for these snapshots.
