@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-05. PR work is paused by user request.
 This is a short decision log, not an implementation queue or a promise to submit.
-Downstream evidence updated 2026-12-10; upstream state has not been rechecked.
+Downstream evidence updated 2026-12-11; upstream state has not been rechecked.
 
 ## Submission policy and current state
 
@@ -133,6 +133,15 @@ queries are not cached. See [scope and validation](area-detection.md).
   indiscriminately. Evidence is in the same local review directory as candidate 5.
 
 ## Already covered or deliberately excluded
+
+The downstream [terrain query correction](physics-readiness.md#terrain-query-orientation-and-crowded-motion-work)
+replaces arbitrary first-vertex side checks with native shape centers in
+motion refinement and margin contacts. Existing regressions cover equivalent
+rotations on mesh/heightmap floors, walls and ceilings, including backside
+controls. Keep this separate from crowded collision collection/prefix
+selection, which has its own bounded native A/B and temporary-memory tradeoff.
+Both are implemented downstream; upstream applicability and overlap have
+not been rechecked. No extraction or submission is authorized or underway.
 
 The downstream [same-space correction](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh)
 preserves body/area overlaps and gravity/damping on a no-op space assignment,

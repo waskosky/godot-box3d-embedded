@@ -120,6 +120,67 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Terrain query orientation and crowded motion work
+
+Triangle-side checks in motion refinement and margin contact queries now use
+the sphere center, capsule midpoint or hull centroid, matching the native
+manifold convention. An arbitrary first vertex previously made an identical
+box or capsule miss an edge after a 180-degree rotation, and also admitted
+some backside margin contacts. This corrects the shared adapter helpers;
+it does not enable double-sided terrain or alter the native solver.
+
+The existing geometry regressions cover mesh and heightmap edges on translated
+floors, walls and ceilings, equivalent exact rotations, offset attachments,
+separated and backside controls, and boolean/full-result agreement. Direct
+queries check margin pairs, normals and rest metadata. Both built-in backends
+detected the equivalent front-side edge cases during diagnosis; both old
+downstream binaries failed the new rotation regression.
+
+Motion collection keeps its small linear path below 64 retained contacts.
+Larger lists build a temporary shape-pair index, then compare normals only
+within that pair. Original insertion order and first-match/deeper-contact
+replacement rules are preserved. Recovery still uses every constraint;
+no contact cap is applied to the solve. Final selection sorts only the requested
+prefix (at most 32) with the existing comparator. Boolean queries stop only
+after their shared end-pose contact validation succeeds.
+
+The crowded regression checks simultaneous floor/wall recovery, prefix
+identity/order/geometry at limits 1/2/8/32, exclusions, read-only transforms and
+collider deletion. The existing browser direct-query case also exercises a
+rotated terrain edge, front/back margin contacts and an 81-tile recovery,
+without adding another smoke check or a timing assertion.
+
+Bounded native A/B: baseline runtime `366b8bc` versus `d12924c` (unchanged native
+`c10c0ac`), Godot 4.7 Release, Intel macOS, one requested worker, headless
+`--fixed-fps 60` on a shared host. A 17-by-17 mover overlaps a fixed
+16-by-16 floor assembled from 4/64/256/1,024 box tiles. Four serial launches
+run before/after/after/before, each with four alternating report-limit windows
+of eight synchronous queries; the first window is warm-up.
+
+| 1,024-tile diagnostic | Before (ms/query) | After (ms/query) |
+| --- | ---: | ---: |
+| One reported contact | 15.423–16.230 | 6.853–7.009 |
+| 32 reported contacts | 15.020–15.644 | 6.898–7.331 |
+| Boolean only | 13.912–13.969 | 5.038–5.172 |
+
+Cells are the range of the two launches' median batch averages, not frame
+percentiles. Returned prefix traces (shape indices, points, normals, depths
+and travel) match exactly. The existing nine-case small-query diagnostic also
+keeps identical traces. Its timing changes are mixed and mostly overlap:
+the tiled-capsule control rose from 9.33–9.43 to 9.62–9.72 microseconds/query
+in these launches. That small increase is not established harmless noise;
+no general small-query speedup or zero-overhead claim is made. The 64-tile
+timings overlap. This intentionally wide-mover/fragmented-terrain case is not a typical
+character, solver-step, FPS or Web/device performance result.
+
+The large-query index adds temporary allocations, freed on return; there is
+no permanent body/space cache. Godot-tracked retained totals and process-wide
+tracked high-water marks were effectively unchanged in this diagnostic, but
+startup already exceeded query scratch. Those counters do not isolate transient
+allocation cost or certify total RAM, RSS or Wasm memory. No memory reduction
+is claimed. The optional lightweight native telemetry API remains deferred.
+See [matching qualification](web-preview.md#terrain-query-orientation-and-crowded-motion-work).
+
 ## Same-space assignments and scoped kinematic contact refresh
 
 Setting a body or area to its current space now leaves native fixtures, overlap
