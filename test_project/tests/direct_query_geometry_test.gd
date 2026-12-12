@@ -82,6 +82,7 @@ func _run() -> void:
 	var capped := state.collide_shape(_query(box, Vector3(0.6, 0, 0)), 1)
 	_check(capped.size() == 2, "contact pairs respect max_results")
 	_test_edited_cylinder_query(state, solid)
+	_test_terrain_margin_rotation(state)
 	var excluded := _query(sphere, Vector3(10.6, 0, 0))
 	excluded.exclude = [terrain.get_rid()]
 	_check(state.collide_shape(excluded).is_empty() and state.get_rest_info(excluded).is_empty(), "terrain queries honor exclusions")
@@ -125,6 +126,30 @@ func _test_edited_cylinder_query(state: PhysicsDirectSpaceState3D, target: Stati
 		"both queries use the edited cylinder instead of the old hull")
 	cylinder.radius = 0.5
 	_check(state.get_rest_info(corner).get("rid") == target.get_rid(), "restoring the cylinder radius restores contact")
+
+
+func _test_terrain_margin_rotation(state: PhysicsDirectSpaceState3D) -> void:
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(PackedVector3Array([Vector3(-1, 0, -2), Vector3(1, 0, -2), Vector3(-1, 0, 2),
+		Vector3(1, 0, -2), Vector3(1, 0, 2), Vector3(-1, 0, 2)]))
+	var target := _body(mesh, Vector3(-30, 40, 10))
+	var box := BoxShape3D.new()
+	var flip := Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1))
+	for height: float in [0.125, -0.125]:
+		for gap: float in [0.03, 0.08, 0.2]:
+			for flipped in [false, true]:
+				var query := _query(box, target.position + Vector3(1.5 + gap, height, 0), 0.1)
+				query.transform.basis = flip if flipped else Basis()
+				var expected := height > 0 and gap < query.margin
+				var pairs := state.collide_shape(query)
+				var rest := state.get_rest_info(query)
+				_check(not pairs.is_empty() == expected and not rest.is_empty() == expected,
+					"terrain margin uses the shape center and stays one-sided (height %s gap %s flipped %s)" % [height, gap, flipped])
+				if expected:
+					_check(rest.get("rid") == target.get_rid() and rest.get("normal", Vector3.ZERO).dot(Vector3.RIGHT) > 0.99,
+						"terrain edge margin retains collider identity and geometric normal")
+					_check_pairs(pairs, Vector3.LEFT, gap, "terrain edge margin")
+	target.free()
 
 
 func _check_pairs(pairs: Array[Vector3], normal: Vector3, depth: float, label: String) -> void:

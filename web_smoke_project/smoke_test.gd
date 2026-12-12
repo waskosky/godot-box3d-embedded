@@ -263,7 +263,53 @@ func _check_direct_queries() -> bool:
     ray.hit_back_faces = true
     var hit := state.intersect_ray(ray)
     ok = ok and hit.get("face_index", -1) >= 0 and hit.get("normal", Vector3.ZERO).distance_to(Vector3.LEFT) < 0.01
-    return ok and _check_live_query_filters()
+    return ok and _check_live_query_filters() and _check_terrain_edge_queries()
+
+
+func _check_terrain_edge_queries() -> bool:
+    var mesh := ConcavePolygonShape3D.new()
+    mesh.set_faces(PackedVector3Array([Vector3(-1, 0, -2), Vector3(1, 0, -2), Vector3(-1, 0, 2),
+        Vector3(1, 0, -2), Vector3(1, 0, 2), Vector3(-1, 0, 2)]))
+    # A translated wall verifies that the rule isn't tied to world up.
+    var frame := Transform3D(Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)), Vector3(-30, 40, 10))
+    var target := PhysicsServer3D.body_create()
+    PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+    PhysicsServer3D.body_set_collision_layer(target, 32)
+    PhysicsServer3D.body_add_shape(target, mesh.get_rid())
+    PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, frame)
+    PhysicsServer3D.body_set_space(target, get_world_3d().space)
+    var shape := BoxShape3D.new()
+    var mover := PhysicsServer3D.body_create()
+    PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
+    PhysicsServer3D.body_set_collision_layer(mover, 0)
+    PhysicsServer3D.body_set_collision_mask(mover, 32)
+    PhysicsServer3D.body_add_shape(mover, shape.get_rid())
+    PhysicsServer3D.body_set_space(mover, get_world_3d().space)
+    var state := get_world_3d().direct_space_state
+    var ok := true
+    for flipped in [false, true]:
+        var rotation := Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1)) if flipped else Basis()
+        for height in [0.125, -0.125]:
+            var parameters := PhysicsTestMotionParameters3D.new()
+            parameters.from = frame * Transform3D(rotation, Vector3(2.5, height, 0))
+            parameters.motion = frame.basis * Vector3(-2.5, 0, 0)
+            parameters.margin = 0.001
+            var result := PhysicsTestMotionResult3D.new()
+            var hit := PhysicsServer3D.body_test_motion(mover, parameters, result)
+            ok = ok and hit == (height > 0) and PhysicsServer3D.body_test_motion(mover, parameters) == hit
+            if hit:
+                ok = ok and result.get_collider_rid() == target and result.get_collision_normal().dot(frame.basis * Vector3.RIGHT) > 0.99
+            var query := PhysicsShapeQueryParameters3D.new()
+            query.shape = shape
+            query.transform = frame * Transform3D(rotation, Vector3(1.53, height, 0))
+            query.margin = 0.1
+            query.collision_mask = 32
+            query.exclude = [mover]
+            ok = ok and not state.collide_shape(query).is_empty() == (height > 0)
+            ok = ok and not state.get_rest_info(query).is_empty() == (height > 0)
+    PhysicsServer3D.free_rid(mover)
+    PhysicsServer3D.free_rid(target)
+    return ok
 
 
 func _check_live_query_filters() -> bool:

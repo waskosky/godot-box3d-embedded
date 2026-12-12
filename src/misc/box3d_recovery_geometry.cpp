@@ -42,6 +42,16 @@ struct Geometry {
 		}
 	}
 
+	b3Vec3 center() const {
+		// Match the native one-sided triangle manifolds, including local offsets.
+		switch (type) {
+			case b3_sphereShape: return sphere.center;
+			case b3_capsuleShape: return b3Lerp(capsule.center1, capsule.center2, 0.5f);
+			case b3_hullShape: return hull != nullptr ? hull->center : b3Vec3_zero;
+			default: return b3Vec3_zero;
+		}
+	}
+
 	int rank() const {
 		return type == b3_hullShape ? 2 : type == b3_capsuleShape ? 1 : 0;
 	}
@@ -115,7 +125,7 @@ bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) 
 		// the back of a triangle must not create a second, opposing surface.
 		const b3Vec3 face_normal = b3Normalize(b3Cross(b3Sub(triangle[1], triangle[0]), b3Sub(triangle[2], triangle[0])));
 		const b3ShapeProxy proxy = query.proxy();
-		if (b3Dot(face_normal, b3Sub(proxy.points[0], triangle[0])) >= 0.0f) {
+		if (b3Dot(face_normal, b3Sub(query.center(), triangle[0])) >= 0.0f) {
 			append_margin_contact({triangle, 3, 0.0f}, proxy, b3Transform_identity, ctx.query_transform, ctx.margin, *ctx.contacts);
 		}
 	}
@@ -172,6 +182,7 @@ void advance_to_contact(b3ShapeProxy p_target, b3ShapeProxy p_query, b3Transform
 struct NearTriangleContext {
 	b3ShapeProxy query;
 	b3Transform query_to_target;
+	b3Vec3 query_center;
 	b3Vec3 motion;
 	float margin;
 	NearContact* best;
@@ -181,7 +192,7 @@ bool near_triangle(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) {
 	auto& ctx = *static_cast<NearTriangleContext*>(p_context);
 	const b3Vec3 triangle[] = {p_a, p_b, p_c};
 	const b3Vec3 face_normal = b3Cross(b3Sub(p_b, p_a), b3Sub(p_c, p_a));
-	if (b3Dot(face_normal, b3Sub(b3TransformPoint(ctx.query_to_target, ctx.query.points[0]), p_a)) >= 0.0f) {
+	if (b3Dot(face_normal, b3Sub(ctx.query_center, p_a)) >= 0.0f) {
 		advance_to_contact({triangle, 3, 0.0f}, ctx.query, ctx.query_to_target, ctx.motion, ctx.margin, *ctx.best);
 	}
 	return true;
@@ -292,7 +303,7 @@ float box3d_cast_to_contact(b3ShapeId p_query, b3Transform p_query_transform, b3
 		const float radius = query_proxy.radius + p_margin;
 		const b3Vec3 inflation{radius, radius, radius};
 		const b3AABB bounds{b3Sub(lower, inflation), b3Add(upper, inflation)};
-		NearTriangleContext ctx{query_proxy, query_to_target, motion, p_margin, &best};
+		NearTriangleContext ctx{query_proxy, query_to_target, b3TransformPoint(query_to_target, query.center()), motion, p_margin, &best};
 		if (target.type == b3_meshShape) {
 			const b3Mesh mesh = b3Shape_GetMesh(p_target);
 			b3QueryMesh(&mesh, bounds, near_triangle, &ctx);
