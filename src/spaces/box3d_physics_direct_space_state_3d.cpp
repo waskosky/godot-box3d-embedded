@@ -17,6 +17,7 @@
 #include <box3d/box3d.h>
 #include <box3d/collision.h>
 
+#include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 
 #include <optional>
@@ -291,26 +292,84 @@ struct MotionCollisionData {
 	int32_t collider_shape = -1;
 };
 
-void append_motion_collision(LocalVector<MotionCollisionData>& r_collisions, const MotionCollisionData& p_collision) {
-	if (p_collision.object == nullptr || p_collision.normal.length_squared() < CMP_EPSILON) {
-		return;
+// Most queries have only a handful of contacts. Index shape pairs only after
+// that small linear path becomes expensive; never truncate recovery constraints.
+class MotionCollisions {
+	struct ShapePair {
+		Box3DShapedObjectImpl3D* object;
+		int32_t local_shape;
+		int32_t collider_shape;
+		bool operator==(const ShapePair& p_other) const {
+			return object == p_other.object && local_shape == p_other.local_shape && collider_shape == p_other.collider_shape;
+		}
+	};
+	struct ShapePairHasher {
+		static uint32_t hash(const ShapePair& p_pair) {
+			return hash_fmix32(hash_murmur3_one_64((uintptr_t)p_pair.object,
+					hash_murmur3_one_32(p_pair.local_shape, hash_murmur3_one_32(p_pair.collider_shape))));
+		}
+	};
+	struct Bucket {
+		uint32_t head = UINT32_MAX;
+	};
+	HashMap<ShapePair, Bucket, ShapePairHasher> pairs;
+	LocalVector<uint32_t> next;
+
+	void index(uint32_t p_index) {
+		const MotionCollisionData& collision = values[p_index];
+		uint32_t& head = pairs[{collision.object, collision.local_shape, collision.collider_shape}].head;
+		next.push_back(head);
+		head = p_index;
 	}
-	for (MotionCollisionData& existing : r_collisions) {
-		if (existing.object == p_collision.object && existing.local_shape == p_collision.local_shape &&
-				existing.collider_shape == p_collision.collider_shape &&
-				existing.normal.dot(p_collision.normal) > 0.99) {
+
+public:
+	LocalVector<MotionCollisionData> values;
+
+	void append(const MotionCollisionData& p_collision) {
+		if (p_collision.object == nullptr || p_collision.normal.length_squared() < CMP_EPSILON) {
+			return;
+		}
+		uint32_t match = UINT32_MAX;
+		if (values.size() < 64) {
+			for (uint32_t i = 0; i < values.size(); ++i) {
+				const MotionCollisionData& existing = values[i];
+				if (existing.object == p_collision.object && existing.local_shape == p_collision.local_shape &&
+						existing.collider_shape == p_collision.collider_shape && existing.normal.dot(p_collision.normal) > 0.99) {
+					match = i;
+					break;
+				}
+			}
+		} else {
+			if (pairs.is_empty()) {
+				for (uint32_t i = 0; i < values.size(); ++i) {
+					index(i);
+				}
+			}
+			const Bucket* bucket = pairs.getptr({p_collision.object, p_collision.local_shape, p_collision.collider_shape});
+			for (uint32_t i = bucket != nullptr ? bucket->head : UINT32_MAX; i != UINT32_MAX; i = next[i]) {
+				if (values[i].normal.dot(p_collision.normal) > 0.99) {
+					// Chains run backwards; retain the original first matching normal.
+					match = i;
+				}
+			}
+		}
+		if (match != UINT32_MAX) {
+			MotionCollisionData& existing = values[match];
 			if (p_collision.depth > existing.depth || p_collision.fraction < existing.fraction) {
 				existing = p_collision;
 			}
 			return;
 		}
+		values.push_back(p_collision);
+		if (!pairs.is_empty()) {
+			index(values.size() - 1);
+		}
 	}
-	r_collisions.push_back(p_collision);
-}
+};
 
 struct MotionCastContext {
 	const Box3DQueryFilter3D* filter = nullptr;
-	LocalVector<MotionCollisionData>* collisions = nullptr;
+	MotionCollisions* collisions = nullptr;
 	bool override_normal = false;
 	Vector3 normal_override;
 	b3ShapeId query_shape = b3_nullShapeId;
@@ -374,7 +433,7 @@ float motion_cast_result_fcn(
 	collision.fraction = fraction;
 	collision.local_shape = ctx->local_shape;
 	collision.collider_shape = collider_shape;
-	append_motion_collision(*ctx->collisions, collision);
+	ctx->collisions->append(collision);
 
 	if (ctx->has_hit && fraction >= ctx->fraction) {
 		return ctx->fraction;
@@ -401,7 +460,7 @@ struct RecoveryContext {
 	float margin = 0.0f;
 	int32_t local_shape = -1;
 	LocalVector<RecoveryPlane>* planes = nullptr;
-	LocalVector<MotionCollisionData>* collisions = nullptr;
+	MotionCollisions* collisions = nullptr;
 };
 
 void append_recovery_plane(LocalVector<RecoveryPlane>& r_planes, const Vector3& p_normal,
@@ -452,7 +511,7 @@ bool recovery_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 		collision.depth = depth;
 		collision.local_shape = ctx->local_shape;
 		collision.collider_shape = object->find_shape_index(p_shape_id);
-		append_motion_collision(*ctx->collisions, collision);
+		ctx->collisions->append(collision);
 	}
 	return true;
 }
@@ -788,7 +847,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 
 	const double margin = MAX(p_margin, 0.001);
 	Transform3D recovered_transform = p_transform;
-	LocalVector<MotionCollisionData> recovery_collisions;
+	MotionCollisions recovery_collisions;
 	bool found_supported_shape = false;
 	bool recovered = false;
 
@@ -840,7 +899,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 					collision.depth = depth;
 					collision.local_shape = i;
 					collision.collider_shape = object->find_shape_index(ray_context.shape_id);
-					append_motion_collision(recovery_collisions, collision);
+					recovery_collisions.append(collision);
 				}
 				continue;
 			}
@@ -884,7 +943,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	bool found_collision = false;
 	MotionCastContext best_context;
 	best_context.filter = &filter;
-	LocalVector<MotionCollisionData> cast_collisions;
+	MotionCollisions cast_collisions;
 
 	for (int32_t i = 0; i < p_body.get_shape_count(); i++) {
 		if (p_body.is_shape_disabled(i)) {
@@ -945,7 +1004,8 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	}
 
 	const float unsafe_fraction = found_collision ? best_context.fraction : 1.0f;
-	LocalVector<MotionCollisionData> reported_collisions;
+	MotionCollisions reported;
+	LocalVector<MotionCollisionData>& reported_collisions = reported.values;
 	if (found_collision && best_context.object != nullptr) {
 		MotionCollisionData collision;
 		collision.object = best_context.object;
@@ -954,19 +1014,19 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		collision.fraction = best_context.fraction;
 		collision.local_shape = best_context.local_shape;
 		collision.collider_shape = best_context.collider_shape;
-		append_motion_collision(reported_collisions, collision);
+		reported.append(collision);
 	}
 	if (found_collision) {
-		for (const MotionCollisionData& collision : cast_collisions) {
+		for (const MotionCollisionData& collision : cast_collisions.values) {
 			if (collision.fraction <= unsafe_fraction + 0.001f) {
-				append_motion_collision(reported_collisions, collision);
+				reported.append(collision);
 			}
 		}
 	}
 	if (recovered && p_recovery_as_collision) {
 		Transform3D end_transform = recovered_transform;
 		end_transform.origin += p_motion * unsafe_fraction;
-		for (const MotionCollisionData& collision : recovery_collisions) {
+		for (const MotionCollisionData& collision : recovery_collisions.values) {
 			// Recovery displacement still applies, but an initial floor contact
 			// must not keep a jumping character grounded after it has separated.
 			if (p_body.has_shape_id(collision.local_shape) && collision.object->has_shape_id(collision.collider_shape)) {
@@ -975,7 +1035,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 						collision.object->get_shape_id(collision.collider_shape), (float)margin + B3_LINEAR_SLOP + 1e-4f, end_contacts);
 				for (const Box3DRecoveryContact& contact : end_contacts) {
 					if (b3_to_godot(contact.normal).dot(collision.normal) > 0.99f) {
-						append_motion_collision(reported_collisions, collision);
+						if (p_result == nullptr) {
+							return true; // End-pose validation succeeded; no more results are needed.
+						}
+						reported.append(collision);
 						break;
 					}
 				}
@@ -989,7 +1052,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 						godot_to_b3(ray_vector + ray_vector.normalized() * margin), filter.filter, cast_result_fcn, &ray_context);
 				if (ray_context.has_hit && ray_context.fraction < 1.0f &&
 						B3_ID_EQUALS(ray_context.shape_id, collision.object->get_shape_id(collision.collider_shape))) {
-					append_motion_collision(reported_collisions, collision);
+					if (p_result == nullptr) {
+						return true;
+					}
+					reported.append(collision);
 				}
 			}
 		}
@@ -1011,7 +1077,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	p_result->collision_safe_fraction = safe_fraction;
 	p_result->collision_unsafe_fraction = unsafe_fraction;
 
-	for (uint32_t i = 0; i < reported_collisions.size(); i++) {
+	// Collection is complete: the scratch index is no longer used after reordering.
+	// Keep the same selection order/comparator, but do not sort the unused tail.
+	const int32_t collision_limit = MAX(0, MIN(MIN(p_max_collisions, 32), (int32_t)reported_collisions.size()));
+	for (int32_t i = 0; i < collision_limit; i++) {
 		uint32_t best = i;
 		for (uint32_t j = i + 1; j < reported_collisions.size(); j++) {
 			if (reported_collisions[j].depth > reported_collisions[best].depth ||
@@ -1025,7 +1094,6 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		}
 	}
 
-	const int32_t collision_limit = MAX(0, MIN(MIN(p_max_collisions, 32), (int32_t)reported_collisions.size()));
 	for (int32_t i = 0; i < collision_limit; i++) {
 		fill_motion_collision(reported_collisions[i], p_result->collisions[i]);
 		p_result->collision_depth = MAX(p_result->collision_depth, reported_collisions[i].depth);
