@@ -32,8 +32,8 @@ extraction rather than relying on the previously missing `unzip`.
 
 | Runtime | Native matrix | Ordinary Release Web | Fresh static Web |
 | --- | --- | --- | --- |
-| `main` | [macOS running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290797) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290745) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907289717) |
-| `integration/next` | [macOS running](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290829) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290759) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907293541) |
+| `main` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290797) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290745) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907289717) |
+| `integration/next` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290829) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907290759) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/48907293541) |
 
 Both ordinary exports passed all 32 checks without errors in Chromium
 159.0.8154.6, Playwright 1.65.2. Clean source/pin receipts, package checksums
@@ -52,12 +52,11 @@ matches the actual templates and contains no side module. Static archive SHA-256
 - `main`: `b5612b0ffda482d7efe697fb1e429c98d67cbc6c861ca57ea8af1e2035446389`
 - `integration/next`: `3cbc85092efa280d09cfbd188835a1f50a5b0d0a6a8fa284199d90de4db93468`
 
-Native status at recording (2026-12-12 00:56 UTC): Linux, Windows, minimum-Godot,
-ASan, UBSan and sanitizer compilation passed on both branches. Full Linux,
-Windows and ASan runs passed 69 baseline / 70 integration tests and 806 native
-CCD controls each. Both universal macOS builds passed and their runtime
-suites are still running; leave those original jobs active, without another
-qualification build or retry. This is not yet a fully completed native matrix.
+Both native matrices completed successfully, including Linux, Windows,
+universal macOS, minimum-Godot, ASan, UBSan and sanitizer compilation.
+Full platform and ASan runs passed 69 baseline / 70 integration tests and
+806 native CCD controls each. The Windows prerequisite correction is verified
+through actual physics execution, not just a successful DLL build.
 
 Earlier preview binaries do not contain this batch. Physical devices, Safari/
 WebKit, visual acceptance and hardware performance remain separate gates.
