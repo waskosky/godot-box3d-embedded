@@ -87,6 +87,8 @@ jobs:
             -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_ARCHIVE}"
           if [[ "$RUNNER_OS" == Windows ]]; then
+            # PowerShell expands its own environment references, not Bash.
+            # shellcheck disable=SC2016
             pwsh -NoProfile -Command 'Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP $env:GODOT_ARCHIVE) -DestinationPath (Join-Path $env:RUNNER_TEMP "godot") -Force -ErrorAction Stop'
           else
             unzip -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" -d "$RUNNER_TEMP/godot"
