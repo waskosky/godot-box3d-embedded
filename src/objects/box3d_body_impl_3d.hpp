@@ -130,7 +130,6 @@ public:
 	Vector3 get_surface_angular_velocity() const { return surface_angular_velocity; }
 	bool has_surface_velocity() const { return mode == PhysicsServer3D::BODY_MODE_STATIC &&
 			(surface_linear_velocity != Vector3() || surface_angular_velocity != Vector3()); }
-	void wake_contact_bodies();
 
 	bool is_sleeping() const;
 
@@ -222,7 +221,7 @@ protected:
 
 	void _before_pose_or_filter_change() override;
 	void _apply_mass_overrides() override;
-	void _on_shape_edit() override { set_sleeping(false); }
+	void _on_geometry_change() override;
 
 private:
 	void _queue_pre_step();

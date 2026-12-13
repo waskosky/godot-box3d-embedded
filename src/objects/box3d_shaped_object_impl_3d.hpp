@@ -75,7 +75,6 @@ public:
 	// Rebuilds every live b3ShapeId for the current body (used after (re)attaching to a
 	// space, and after body type transitions that need shapes recreated).
 	void rebuild_shapes();
-	void invalidate_contact_reports();
 
 protected:
 	// Creates the underlying b3BodyId in the given world using the cached construction
@@ -91,7 +90,8 @@ protected:
 	// Refresh mass/extents once. Explicit live geometry edits also notify the owner;
 	// internal reconstruction and mass-only updates preserve their sleep contract.
 	void _finish_shape_mutation(bool p_shape_edit = false);
-	virtual void _on_shape_edit() {}
+	void _apply_shape_mass();
+	virtual void _on_geometry_change() {}
 	virtual void _apply_mass_overrides() {}
 
 	// Bodies override these with their BODY_PARAM_FRICTION/BOUNCE values; areas keep the

@@ -524,8 +524,13 @@ void Box3DPhysicsServer3D::_body_clear_shapes(const RID& p_body) {
 void Box3DPhysicsServer3D::_body_attach_object_instance_id(const RID& p_body, uint64_t p_id) {
 	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
+	if (body->get_instance_id() == p_id) {
+		return;
+	}
 	body->set_instance_id(p_id);
-	body->invalidate_contact_reports();
+	if (body->has_body_id()) {
+		body->get_space()->invalidate_body_contact_reports(body);
+	}
 }
 
 uint64_t Box3DPhysicsServer3D::_body_get_object_instance_id(const RID& p_body) const {
@@ -819,8 +824,6 @@ void Box3DPhysicsServer3D::_body_add_collision_exception(const RID& p_body, cons
 	}
 
 	auto* joint = memnew(Box3DFilterJointImpl3D(body, excepted));
-	body->invalidate_contact_reports();
-	excepted->invalidate_contact_reports();
 	joint->rebuild();
 
 	// Godot records the exception on the requesting body only, matching GodotBody3D, even

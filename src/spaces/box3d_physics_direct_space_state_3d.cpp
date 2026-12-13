@@ -193,6 +193,42 @@ float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, floa
 	return p_fraction;
 }
 
+// Native shape casts can stop a slop before flat surfaces or require a
+// slop of penetration for rounded ones. Enlarge only the candidate search;
+// both callbacks refine against the original geometry and requested motion.
+void cast_candidates(b3WorldId p_world, b3ShapeProxy p_proxy, b3Vec3 p_motion, b3QueryFilter p_filter,
+		b3CastResultFcn* p_callback, void* p_context) {
+	p_proxy.radius += B3_LINEAR_SLOP;
+	b3World_CastShape(p_world, b3Vec3_zero, &p_proxy, p_motion, p_filter, p_callback, p_context);
+}
+
+struct DirectCastContext {
+	const Box3DQueryFilter3D& filter;
+	const Box3DShapeImpl3D* shape;
+	b3Transform transform;
+	b3Vec3 motion;
+	float margin;
+	float fraction = 1.0f;
+	std::optional<Box3DContactQuery3D> geometry;
+};
+
+float direct_cast_result_fcn(b3ShapeId p_shape_id, b3Pos, b3Vec3, float, uint64_t, int, int, void* p_context) {
+	auto& ctx = *static_cast<DirectCastContext*>(p_context);
+	Box3DShapedObjectImpl3D* object = nullptr;
+	if (!should_report(b3Body_GetUserData(b3Shape_GetBody(p_shape_id)), ctx.filter, object)) {
+		return -1.0f;
+	}
+	if (!ctx.geometry) {
+		ctx.geometry.emplace(ctx.shape);
+	}
+	const float fraction = ctx.geometry->cast_fraction(ctx.transform, ctx.motion, p_shape_id, ctx.margin);
+	if (fraction < 0.0f) {
+		return -1.0f;
+	}
+	ctx.fraction = MIN(ctx.fraction, fraction);
+	return ctx.fraction;
+}
+
 struct MeshRayContext {
 	RayContext* ray;
 	int32_t slot;
@@ -692,22 +728,12 @@ bool Box3DPhysicsDirectSpaceState3D::_cast_motion(
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
 
-	RayContext context;
-	context.filter = &filter;
-	// Godot shape casts ignore targets already overlapped at the start.
-	context.hit_from_inside = false;
-
-	b3World_CastShape(space->get_world_id(), b3Vec3_zero, &shape_proxy.get_proxy(), godot_to_b3(p_motion), filter.filter, cast_result_fcn, &context);
-
-	if (!context.has_hit) {
-		*p_closest_safe = 1.0;
-		*p_closest_unsafe = 1.0;
-		return true;
-	}
-
+	DirectCastContext context{filter, shape, godot_to_b3_transform(p_transform), godot_to_b3(p_motion),
+			MAX(0.0f, (float)p_margin)};
+	cast_candidates(space->get_world_id(), shape_proxy.get_proxy(), context.motion, filter.filter, direct_cast_result_fcn, &context);
 	const float motion_length = (float)p_motion.length();
-	*p_closest_safe = motion_length > CMP_EPSILON ?
-			MAX(0.0f, context.fraction - B3_LINEAR_SLOP / motion_length) : context.fraction;
+	*p_closest_safe = context.fraction < 1.0f && motion_length > CMP_EPSILON ?
+			MAX(0.0f, context.fraction - B3_OVERLAP_SLOP / motion_length) : context.fraction;
 	*p_closest_unsafe = context.fraction;
 	return true;
 }
@@ -982,14 +1008,14 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			context.override_normal = true;
 			context.normal_override = -shape_transform.basis.get_column(2).normalized();
 		}
-		b3World_CastShape(
-				space->get_world_id(),
-				b3Vec3_zero,
-				&shape_proxy.get_proxy(),
-				godot_to_b3(p_motion),
-				filter.filter,
-				motion_cast_result_fcn,
-				&context);
+		if (ray != nullptr) {
+			// Query-only rays have no live fixture for contact refinement.
+			b3World_CastShape(space->get_world_id(), b3Vec3_zero, &shape_proxy.get_proxy(),
+					context.motion, filter.filter, motion_cast_result_fcn, &context);
+		} else {
+			cast_candidates(space->get_world_id(), shape_proxy.get_proxy(), context.motion,
+					filter.filter, motion_cast_result_fcn, &context);
+		}
 		if (context.has_hit && p_result == nullptr) {
 			return true;
 		}

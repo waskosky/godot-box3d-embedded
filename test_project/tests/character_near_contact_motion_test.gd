@@ -40,7 +40,21 @@ func _physics_process(_delta: float) -> bool:
 	var slide_ok: bool = slide == null and is_equal_approx(body.global_position.x, 0.5)
 
 	print("probe_hit=", probe != null, " slide_hit=", slide != null, " x=", body.global_position.x)
-	if probe_ok and slide_ok:
+	var landing_ok := true
+	var parameters := PhysicsTestMotionParameters3D.new()
+	parameters.margin = SAFE_MARGIN
+	var collision := body.get_child(0) as CollisionShape3D
+	for shape in [CapsuleShape3D.new(), SphereShape3D.new()]:
+		collision.shape = shape
+		var height := 1.0 if shape is CapsuleShape3D else 0.5
+		parameters.from.origin = Vector3(-0.5, height + 0.05 - collision.position.y, 0)
+		parameters.motion = Vector3.DOWN * 0.048
+		landing_ok = landing_ok and not PhysicsServer3D.body_test_motion(body.get_rid(), parameters)
+		parameters.motion = Vector3.DOWN * 0.052
+		var result := PhysicsTestMotionResult3D.new()
+		landing_ok = landing_ok and PhysicsServer3D.body_test_motion(body.get_rid(), parameters, result)
+		landing_ok = landing_ok and result.get_travel().y >= -0.05 and result.get_travel().y < -0.04
+	if probe_ok and slide_ok and landing_ok:
 		print("RESULT: PASS - motion within linear slop finds the floor and crosses a flush seam")
 		quit(0)
 	else:
