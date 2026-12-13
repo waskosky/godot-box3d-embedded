@@ -129,6 +129,15 @@ func _sleep_and_modes() -> void:
 	for tick in 6: await physics_frame
 	velocity = PhysicsServer3D.body_get_state(kinematic, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
 	_check(velocity == Vector3.ZERO, "switching back to kinematic stops area acceleration")
+	PhysicsServer3D.body_set_param(kinematic, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, 12.0)
+	PhysicsServer3D.body_set_state(kinematic, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT)
+	for tick in 3: await physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(kinematic)
+	_check(state.linear_velocity.is_equal_approx(Vector3.RIGHT), "commanded kinematic velocity ignores damping")
+	PhysicsServer3D.body_set_mode(kinematic, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_state(kinematic, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT)
+	for tick in 3: await physics_frame
+	_check(state.linear_velocity.x > 0.4 and state.linear_velocity.x < 0.7, "configured damping resumes in rigid mode")
 	PhysicsServer3D.free_rid(kinematic)
 	PhysicsServer3D.free_rid(shape)
 	body.free()

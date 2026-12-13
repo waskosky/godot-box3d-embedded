@@ -9,8 +9,6 @@
 #include <box3d/box3d.h>
 
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
-	// Do this while the derived body is alive; the shared base also destroys Areas.
-	invalidate_contact_reports();
 	_destroy_motion_lock_joint();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
@@ -127,8 +125,9 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.rotation = t.q;
 	def.linearVelocity = godot_to_b3(mask_axes(cached_linear_velocity, axis_locks));
 	def.angularVelocity = godot_to_b3(mask_axes(cached_angular_velocity, _angular_lock_mask()));
-	def.linearDamping = omit_force_integration ? 0.0f : (float)linear_damping;
-	def.angularDamping = omit_force_integration ? 0.0f : (float)angular_damping;
+	const bool damped = !omit_force_integration && def.type == b3_dynamicBody;
+	def.linearDamping = damped ? (float)linear_damping : 0.0f;
+	def.angularDamping = damped ? (float)angular_damping : 0.0f;
 	def.gravityScale = omit_force_integration ? 0.0f : (float)gravity_scale;
 	native_linear_damping = def.linearDamping;
 	native_angular_damping = def.angularDamping;
@@ -210,10 +209,10 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	kinematic_target_pending = false;
 	target_driven = false;
 
-	// Box3D leaves a transformed body asleep; compare native poses to ignore rotation round-off.
-	const bool sleeping_rigid = has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID ||
-			mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) && is_sleeping();
-	const Transform3D previous_pose = sleeping_rigid ? get_transform() : Transform3D();
+	// A direct pose write moves the proxies but does not wake the native island.
+	// Compare native poses so rotation round-off alone cannot wake a sleeper.
+	const bool sleeping_mover = has_body_id() && mode != PhysicsServer3D::BODY_MODE_STATIC && is_sleeping();
+	const Transform3D previous_pose = sleeping_mover ? get_transform() : Transform3D();
 	const bool has_linear_lock = B3_IS_NON_NULL(motion_lock_joint) && (axis_locks & LOCK_ALL_AXES) != 0;
 	const b3Vec3 previous_center = has_linear_lock ? b3Body_GetWorldCenter(body_id) : b3Vec3_zero;
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
@@ -221,21 +220,20 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 		// An explicit pose edit establishes a new lock position.
 		_rebuild_motion_lock_joint();
 	}
-	if (sleeping_rigid) {
+	if (sleeping_mover) {
 		const Transform3D pose = get_transform();
 		if (pose.origin != previous_pose.origin || !pose.basis.is_equal_approx(previous_pose.basis)) {
-			set_sleeping(false);
+			// Unlike the public rigid-only sleep setter, a moving character must
+			// also release old contacts and participate in new ones this step.
+			cached_sleeping = false;
+			b3Body_SetAwake(body_id, true);
 		}
 	}
 	kinematic_transform_initialized = mode == PhysicsServer3D::BODY_MODE_KINEMATIC;
 }
 
-void Box3DBodyImpl3D::_before_transform_change() {
-	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
-		get_space()->invalidate_kinematic_contact_reports(this);
-	} else {
-		invalidate_contact_reports();
-	}
+void Box3DBodyImpl3D::_before_pose_or_filter_change() {
+	get_space()->invalidate_body_contact_reports(this);
 }
 
 void Box3DBodyImpl3D::set_mass(real_t p_mass) {
@@ -437,6 +435,12 @@ void Box3DBodyImpl3D::apply_damping_and_gravity(float p_linear, float p_angular,
 	if (!has_body_id()) {
 		return;
 	}
+	// Native damping also attenuates commanded kinematic velocities. Keep the
+	// configured values for the next dynamic mode, but never damp a platform.
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC || mode == PhysicsServer3D::BODY_MODE_STATIC) {
+		p_linear = 0.0f;
+		p_angular = 0.0f;
+	}
 	if (native_linear_damping != p_linear) {
 		b3Body_SetLinearDamping(body_id, p_linear);
 		native_linear_damping = p_linear;
@@ -479,7 +483,7 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 	}
 }
 
@@ -511,7 +515,7 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 	}
 }
 
@@ -954,7 +958,7 @@ bool Box3DBodyImpl3D::pre_step() {
 	bool stop_next_tick = false;
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && target_driven) {
 		// Invalidate on the actual velocity update, including the stop tick.
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 		if (kinematic_target_pending && get_space()->get_last_step() > 0.0f) {
 			stop_next_tick = true;
 			// Animated targets must not inherit the mover API's sleep dead zone.

@@ -175,6 +175,22 @@ func _small_contact_caps() -> void:
 	var contains_lifted := false
 	for contact in state.get_contact_count(): contains_lifted = contains_lifted or state.get_contact_collider(contact) == lifted.get_rid()
 	_check(not contains_lifted and state.get_contact_count() > 0, "static reporters track moving endpoints while other bodies sleep")
+	# Removing an unused slot still changes the index of a surviving sleeping pair.
+	var remaining := PhysicsServer3D.body_get_direct_state(bodies[1].get_rid())
+	_check(remaining.sleeping and remaining.get_contact_collider_shape(0) == 1, "second support starts in slot one")
+	floor_body.get_child(0).free()
+	await _ticks(2)
+	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
+		"removing a different fixture updates sleeping collider slots")
+	# Exercise the static body's scoped refresh while the reporter stays asleep.
+	var old_point := remaining.get_contact_collider_position(0)
+	floor_body.position.x += 0.02
+	await _ticks(2)
+	_check(remaining.get_contact_count() > 0 and remaining.get_contact_collider_position(0).is_equal_approx(old_point + Vector3.RIGHT * 0.02),
+		"moving a static collider refreshes its resting neighbor's contact position")
+	bodies[1].position.y += 3
+	await _ticks(2)
+	_check(remaining.get_contact_count() == 0, "teleporting the rigid reporter updates its own contacts")
 	for body in bodies: body.free()
 	floor_body.free()
 
@@ -208,16 +224,20 @@ func _kinematic_contact_updates() -> void:
 			"platform and rider are dormant with a contact snapshot before the pose edit")
 	_check(incoming.sleeping and incoming.get_contact_count() == 0, "future rider is dormant without contacts")
 
-	# A bare RID teleports without the animated-target wake. Refresh any retained
-	# manifold's endpoint rather than keeping old coordinates in a dormant report.
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, start)
+	await _ticks(2)
+	_check(previous.sleeping and PhysicsServer3D.body_get_state(platform, PhysicsServer3D.BODY_STATE_SLEEPING),
+			"rewriting the current pose leaves the sleeping island alone")
+
+	# Both ends must update on the pose change alone, before any velocity command.
 	var destination := start.translated(Vector3.RIGHT * 8)
 	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, destination)
 	await _ticks(2)
-	for contact in previous.get_contact_count():
-		if previous.get_contact_collider(contact) == platform:
-			_check(previous.get_contact_collider_position(contact).x > 6.0, "retained contact uses the platform's new position")
+	_check(previous.get_contact_count() == 0 and previous.linear_velocity.y < 0,
+			"a displaced kinematic support releases its sleeping rider")
+	_check(not incoming.sleeping and incoming.get_contact_count() > 0 and incoming.get_contact_collider(0) == platform,
+			"the moved kinematic contacts a previously unrelated sleeper")
 
-	# A newly touching sleeper is picked up by native wake/move events.
 	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT * 0.25)
 	await _ticks(6)
 	_check(previous.get_contact_count() == 0, "old platform contacts disappear after the mover wakes")

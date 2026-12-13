@@ -122,6 +122,14 @@ func _check_large_surface_motion() -> void:
                         ok = false
             body.queue_free()
             await get_tree().process_frame
+        if width < 0.0:
+            var tilt := Basis(Vector3.BACK, deg_to_rad(2.0))
+            var plane_shape: WorldBoundaryShape3D = floor_body.get_child(0).shape
+            plane_shape.plane = Plane(tilt.y, 0.0)
+            var at := tilt.x * 100.0
+            var ray := PhysicsRayQueryParameters3D.create(at + tilt.y, at - tilt.y, 64)
+            var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+            ok = ok and not hit.is_empty() and hit.position.distance_to(at) < 0.001
         floor_body.queue_free()
         await get_tree().process_frame
     _large_surfaces_ok = ok
@@ -176,6 +184,8 @@ func _create_moving_platform() -> void:
     _platform = MovingPlatform.new()
     _platform.position = Vector3(0, 1.5, 5)
     _platform.collision_layer = 16
+    # Native damping must not shorten the platform's commanded travel.
+    PhysicsServer3D.body_set_param(_platform.get_rid(), PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, 30.0)
     _platform.add_child(_box_collision(Vector3(4, 1, 2)))
     var visual := MeshInstance3D.new()
     var mesh := BoxMesh.new()

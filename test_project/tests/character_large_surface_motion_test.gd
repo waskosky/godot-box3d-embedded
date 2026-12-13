@@ -65,9 +65,46 @@ func _run() -> void:
 				await process_frame
 			floor_body.queue_free()
 			await process_frame
+	await _check_boundary_normals()
 	if failures == 0:
 		print("RESULT: PASS - ", checks, " large-surface motion checks on floors, slopes, walls and ceilings")
 	quit(1 if failures else 0)
+
+
+func _check_boundary_normals() -> void:
+	var mover := CharacterBody3D.new()
+	mover.collision_layer = 2
+	var collision := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = HALF_HEIGHT
+	collision.shape = sphere
+	mover.add_child(collision)
+	root.add_child(mover)
+	# Encoding the tilt in the plane or in the attachment must agree even far
+	# from the origin. Exercise both sides of the old near-vertical cutoff.
+	for angle in [0.1, 2.0, 2.6, 178.0, 180.0]:
+		var basis := Basis(Vector3.BACK, deg_to_rad(angle))
+		var at := basis.x * 100.0
+		for in_plane in [true, false]:
+			var floor_body := StaticBody3D.new()
+			var boundary := WorldBoundaryShape3D.new()
+			boundary.plane = Plane(basis.y if in_plane else Vector3.UP, 1.25)
+			var fixture := CollisionShape3D.new()
+			fixture.shape = boundary
+			fixture.basis = Basis.IDENTITY if in_plane else basis
+			floor_body.add_child(fixture)
+			# Cancel the plane distance with the body offset for the zero-height sweep.
+			floor_body.position = -basis.y * 1.25
+			root.add_child(floor_body)
+			await physics_frame
+			var label := "boundary angle=%s in_plane=%s" % [angle, in_plane]
+			var ray := PhysicsRayQueryParameters3D.create(at + basis.y * 6, at - basis.y * 6, 1)
+			var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+			if hit.is_empty() or hit.position.distance_to(at) > 0.001 or hit.normal.distance_to(basis.y) > 0.0001:
+				_fail(label + " ray missed the intended plane")
+			_check_motion(mover, floor_body, basis, Vector2(100, 0), 0.25, Vector3.DOWN * 0.5, true, label)
+			floor_body.free()
+	mover.free()
 
 
 func _check_motion(body: CharacterBody3D, floor_body: StaticBody3D, basis: Basis,

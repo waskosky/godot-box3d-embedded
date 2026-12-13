@@ -159,13 +159,14 @@ b3ShapeId create_box3d_shape(
 			// Build a box hull plate centered `distance` along `normal` from the origin,
 			// oriented so its local +Y faces along the plane normal.
 			const Vector3 up(0, 1, 0);
+			const Vector3 axis = up.cross(normal);
+			const real_t sine = axis.length();
 			Basis basis;
-			if (Math::abs(normal.dot(up)) > 0.999f) {
-				basis = Basis::from_euler(Vector3(normal.y < 0 ? Math_PI : 0, 0, 0));
-			} else {
-				const Vector3 axis = up.cross(normal).normalized();
-				const real_t angle = Math::acos(CLAMP(up.dot(normal), -1.0, 1.0));
-				basis = Basis(axis, angle);
+			if (sine > 0) {
+				// Keep shallow tilts even when the dot product rounds to +/-1.
+				basis = Basis(axis / sine, Math::atan2(sine, normal.y));
+			} else if (normal.y < 0) {
+				basis = Basis(Vector3(1, 0, 0), Math_PI);
 			}
 			const Vector3 origin = normal * (real_t)(plane.d - Box3DWorldBoundaryShapeImpl3D::PLATE_HALF_THICKNESS);
 			const Transform3D plate_transform(basis, origin);
@@ -210,7 +211,7 @@ void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	}
 	cached_transform = p_transform;
 	if (has_body_id()) {
-		_before_transform_change();
+		_before_pose_or_filter_change();
 		const b3Transform t = godot_to_b3_transform(p_transform);
 		b3Body_SetTransform(body_id, t.p, t.q);
 	}
@@ -299,7 +300,7 @@ void Box3DShapedObjectImpl3D::_update_shape_filters() {
 	if (!has_body_id()) {
 		return;
 	}
-	invalidate_contact_reports();
+	_before_pose_or_filter_change();
 	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, collision_mask));
 }
 
@@ -469,8 +470,6 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	if (space == p_space) {
 		return;
 	}
-	invalidate_contact_reports();
-
 	if (space != nullptr) {
 		cached_transform = get_transform();
 		for (auto& instance : shapes) {
@@ -480,7 +479,6 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 
 	Box3DObjectImpl3D::set_space(p_space);
-	invalidate_contact_reports();
 
 	if (space != nullptr) {
 		body_id = _create_body_id(space->get_world_id());
@@ -501,9 +499,12 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 }
 
 void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_shape_edit) {
-	invalidate_contact_reports();
 	if (!has_body_id()) {
 		return;
+	}
+	// Surviving contacts can have different indices or mass-relative anchors.
+	if (!_is_sensor_body()) {
+		space->invalidate_contact_reports_if_paired(body_id);
 	}
 	// Kinematic/sensor extents are shape-derived too. Both they and rigid body
 	// mass properties must be current before the next Godot query, not next tick.
@@ -556,6 +557,9 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
 		if (space != nullptr) {
+			// Includes detach and destruction. The last pair is gone after
+			// b3DestroyShape, even when its other endpoint is still asleep.
+			space->invalidate_contact_reports_if_paired(body_id);
 			space->remove_shape_overlaps(p_instance.get_shape_id());
 		}
 		if (shape_slots) {
