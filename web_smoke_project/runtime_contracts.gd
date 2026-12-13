@@ -169,9 +169,7 @@ func _surface_contact_contract() -> void:
 	var moved_pose := floor_pose.translated(Vector3.RIGHT * 40)
 	PhysicsServer3D.body_set_state(floor_rid, PhysicsServer3D.BODY_STATE_TRANSFORM, moved_pose)
 	for tick in 2: await get_tree().physics_frame
-	for contact in state.get_contact_count():
-		if state.get_contact_collider(contact) == floor_rid:
-			ok = ok and state.get_contact_collider_position(contact).x > moved_pose.origin.x - 11
+	ok = ok and state.get_contact_count() == 0 and state.linear_velocity.y < 0
 	surface_contacts_ok = ok
 	body.free()
 	floor_body.free()

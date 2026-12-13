@@ -76,6 +76,18 @@ func _run() -> void:
 	elif result.get_collision_count() == 0 or result.get_collider_rid() != loads[0].get_rid():
 		_fail("dynamic-body recovery must report the supporting rigid body")
 
+	# No contact reporters. The character and its load must resume simulation
+	# when the character walks out from under the settled load.
+	for frame in 60: await physics_frame
+	if not loads[0].sleeping or not PhysicsServer3D.body_get_state(characters[0].get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
+		_fail("stationary character and load did not settle before walking away")
+	for frame in 45:
+		characters[0].velocity = Vector3.LEFT * 8.0
+		characters[0].move_and_slide()
+		await physics_frame
+	if characters[0].position.x > -4.0 or loads[0].position.y > 0.4:
+		_fail("walking away left a rigid load suspended above the floor")
+
 	if failures == 0:
 		print("RESULT: PASS - stationary and moving characters support a resting rigid body")
 	quit(1 if failures > 0 else 0)

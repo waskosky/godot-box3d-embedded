@@ -187,15 +187,18 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	kinematic_target_pending = false;
 	target_driven = false;
 
-	// Box3D leaves a transformed body asleep; compare native poses to ignore rotation round-off.
-	const bool sleeping_rigid = has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID ||
-			mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) && is_sleeping();
-	const Transform3D previous_pose = sleeping_rigid ? get_transform() : Transform3D();
+	// A direct pose write moves the proxies but does not wake the native island.
+	// Compare native poses so rotation round-off alone cannot wake a sleeper.
+	const bool sleeping_mover = has_body_id() && mode != PhysicsServer3D::BODY_MODE_STATIC && is_sleeping();
+	const Transform3D previous_pose = sleeping_mover ? get_transform() : Transform3D();
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
-	if (sleeping_rigid) {
+	if (sleeping_mover) {
 		const Transform3D pose = get_transform();
 		if (pose.origin != previous_pose.origin || !pose.basis.is_equal_approx(previous_pose.basis)) {
-			set_sleeping(false);
+			// Unlike the public rigid-only sleep setter, a moving character must
+			// also release old contacts and participate in new ones this step.
+			cached_sleeping = false;
+			b3Body_SetAwake(body_id, true);
 		}
 	}
 	kinematic_transform_initialized = mode == PhysicsServer3D::BODY_MODE_KINEMATIC;
