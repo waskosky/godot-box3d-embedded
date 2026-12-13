@@ -133,7 +133,6 @@ Vector3 Box3DSpace3D::get_uniform_gravity() const {
 
 void Box3DSpace3D::register_body(Box3DBodyImpl3D* p_body) {
 	bodies.insert(p_body);
-	invalidate_contact_reports();
 	update_surface_velocity(p_body);
 	update_constant_load(p_body);
 	p_body->mark_environment_dirty();
@@ -197,9 +196,21 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
-void Box3DSpace3D::invalidate_kinematic_contact_reports(Box3DBodyImpl3D* p_body) {
+void Box3DSpace3D::invalidate_contact_reports_if_paired(b3BodyId p_body) {
+	// Structural changes keep the conservative fallback. An isolated fixture
+	// cannot invalidate a sleeping pair. Check before destroying its contacts.
+	if (!contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision &&
+			b3Body_GetContactCapacity(p_body) > 0) {
+		invalidate_contact_reports();
+	}
+}
+
+void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body) {
 	if (contact_reporters.is_empty() || refreshed_contact_revision != contact_report_revision) {
 		return; // No reporters, or a full refresh is already pending.
+	}
+	if (p_body->get_max_contacts_reported() > 0) {
+		p_body->invalidate_contacts();
 	}
 	const b3BodyId body = p_body->get_body_id();
 	const int capacity = b3Body_GetContactCapacity(body);
@@ -212,13 +223,12 @@ void Box3DSpace3D::invalidate_kinematic_contact_reports(Box3DBodyImpl3D* p_body)
 		return;
 	}
 
-	// The mover's own reports already refresh every step. Mark its old touching
-	// neighbors before the step can break those contacts. New touching contacts
-	// wake sleeping rigid endpoints and are picked up by the body move events.
-	kinematic_contact_pairs.resize(capacity);
-	const int count = b3Body_GetContactData(body, kinematic_contact_pairs.ptr(), capacity);
+	// Capture old neighbors before a pose or filter change can break the pair.
+	// Native move events cover newly touching, woken rigid endpoints.
+	neighbor_contact_pairs.resize(capacity);
+	const int count = b3Body_GetContactData(body, neighbor_contact_pairs.ptr(), capacity);
 	for (int i = 0; i < count; ++i) {
-		const b3ContactData& pair = kinematic_contact_pairs[i];
+		const b3ContactData& pair = neighbor_contact_pairs[i];
 		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
 		const b3BodyId other = B3_ID_EQUALS(body, a) ? b3Shape_GetBody(pair.shapeIdB) : a;
 		auto* neighbor = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(other)));
@@ -239,7 +249,9 @@ void Box3DSpace3D::update_surface_velocity(Box3DBodyImpl3D* p_body) {
 	if (enabled != was_enabled) {
 		b3World_SetSurfaceVelocityCallback(world_id, enabled ? surface_velocity : nullptr, nullptr);
 	}
-	invalidate_contact_reports();
+	if (p_body->get_space() == this) {
+		invalidate_contact_reports_if_paired(p_body->get_body_id());
+	}
 }
 
 void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
@@ -254,7 +266,7 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
 		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
 	}
-	invalidate_contact_reports();
+	// Fixture teardown invalidates surviving reports before unlinking pairs.
 	bodies_with_callbacks.erase(p_body->get_rid());
 	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);

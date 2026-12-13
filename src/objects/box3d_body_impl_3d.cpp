@@ -9,8 +9,6 @@
 #include <box3d/box3d.h>
 
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
-	// Do this while the derived body is alive; the shared base also destroys Areas.
-	invalidate_contact_reports();
 	if (pre_step_index != UINT32_MAX) {
 		get_space()->remove_pre_step(this);
 	}
@@ -205,12 +203,8 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	kinematic_transform_initialized = mode == PhysicsServer3D::BODY_MODE_KINEMATIC;
 }
 
-void Box3DBodyImpl3D::_before_transform_change() {
-	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
-		get_space()->invalidate_kinematic_contact_reports(this);
-	} else {
-		invalidate_contact_reports();
-	}
+void Box3DBodyImpl3D::_before_pose_or_filter_change() {
+	get_space()->invalidate_body_contact_reports(this);
 }
 
 void Box3DBodyImpl3D::set_mass(real_t p_mass) {
@@ -455,7 +449,7 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(p_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 	}
 }
 
@@ -487,7 +481,7 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(p_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 	}
 }
 
@@ -894,7 +888,7 @@ bool Box3DBodyImpl3D::pre_step() {
 	bool stop_next_tick = false;
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && target_driven) {
 		// Invalidate on the actual velocity update, including the stop tick.
-		get_space()->invalidate_kinematic_contact_reports(this);
+		get_space()->invalidate_body_contact_reports(this);
 		if (kinematic_target_pending && get_space()->get_last_step() > 0.0f) {
 			stop_next_tick = true;
 			// Animated targets must not inherit the mover API's sleep dead zone.

@@ -175,6 +175,22 @@ func _small_contact_caps() -> void:
 	var contains_lifted := false
 	for contact in state.get_contact_count(): contains_lifted = contains_lifted or state.get_contact_collider(contact) == lifted.get_rid()
 	_check(not contains_lifted and state.get_contact_count() > 0, "static reporters track moving endpoints while other bodies sleep")
+	# Removing an unused slot still changes the index of a surviving sleeping pair.
+	var remaining := PhysicsServer3D.body_get_direct_state(bodies[1].get_rid())
+	_check(remaining.sleeping and remaining.get_contact_collider_shape(0) == 1, "second support starts in slot one")
+	floor_body.get_child(0).free()
+	await _ticks(2)
+	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
+		"removing a different fixture updates sleeping collider slots")
+	# Exercise the static body's scoped refresh while the reporter stays asleep.
+	var old_point := remaining.get_contact_collider_position(0)
+	floor_body.position.x += 0.02
+	await _ticks(2)
+	_check(remaining.get_contact_count() > 0 and remaining.get_contact_collider_position(0).is_equal_approx(old_point + Vector3.RIGHT * 0.02),
+		"moving a static collider refreshes its resting neighbor's contact position")
+	bodies[1].position.y += 3
+	await _ticks(2)
+	_check(remaining.get_contact_count() == 0, "teleporting the rigid reporter updates its own contacts")
 	for body in bodies: body.free()
 	floor_body.free()
 
