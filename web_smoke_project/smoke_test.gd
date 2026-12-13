@@ -122,6 +122,14 @@ func _check_large_surface_motion() -> void:
                         ok = false
             body.queue_free()
             await get_tree().process_frame
+        if width < 0.0:
+            var tilt := Basis(Vector3.BACK, deg_to_rad(2.0))
+            var plane_shape: WorldBoundaryShape3D = floor_body.get_child(0).shape
+            plane_shape.plane = Plane(tilt.y, 0.0)
+            var at := tilt.x * 100.0
+            var ray := PhysicsRayQueryParameters3D.create(at + tilt.y, at - tilt.y, 64)
+            var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+            ok = ok and not hit.is_empty() and hit.position.distance_to(at) < 0.001
         floor_body.queue_free()
         await get_tree().process_frame
     _large_surfaces_ok = ok

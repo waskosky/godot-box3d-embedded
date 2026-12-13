@@ -159,13 +159,14 @@ b3ShapeId create_box3d_shape(
 			// Build a box hull plate centered `distance` along `normal` from the origin,
 			// oriented so its local +Y faces along the plane normal.
 			const Vector3 up(0, 1, 0);
+			const Vector3 axis = up.cross(normal);
+			const real_t sine = axis.length();
 			Basis basis;
-			if (Math::abs(normal.dot(up)) > 0.999f) {
-				basis = Basis::from_euler(Vector3(normal.y < 0 ? Math_PI : 0, 0, 0));
-			} else {
-				const Vector3 axis = up.cross(normal).normalized();
-				const real_t angle = Math::acos(CLAMP(up.dot(normal), -1.0, 1.0));
-				basis = Basis(axis, angle);
+			if (sine > 0) {
+				// Keep shallow tilts even when the dot product rounds to +/-1.
+				basis = Basis(axis / sine, Math::atan2(sine, normal.y));
+			} else if (normal.y < 0) {
+				basis = Basis(Vector3(1, 0, 0), Math_PI);
 			}
 			const Vector3 origin = normal * (real_t)(plane.d - Box3DWorldBoundaryShapeImpl3D::PLATE_HALF_THICKNESS);
 			const Transform3D plate_transform(basis, origin);
