@@ -16,6 +16,7 @@ func _run() -> void:
 	_test_compound_mass_before_step()
 	await _test_free_attached_shape_rid()
 	await _test_live_shape_wake()
+	await _test_sleeping_panel()
 
 	if failures == 0:
 		print("RESULT: PASS - shared shape lifecycle is safe and live")
@@ -250,6 +251,41 @@ func _test_live_shape_wake() -> void:
 			if not fixture.freed: PhysicsServer3D.free_rid(fixture.shape)
 			PhysicsServer3D.free_rid(fixture.spare)
 	PhysicsServer3D.free_rid(shared)
+
+
+func _test_sleeping_panel() -> void:
+	var box := BoxShape3D.new()
+	var panels: Array[RID] = []
+	var crates: Array[RID] = []
+	for index in 2:
+		var panel := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_mode(panel, PhysicsServer3D.BODY_MODE_KINEMATIC)
+		var offset := Transform3D(Basis(), Vector3.LEFT * 2)
+		PhysicsServer3D.body_add_shape(panel, box.get_rid(), offset, index == 1)
+		var crate := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_add_shape(crate, box.get_rid())
+		PhysicsServer3D.body_set_param(crate, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0.0)
+		for body in [panel, crate]:
+			var x := -0.75 if body == panel else 0.0
+			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(x, 10, index * 4)))
+			PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		panels.append(panel)
+		crates.append(crate)
+	for tick in 120: await physics_frame
+	for index in 2:
+		var panel := panels[index]
+		PhysicsServer3D.body_set_shape_transform(panel, 0, PhysicsServer3D.body_get_shape_transform(panel, 0))
+		_check(PhysicsServer3D.body_get_direct_state(panel).sleeping and PhysicsServer3D.body_get_direct_state(crates[index]).sleeping,
+				"unchanged panel and crate are dormant")
+		PhysicsServer3D.body_set_shape_transform(panel, 0, Transform3D.IDENTITY)
+		if index == 1:
+			_check(PhysicsServer3D.body_get_direct_state(panel).sleeping, "moving a disabled panel stays quiet")
+			PhysicsServer3D.body_set_shape_disabled(panel, 0, false)
+	for tick in 12: await physics_frame
+	for index in 2:
+		_check(PhysicsServer3D.body_get_direct_state(crates[index]).transform.origin.x > 0.1, "a live panel edit displaces a sleeping crate without reporting")
+		PhysicsServer3D.free_rid(panels[index])
+		PhysicsServer3D.free_rid(crates[index])
 
 
 func _make_static_body(position: Vector3, shape: Shape3D) -> StaticBody3D:

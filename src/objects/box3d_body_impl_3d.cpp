@@ -194,13 +194,19 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	if (sleeping_mover) {
 		const Transform3D pose = get_transform();
 		if (pose.origin != previous_pose.origin || !pose.basis.is_equal_approx(previous_pose.basis)) {
-			// Unlike the public rigid-only sleep setter, a moving character must
-			// also release old contacts and participate in new ones this step.
-			cached_sleeping = false;
-			b3Body_SetAwake(body_id, true);
+			_on_geometry_change();
 		}
 	}
 	kinematic_transform_initialized = mode == PhysicsServer3D::BODY_MODE_KINEMATIC;
+}
+
+void Box3DBodyImpl3D::_on_geometry_change() {
+	// Direct moves and live fixture edits can introduce a pair of sleepers.
+	// Wake the owner, including kinematics skipped by the public sleep setter.
+	if (mode != PhysicsServer3D::BODY_MODE_STATIC) {
+		cached_sleeping = false;
+		b3Body_SetAwake(body_id, true);
+	}
 }
 
 void Box3DBodyImpl3D::_before_pose_or_filter_change() {

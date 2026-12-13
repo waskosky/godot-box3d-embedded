@@ -511,7 +511,7 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_shape_edit) {
 	b3Body_ApplyMassFromShapes(body_id);
 	_apply_mass_overrides();
 	if (p_shape_edit) {
-		_on_shape_edit();
+		_on_geometry_change();
 	}
 }
 

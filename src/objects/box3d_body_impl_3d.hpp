@@ -222,7 +222,7 @@ protected:
 
 	void _before_pose_or_filter_change() override;
 	void _apply_mass_overrides() override;
-	void _on_shape_edit() override { set_sleeping(false); }
+	void _on_geometry_change() override;
 
 private:
 	void _queue_pre_step();

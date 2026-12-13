@@ -91,7 +91,7 @@ protected:
 	// Refresh mass/extents once. Explicit live geometry edits also notify the owner;
 	// internal reconstruction and mass-only updates preserve their sleep contract.
 	void _finish_shape_mutation(bool p_shape_edit = false);
-	virtual void _on_shape_edit() {}
+	virtual void _on_geometry_change() {}
 	virtual void _apply_mass_overrides() {}
 
 	// Bodies override these with their BODY_PARAM_FRICTION/BOUNCE values; areas keep the
