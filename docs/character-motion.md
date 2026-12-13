@@ -17,6 +17,12 @@ does not guarantee escape from impossible overlaps.
 
 Motion casts report a hit when shapes would touch, rather than merely approach within Box3D's linear slop. Near-surface movement still detects the floor, and coplanar seams do not snag a sliding character.
 
+For live fixtures the native search allows one extra linear slop to find
+candidates, then checks the original shapes within the requested travel.
+This catches short capsule and sphere landings on the crossing tick without
+extending the character's reach. Query-only separation rays keep their own
+cast path. The solver tolerance is unchanged.
+
 Contact refinement measures separation along GJK's normal rather than the
 Euclidean distance between its closest-point witnesses. This avoids overshooting
 large surfaces when the witnesses contain tangential numerical error. The
