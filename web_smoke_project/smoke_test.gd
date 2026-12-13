@@ -176,6 +176,8 @@ func _create_moving_platform() -> void:
     _platform = MovingPlatform.new()
     _platform.position = Vector3(0, 1.5, 5)
     _platform.collision_layer = 16
+    # Native damping must not shorten the platform's commanded travel.
+    PhysicsServer3D.body_set_param(_platform.get_rid(), PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, 30.0)
     _platform.add_child(_box_collision(Vector3(4, 1, 2)))
     var visual := MeshInstance3D.new()
     var mesh := BoxMesh.new()

@@ -63,6 +63,10 @@ func _run() -> void:
 	field.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
 	field.gravity_direction = Vector3.RIGHT
 	field.gravity = 6.0
+	field.linear_damp_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	field.angular_damp_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	field.linear_damp = 30.0
+	field.angular_damp = 30.0
 	var sensor := CollisionShape3D.new()
 	sensor.shape = box
 	field.position = stopped
@@ -72,7 +76,7 @@ func _run() -> void:
 		await physics_frame
 	if not field.overlaps_body(platform) or platform.position.distance_to(stopped) > 0.001:
 		_fail("a stopped target-driven platform drifted in local area gravity")
-	field.free()
+	# Area damping must not shorten the commanded translation or rotation.
 	platform.speed = 0.02
 	platform.angular_speed = 0.2
 	platform.moving = true
@@ -85,6 +89,7 @@ func _run() -> void:
 	if absf(character.get_platform_angular_velocity().y - 0.2) > 0.03:
 		_fail("motion collisions did not report angular platform velocity")
 	await _check_repeated_targets(platform)
+	field.free()
 	if failures == 0:
 		print("RESULT: PASS - animated kinematic targets move once, carry grounded characters and stop without drift")
 	quit(1 if failures else 0)

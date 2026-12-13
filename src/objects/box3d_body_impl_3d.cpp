@@ -102,8 +102,9 @@ b3BodyId Box3DBodyImpl3D::_create_body_id(b3WorldId p_world_id) {
 	def.rotation = t.q;
 	def.linearVelocity = godot_to_b3(cached_linear_velocity);
 	def.angularVelocity = godot_to_b3(cached_angular_velocity);
-	def.linearDamping = omit_force_integration ? 0.0f : (float)linear_damping;
-	def.angularDamping = omit_force_integration ? 0.0f : (float)angular_damping;
+	const bool damped = !omit_force_integration && def.type == b3_dynamicBody;
+	def.linearDamping = damped ? (float)linear_damping : 0.0f;
+	def.angularDamping = damped ? (float)angular_damping : 0.0f;
 	def.gravityScale = omit_force_integration ? 0.0f : (float)gravity_scale;
 	native_linear_damping = def.linearDamping;
 	native_angular_damping = def.angularDamping;
@@ -405,6 +406,12 @@ void Box3DBodyImpl3D::_sync_force_integration_settings() {
 void Box3DBodyImpl3D::apply_damping_and_gravity(float p_linear, float p_angular, float p_gravity_scale) {
 	if (!has_body_id()) {
 		return;
+	}
+	// Native damping also attenuates commanded kinematic velocities. Keep the
+	// configured values for the next dynamic mode, but never damp a platform.
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC || mode == PhysicsServer3D::BODY_MODE_STATIC) {
+		p_linear = 0.0f;
+		p_angular = 0.0f;
 	}
 	if (native_linear_damping != p_linear) {
 		b3Body_SetLinearDamping(body_id, p_linear);
