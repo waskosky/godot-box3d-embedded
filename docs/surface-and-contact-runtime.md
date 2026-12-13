@@ -53,8 +53,8 @@ Clients must rebuild against matching native headers and binaries.
 ## Conservative sleeping-report reuse
 
 An unchanged rigid sleeper retains its last flattened contact snapshot. A native
-move/final-sleep event invalidates it. External space mutations increment a
-shared revision: transforms, shape/slot/data edits, filters, body modes,
+move/final-sleep event invalidates it. In the original batch these changes
+advanced a shared revision: transforms, shape/slot/data edits, filters, body modes,
 materials/surfaces, instance identity, attachment/removal and collision-joint
 changes. Report-limit edits invalidate that body's snapshot, including positive
 limit changes. Static and kinematic reporters still refresh normally.
@@ -64,8 +64,10 @@ edited or moving-kinematic scene can lose the reuse benefit; no reverse-contact
 graph or world-wide overlap cache is added. Removing or freeing the other
 endpoint must never leave a stale collider RID or shape index. This reduces
 reporting work, not collision detection, solver iterations or physics accuracy.
-The [later scoped kinematic refresh](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh)
-narrows motion invalidation while retaining this fallback for other mutations.
+Later builds narrow invalidation for [kinematic targets](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh),
+[poses and filters](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits)
+and [surfaces, mass, identity and exclusions](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits).
+Paired structural edits retain the shared revision fallback.
 
 Persistent-load list membership remains unchanged. Sleeping loads omit redundant
 non-waking native force calls, but the measurement below shows **no improvement**

@@ -134,6 +134,12 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The downstream [cast and wake fixes](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits)
+cover missed direct casts, late rounded landings, live kinematic fixtures
+and loss of support on exclusion. The four strengthened tests reproduced
+failures on the old baseline. The separate contact refresh savings depend
+on downstream sleeping-report reuse. Upstream applicability remains unchecked.
+
 The downstream [kinematic and boundary corrections](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits)
 are independent fixes for dormant character movement, damping of commanded
 platforms and near-vertical plane normals. New assertions in the existing

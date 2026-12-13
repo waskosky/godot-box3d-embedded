@@ -12,6 +12,45 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Shape casts, sleeping fixtures and contact edits
+
+Baseline [`1ded88a`](https://github.com/waskosky/godot-box3d-embedded/commit/1ded88ae2af73655f1a549548d30490540084e9c)
+and integration [`262504c`](https://github.com/waskosky/godot-box3d-embedded/commit/262504c8589b29a1e0140c6d4bd8fae1ea5dfca6)
+retain native `c10c0ac` and `0b89558` respectively. See the
+[behavior and native timing comparison](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits),
+including the cost of more accurate terrain casts. These development builds
+do not replace preview 8. The browser scene now requires a real box
+`ShapeCast3D` to identify a hit at one quarter of the sweep.
+
+| Runtime | Native matrix | Ordinary Release Web | Fresh static Web |
+| --- | --- | --- | --- |
+| `main` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073515381) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073515429) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073515967) |
+| `integration/next` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073515456) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073515433) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49073517275) |
+
+Both branches passed 31 local non-render checks on Intel macOS (Godot 4.7).
+Linux, Windows, universal macOS, Godot 4.3, ASan and UBSan each passed
+69 baseline or 70 integration tests and 806 native CCD controls. Both
+additional sanitizer builds passed.
+
+Ordinary Release passed 32/32 checks in Chromium 159.0.8154.6. Relinked
+static Debug and Release passed 32/32 in both that browser and Firefox
+159.0 (Playwright 1.65.2, headed software GL for static). No browser
+errors were reported. Integration's static Release ran six workload cycles
+per browser. Cleanup returned from 445 to 7 nodes with 4 resources each
+time. Objects settled at 1,339 after the first cleanup, up from 1,334 at
+startup, with no further growth. This does not measure Wasm memory or
+certify physical-device performance.
+
+Verified clean source, native pins, lockfiles, package checksums and all
+five ordinary or six static payload entries. The nine static build inputs,
+smoke scripts, template and exported Wasm hashes matched; neither static
+export uses a side module. Archive SHA-256:
+
+| Branch | Ordinary Release | Static Debug and Release |
+| --- | --- | --- |
+| `main` | `ec2b40e640590bfa84fc4c58870dce13f8acae95bc051ae541ecef8dca20dad3` | `cbb37d6f253b1d4e5e8af765e959ed4ff2cf1f555ed4403a6597c96b199739a9` |
+| `integration/next` | `337d160d0e9556617bd9be5f6d336e4395bcb2019abbf401b8b5e42d31771d9f` | `064016e29acc9e264dc5f7de8ed63dfa77b6181bbdf6c5c0db19362791f9c7e3` |
+
 ## Kinematic motion, boundary normals and local edits
 
 Baseline [`023f403`](https://github.com/waskosky/godot-box3d-embedded/commit/023f40316d35da33fdbf67575ff5153c7ba550c9)

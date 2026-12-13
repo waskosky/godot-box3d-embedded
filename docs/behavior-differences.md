@@ -61,6 +61,11 @@ rotation. If you compensated for that loss, recheck platform speeds. Damping
 settings still apply when switching back to rigid mode. Native speed limits
 are unchanged.
 
+Enabling or moving a live collision shape on a sleeping kinematic body now
+wakes the owner so it can displace a sleeping neighbor. A collision exception
+that removes a supporting contact lets the rider fall, even with contact
+reporting disabled. Static teleports and filter-only edits are unchanged.
+
 ## Separation rays are query-only
 
 `SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`. It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.
@@ -96,8 +101,11 @@ use closest surface points. Result caps, collision masks and exclusions apply.
 `get_rest_info()` selects the deepest contact, reports a target-surface point and
 outward normal, and includes angular motion in the target's contact velocity.
 It checks the supplied pose and ignores `motion`. These queries are read-only.
-`cast_motion()` honors margin and backs its safe fraction off by native linear
-slop; safe and unsafe fractions need not be identical.
+`cast_motion()` includes the query margin when finding the touching pose.
+In [newer downstream builds](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits),
+the unsafe fraction uses this pose so `ShapeCast3D` can identify the collider.
+For a hit before the endpoint the safe fraction backs off by up to one
+native overlap slop (0.0005 at default units), not a full linear slop.
 It ignores targets overlapped at the starting pose while still detecting later obstacles; use `collide_shape()` to inspect initial overlaps. An unobstructed cast returns `[1.0, 1.0]`, not an empty result.
 
 Ray queries honor `hit_from_inside`. Concave ray hits report the original input

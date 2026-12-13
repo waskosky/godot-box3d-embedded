@@ -119,6 +119,65 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Shape casts, sleeping fixtures and contact edits
+
+- Direct casts now refine the native candidate until the query (including
+  its margin) touches. Previously, a box with 1 unit of clearance could
+  report 0.995 units of unsafe travel, leaving no collider for `ShapeCast3D`.
+  Automatic floor, slope and wall probes went from 12/18 to 18/18 hits on
+  both branches. Starting overlaps are still ignored; a clear 0.004 gap
+  no longer counts as an overlap.
+- Candidate collection also catches late rounded contacts in character
+  motion. From a 0.050 gap a capsule or sphere now lands on the first
+  0.052 step; a 0.048 step stays clear. Refinement is bounded by the
+  requested travel, with no change to solver slop or separation rays.
+- A live kinematic shape edit wakes its owner. Enabling or offsetting a
+  panel into a sleeping crate by 0.25 displaced it by 0.24989 instead of
+  zero in the local probe. Unchanged and disabled edits stayed quiet.
+  A new collision exclusion that removes a support pair wakes its endpoints:
+  the rider fell with reports on and off instead of hovering.
+
+Mass, material and collider ID edits refresh the affected body and touching
+reporters. An unchanged ID does nothing. Conveyors use the same neighbor
+walk that wakes passengers. Joint exclusions refresh only registered
+endpoints. Dense edits can still fall back to a full pass, as can structural
+edits that destroy contact information. See the [matching builds](web-preview.md#shape-casts-sleeping-fixtures-and-contact-edits).
+
+Native integration A/B: `59c2537` to `262504c`, unchanged native `0b89558`,
+Godot 4.7 Release on shared Intel macOS, one requested worker, headless
+fixed 60 Hz. One distant operation per tick plus an awake pair in contact.
+All 4,096 unrelated boxes remained asleep with four or zero contacts each,
+checked after every window. Four serial launches (before/after/after/before,
+reversed condition order for the last two), 45 warm-up ticks and 100
+one-tick samples per window. Ranges of two whole-tick medians in µs:
+
+| Operation | Reports on, before | On, after | Off, before | Off, after |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged friction | 29–31 | 29–31 | 29–30 | 29–30 |
+| Empty conveyor | 30–32 | 29–31 | 30 | 29–30 |
+| Occupied conveyor | 1,878–2,080 | 30–31 | 30–31 | 30–31 |
+| Friction, isolated | 1,893–1,980 | 30–31 | 30–32 | 30–31 |
+| Friction, with rider | 1,925–1,953 | 32 | 31–32 | 31–32 |
+| Unchanged collider ID | 1,868–1,907 | 29–31 | 30–32 | 29–31 |
+| Distant exception toggle | 1,929–2,095 | 39 | 37–41 | 37–39 |
+| Rider mass | 1,884–1,955 | 33 | 32–33 | 32–33 |
+
+For the six affected operations with reports on, p95 was 1,987–2,456 µs
+before and 32–53 µs after. The two controls and reports-off medians stayed
+close. This measures removal of unrelated contact reporting work, not
+general solver throughput, browser frame times or memory savings.
+
+**Cast cost:** Direct `cast_motion()` now does more work on a hit. In a
+separate comparison with the same builds and launch order, a box swept down
+4 units across a 1-unit gap returned 0.25000 instead of 0.24875. Against a
+box the call took 1.16–1.18 → 1.84–1.99 µs; against a flat 9×9 heightmap,
+1.20–1.26 → 5.60–5.66 µs. Capsule casts against that map took 2.30–2.37 →
+5.24–5.34 µs. Clear casts across both shapes were 0.45–0.51 → 0.55–0.59 µs.
+These are per-call GDScript timings (one warm-up batch, median of five
+2,000-call batches per launch), not character movement or frame times.
+Terrain refinement examines triangles in the swept bounds; the first
+approximate candidate alone does not prove which surface touches first.
+
 ## Kinematic motion, boundary normals and local edits
 
 - A direct pose change wakes a sleeping kinematic body and its native island.
