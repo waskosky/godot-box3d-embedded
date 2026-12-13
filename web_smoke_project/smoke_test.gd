@@ -240,6 +240,16 @@ func _check_direct_queries() -> bool:
     query.shape = box
     query.transform.origin = Vector3(30.6, 0, 0)
     var pairs := state.collide_shape(query)
+    var cast := ShapeCast3D.new()
+    cast.enabled = false
+    cast.shape = box
+    cast.collision_mask = 32
+    cast.position.x = 32.0
+    cast.target_position = Vector3.LEFT * 4.0
+    add_child(cast)
+    cast.force_shapecast_update()
+    var cast_ok := cast.is_colliding() and absf(cast.get_closest_collision_unsafe_fraction() - 0.25) < 0.001
+    cast.queue_free()
     var ok := pairs.size() >= 2 and (pairs[1] - pairs[0]).distance_to(Vector3(0.4, 0, 0)) < 0.02
     var sphere := SphereShape3D.new()
     sphere.radius = 0.25
@@ -273,7 +283,7 @@ func _check_direct_queries() -> bool:
     ray.hit_back_faces = true
     var hit := state.intersect_ray(ray)
     ok = ok and hit.get("face_index", -1) >= 0 and hit.get("normal", Vector3.ZERO).distance_to(Vector3.LEFT) < 0.01
-    return ok and _check_live_query_filters() and _check_terrain_edge_queries() and _check_crowded_recovery()
+    return ok and cast_ok and _check_live_query_filters() and _check_terrain_edge_queries() and _check_crowded_recovery()
 
 
 func _check_terrain_edge_queries() -> bool:

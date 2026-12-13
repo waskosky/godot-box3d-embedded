@@ -52,12 +52,41 @@ func _run() -> void:
 	_check(inflated.size() == 2 and absf(inflated[1] - 0.2875) < 0.003 and inflated[0] <= inflated[1], "the later obstacle still honors the query margin")
 	query.exclude = [blocker.get_rid()]
 	_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "excluding the later obstacle leaves full travel")
+	_test_surface_fractions(state, overlapped)
 	overlapped.queue_free()
 	blocker.queue_free()
 	await process_frame
 	if failures == 0:
 		print("RESULT: PASS - shape casts return full travel, ignore initial overlaps and find later obstacles")
 	quit(1 if failures else 0)
+
+
+func _test_surface_fractions(state: PhysicsDirectSpaceState3D, floor_body: StaticBody3D) -> void:
+	var cast := ShapeCast3D.new()
+	cast.enabled = false
+	root.add_child(cast)
+	var query := PhysicsShapeQueryParameters3D.new()
+	for shape in [BoxShape3D.new(), CylinderShape3D.new(), SphereShape3D.new(), CapsuleShape3D.new()]:
+		var half_height := 1.0 if shape is CylinderShape3D or shape is CapsuleShape3D else 0.5
+		cast.shape = shape
+		query.shape = shape
+		for gap in [1.0, 0.004]:
+			cast.position = Vector3.UP * (0.5 + half_height + gap)
+			cast.target_position = Vector3.DOWN * 4.0
+			cast.force_shapecast_update()
+			_check(cast.is_colliding() and cast.get_collider(0) == floor_body, "%s node sweep, gap %s" % [shape, gap])
+			query.transform = cast.transform
+			query.motion = cast.target_position
+			var fractions := state.cast_motion(query)
+			_check(fractions[0] <= fractions[1] and absf(fractions[1] * 4.0 - gap) < 0.001, "surface fractions bracket the actual hit")
+			query.transform.origin += query.motion * fractions[1]
+			_check(state.get_rest_info(query).get("rid") == floor_body.get_rid(), "unsafe pose must produce a contact")
+		query.transform.origin = Vector3.UP * (0.5 + half_height + 0.05)
+		query.motion = Vector3.DOWN * 0.048
+		_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "stopping short is clear")
+		query.motion = Vector3.DOWN * 0.052
+		_check(state.cast_motion(query)[1] < 1.0, "a short crossing still hits")
+	cast.free()
 
 
 func _check(condition: bool, message: String) -> void:
