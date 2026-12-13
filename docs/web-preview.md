@@ -12,6 +12,50 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Kinematic motion, boundary normals and local edits
+
+Baseline [`023f403`](https://github.com/waskosky/godot-box3d-embedded/commit/023f40316d35da33fdbf67575ff5153c7ba550c9)
+and integration [`59c2537`](https://github.com/waskosky/godot-box3d-embedded/commit/59c2537ed2dba1f3197ea6763bf83bc37c275aed)
+retain their respective native pins `c10c0ac` and `0b89558`. Both include the
+[physics fixes and local contact refresh changes](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits).
+The browser scene now checks loss of support, platform travel in a damping
+field and a shallow boundary ray within the same 32 checks. These builds do
+not change the published preview 8 packages.
+
+Five strengthened native tests reproduced failures on the prior baseline.
+The focused local runs passed on both branches, including all 31 non-render
+checks from the combined scene on Intel macOS with Godot 4.7.
+
+| Runtime | Native matrix | Ordinary Release Web | Fresh static Web |
+| --- | --- | --- | --- |
+| `main` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055211440) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055211450) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055218451) |
+| `integration/next` | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055211276) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055211321) | [Passed](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49055218478) |
+
+Linux, Windows, universal macOS, minimum Godot 4.3 and the ASan and UBSan
+jobs each passed 69 baseline or 70 integration tests plus 806 native CCD
+controls. Both sanitizer compilation jobs also passed.
+
+Both ordinary Release exports passed all 32 checks without errors in
+Chromium 159.0.8154.6 (Playwright 1.65.2). Clean source and dependency
+receipts, package checksums and all five binary/template entries matched.
+Ordinary archive SHA-256:
+
+- `main`: `b17395b2b2d6b98b5bf0b7ca296ced79e46ceb49d389f7244933c85c5bea8327`
+- `integration/next`: `e554b5ca7da63277fde19ced58b5880f1a0bfa3b109113eeb0698f1dbb3b1199`
+
+Both new static Debug and Release hosts passed all 32 checks without errors
+in Chromium 159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, headed
+software GL). Integration also passed six Release workload cycles per
+browser. Every cycle went from 445 nodes back to 7, with 4 resources.
+Object counts settled at 1,339 after cleanup (1,334 before the first load),
+with no further growth. These counters do not measure Wasm memory usage.
+All six bundle entries, nine build inputs, source, native pin and fixture
+receipts matched. The exported Wasm hashes match the respective templates;
+neither export requires a side module. Static archive SHA-256:
+
+- `main`: `7826d353f23f68fdc6d5fb91f50d3c114fb0d888de123d9ad5618af0ede20415`
+- `integration/next`: `a63af0e6c7dba976f1830882fe9012ee5dce76756514c76c70bf179a696a7b7c`
+
 ## Terrain query orientation and crowded motion work
 
 Baseline [`bda1fb1`](https://github.com/waskosky/godot-box3d-embedded/commit/bda1fb157f88352a819c6b88a2c5333a9ff4fb11)

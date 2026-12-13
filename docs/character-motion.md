@@ -44,6 +44,11 @@ velocity instead of drifting. Explicit velocity-driven kinematic bodies retain
 their separate velocity path.
 Character transforms apply immediately when Godot publishes them; explicitly
 synchronized movement remains visible to subsequent character queries.
+On the [current downstream branches](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits),
+moving a sleeping character wakes its physics island, so a load falls when
+the character walks out from under it. Rewriting the same pose does not
+wake it. This does not change static-body teleport behavior: use a kinematic
+support for moving platforms, not a repositioned `StaticBody3D`.
 
 The regressions exercise geometric normals and bounded displacement for five
 convex shapes, a large query margin, compound floor/wall contacts, priority in a

@@ -120,6 +120,55 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Kinematic motion, boundary normals and local edits
+
+- A direct pose change wakes a sleeping kinematic body and its native island.
+  A load now drops when a character walks away, with or without contact reports.
+  Moving into a different sleeper also works without a subsequent velocity
+  write. Same-pose writes, read-only queries and static teleports keep their
+  previous behavior.
+- Body and area damping apply to dynamic bodies, not prescribed platform
+  motion. In a one-step 0.1-unit target at area damping 30, the platform
+  stopped at 0.07514 before and reached 0.10000 after. The corresponding
+  0.1-radian command reached 0.09995. Configured damping resumes in rigid
+  mode. Native speed limits and angular integration are unchanged.
+- A boundary's normal retains shallow slopes near both vertical poles. At
+  100 units along a 2° plane, a ray used to miss the intended surface by
+  3.49 units and a short sphere sweep missed entirely. Both now agree with
+  the equivalent rotated attachment, including the 178° ceiling control.
+  The [finite plate](behavior-differences.md#world-boundaries-are-finite) remains.
+
+Pose and filter changes refresh the reporter and its old touching neighbors
+before native contacts can disappear. New contacts are covered by native
+move events. The full pass remains for dense edits and structural changes
+on paired bodies. Check for pairs **before** destroying a fixture, and again
+for surviving shapes whose indices or center-relative anchors may have
+changed. An isolated spawn, removal or shape toggle need not rescan sleepers.
+
+Native integration comparison: `ff6e7b7` vs `59c2537`, same native `0b89558`,
+Godot 4.7 Release, shared Intel macOS host, one requested worker and
+`--headless --fixed-fps 60`. One distant edit per tick; 4,096 separated
+boxes asleep on a floor, verified after each window with four or zero
+contacts per box. Four serial launches (before/after/after/before, reverse
+condition order for the last two), 45 warm-up ticks then 100 whole-tick
+samples per window. Ranges of two window medians in microseconds:
+
+| Distant operation | Reports on, before | On, after | Off, before | Off, after |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged pose | 21 | 20–21 | 20–21 | 20–21 |
+| Kinematic pose | 30 | 34 | 29–30 | 32–35 |
+| Static pose | 1,964–1,973 | 30 | 29–31 | 30–31 |
+| Irrelevant mask edit | 1,905–2,142 | 28 | 28–29 | 28–30 |
+| Fixture toggle | 1,951–2,081 | 27–29 | 26–28 | 28 |
+| Spawn and free in one tick | 1,915–2,016 | 31–77 | 31–32 | 32 |
+| Rigid pose | 1,920–1,988 | 69–72 | 69–70 | 69–70 |
+
+The kinematic control is slightly slower as moved sleepers now wake. Its
+reports-on p95 rose from 31 to 35–53 µs. This compares the complete batch,
+not isolated costs or a general solver/Web speedup. Tracked static allocations
+stayed near 34.07 MB; this does not measure peak or total process memory.
+See [matching qualification](web-preview.md#kinematic-motion-boundary-normals-and-local-edits).
+
 ## Terrain query orientation and crowded motion work
 
 Triangle-side checks in motion refinement and margin contact queries now use
@@ -193,8 +242,8 @@ signals and continued acceleration in the area.
 Kinematic pose and velocity edits now refresh touching reporters reached via
 the mover's native contact list. This includes the actual target update and
 its stop tick. A new touching contact wakes sleeping rigid endpoints; native
-move events refresh those reports. Static/rigid teleports, shape, filter and
-lifetime changes still use the conservative world-wide revision, as do movers
+move events refresh those reports. In that snapshot, static/rigid teleports,
+shape, filter and lifetime changes used the world-wide revision, as did movers
 with more native contact pairs than registered reporters. No new reverse
 contact graph or per-body allocation is required; one scratch buffer per space
 is reused when reading the mover's pairs. The contact test covers old dormant

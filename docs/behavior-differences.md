@@ -54,8 +54,12 @@ Advancing integration behavior (not preview 8) is described in
 [static surfaces and contact reports](surface-and-contact-runtime.md): area
 replace-combine includes defaults; static conveyors/spinning surfaces affect
 passengers without moving geometry; contact impulses include full-tick friction.
-Kinematic target motion is unchanged. Use the linked record for qualification
-limits rather than assuming published binaries contain these changes.
+
+In [newer downstream builds](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits),
+body and area damping no longer shorten commanded kinematic travel or
+rotation. If you compensated for that loss, recheck platform speeds. Damping
+settings still apply when switching back to rigid mode. Native speed limits
+are unchanged.
 
 ## Separation rays are query-only
 
@@ -166,6 +170,9 @@ from its center along each surface axis, with 10 units of thickness behind the
 plane. It is not an infinite solid half-space: its edges and underside are real
 collision surfaces. The large-surface motion fix improves contact refinement
 inside this representation; it does not change that geometric limitation.
+Newer downstream builds also preserve shallow plane slopes near both vertical
+normals. Older builds could flatten those planes; rotating the attachment
+instead of the plane was a workaround. Do not apply the same tilt twice.
 
 ## Mesh contact limits in preview 3
 

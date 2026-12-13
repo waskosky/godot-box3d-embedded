@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-05. PR work is paused by user request.
 This is a short decision log, not an implementation queue or a promise to submit.
-Downstream evidence updated 2026-12-11; upstream state has not been rechecked.
+Downstream evidence updated 2026-12-12; upstream state has not been rechecked.
 
 ## Submission policy and current state
 
@@ -133,6 +133,13 @@ queries are not cached. See [scope and validation](area-detection.md).
   indiscriminately. Evidence is in the same local review directory as candidate 5.
 
 ## Already covered or deliberately excluded
+
+The downstream [kinematic and boundary corrections](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits)
+are independent fixes for dormant character movement, damping of commanded
+platforms and near-vertical plane normals. New assertions in the existing
+tests reproduced each failure on the prior build. Local edit costs depend on
+the downstream sleeping-report cache. No upstream applicability review or
+extraction while paused.
 
 The downstream [terrain query correction](physics-readiness.md#terrain-query-orientation-and-crowded-motion-work)
 replaces arbitrary first-vertex side checks with native shape centers in
