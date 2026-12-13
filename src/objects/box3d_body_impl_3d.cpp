@@ -132,6 +132,8 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 	surface_linear_velocity = Vector3();
 	surface_angular_velocity = Vector3();
 	if (get_space() != nullptr) {
+		// Changing native type can unlink contacts before mass is recomputed.
+		get_space()->invalidate_contact_reports_if_paired(body_id);
 		get_space()->update_surface_velocity(this);
 	}
 	// A mode change must not carry a detached rigid body's sleep state into
@@ -264,8 +266,10 @@ void Box3DBodyImpl3D::apply_mass_from_shapes() {
 }
 
 void Box3DBodyImpl3D::_refresh_mass_data() {
-	if (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) {
-		_finish_shape_mutation();
+	if (has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
+		// Unlike fixture removal, a mass-only edit preserves the neighbor list.
+		get_space()->invalidate_body_contact_reports(this);
+		_apply_shape_mass();
 	}
 }
 
@@ -360,10 +364,8 @@ void Box3DBodyImpl3D::set_bounce(real_t p_bounce) {
 }
 
 void Box3DBodyImpl3D::_update_material() {
-	if (get_space() != nullptr) {
-		get_space()->invalidate_contact_reports();
-	}
 	if (has_body_id()) {
+		get_space()->invalidate_body_contact_reports(this);
 		b3Body_SetShapeSurfaceMaterial(body_id, box3d_surface_material((float)friction, (float)bounce));
 	}
 }
@@ -440,7 +442,7 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 			surface_linear_velocity = p_velocity;
 			if (get_space() != nullptr) {
 				get_space()->update_surface_velocity(this);
-				wake_contact_bodies();
+				get_space()->invalidate_body_contact_reports(this, true);
 			}
 		}
 		return;
@@ -472,7 +474,7 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 			surface_angular_velocity = p_velocity;
 			if (get_space() != nullptr) {
 				get_space()->update_surface_velocity(this);
-				wake_contact_bodies();
+				get_space()->invalidate_body_contact_reports(this, true);
 			}
 		}
 		return;
@@ -508,20 +510,6 @@ Vector3 Box3DBodyImpl3D::get_velocity_at_position(const Vector3& p_position) con
 	}
 	const Vector3 center = b3_to_godot(b3Body_GetWorldCenter(body_id));
 	return motion + surface_linear_velocity + surface_angular_velocity.cross(p_position - center);
-}
-
-void Box3DBodyImpl3D::wake_contact_bodies() {
-	if (!has_body_id()) {
-		return;
-	}
-	contact_pairs.resize(b3Body_GetContactCapacity(body_id));
-	const int count = b3Body_GetContactData(body_id, contact_pairs.ptr(), contact_pairs.size());
-	for (int i = 0; i < count; ++i) {
-		const auto& pair = contact_pairs[i];
-		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
-		const b3BodyId b = b3Shape_GetBody(pair.shapeIdB);
-		b3Body_SetAwake(B3_ID_EQUALS(a, body_id) ? b : a, true);
-	}
 }
 
 void Box3DBodyImpl3D::set_sleeping(bool p_sleeping) {

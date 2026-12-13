@@ -130,7 +130,6 @@ public:
 	Vector3 get_surface_angular_velocity() const { return surface_angular_velocity; }
 	bool has_surface_velocity() const { return mode == PhysicsServer3D::BODY_MODE_STATIC &&
 			(surface_linear_velocity != Vector3() || surface_angular_velocity != Vector3()); }
-	void wake_contact_bodies();
 
 	bool is_sleeping() const;
 

@@ -506,21 +506,17 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_shape_edit) {
 	if (!_is_sensor_body()) {
 		space->invalidate_contact_reports_if_paired(body_id);
 	}
-	// Kinematic/sensor extents are shape-derived too. Both they and rigid body
-	// mass properties must be current before the next Godot query, not next tick.
-	b3Body_ApplyMassFromShapes(body_id);
-	_apply_mass_overrides();
+	_apply_shape_mass();
 	if (p_shape_edit) {
 		_on_geometry_change();
 	}
 }
 
-void Box3DShapedObjectImpl3D::invalidate_contact_reports() {
-	// Sensor geometry cannot change rigid manifolds. Area overlap/environment
-	// invalidation has its own path; do not discard every sleeping contact report.
-	if (!_is_sensor_body() && get_space() != nullptr) {
-		get_space()->invalidate_contact_reports();
-	}
+void Box3DShapedObjectImpl3D::_apply_shape_mass() {
+	// Kinematic/sensor extents are shape-derived too. Both they and rigid body
+	// mass properties must be current before the next Godot query, not next tick.
+	b3Body_ApplyMassFromShapes(body_id);
+	_apply_mass_overrides();
 }
 
 void Box3DShapedObjectImpl3D::_destroy_body_id() {

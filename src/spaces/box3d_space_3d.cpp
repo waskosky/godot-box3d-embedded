@@ -205,11 +205,12 @@ void Box3DSpace3D::invalidate_contact_reports_if_paired(b3BodyId p_body) {
 	}
 }
 
-void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body) {
-	if (contact_reporters.is_empty() || refreshed_contact_revision != contact_report_revision) {
+void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors) {
+	const bool refresh = !contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision;
+	if (!refresh && !p_wake_neighbors) {
 		return; // No reporters, or a full refresh is already pending.
 	}
-	if (p_body->get_max_contacts_reported() > 0) {
+	if (refresh && p_body->get_max_contacts_reported() > 0) {
 		p_body->invalidate_contacts();
 	}
 	const b3BodyId body = p_body->get_body_id();
@@ -217,7 +218,7 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body) {
 	if (capacity <= 0) {
 		return;
 	}
-	if ((uint32_t)capacity > contact_reporters.size()) {
+	if (!p_wake_neighbors && (uint32_t)capacity > contact_reporters.size()) {
 		// Avoid walking a large mover's contact list when few bodies report.
 		invalidate_contact_reports();
 		return;
@@ -231,10 +232,28 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body) {
 		const b3ContactData& pair = neighbor_contact_pairs[i];
 		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
 		const b3BodyId other = B3_ID_EQUALS(body, a) ? b3Shape_GetBody(pair.shapeIdB) : a;
+		// Surface velocity edits must wake passengers even with reporting off.
+		if (p_wake_neighbors) {
+			b3Body_SetAwake(other, true);
+		}
+		if (!refresh) {
+			continue;
+		}
 		auto* neighbor = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(other)));
 		if (neighbor != nullptr && neighbor->get_max_contacts_reported() > 0) {
 			neighbor->invalidate_contacts();
 		}
+	}
+}
+
+void Box3DSpace3D::invalidate_joint_contact_reports(Box3DBodyImpl3D* p_a, Box3DBodyImpl3D* p_b) {
+	// A collision exclusion changes only this pair. A joint can be torn down
+	// after its dying endpoint has unregistered; never requeue that endpoint.
+	if (contact_reporters.has(p_a)) {
+		p_a->invalidate_contacts();
+	}
+	if (p_b != nullptr && contact_reporters.has(p_b)) {
+		p_b->invalidate_contacts();
 	}
 }
 
@@ -248,9 +267,6 @@ void Box3DSpace3D::update_surface_velocity(Box3DBodyImpl3D* p_body) {
 	const bool enabled = !surface_velocity_bodies.is_empty();
 	if (enabled != was_enabled) {
 		b3World_SetSurfaceVelocityCallback(world_id, enabled ? surface_velocity : nullptr, nullptr);
-	}
-	if (p_body->get_space() == this) {
-		invalidate_contact_reports_if_paired(p_body->get_body_id());
 	}
 }
 

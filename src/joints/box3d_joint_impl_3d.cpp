@@ -56,14 +56,9 @@ void Box3DJointImpl3D::_wake_bodies() {
 }
 
 void Box3DJointImpl3D::set_collision_disabled(bool p_disabled) {
-	if (body_a != nullptr) {
-		body_a->invalidate_contact_reports();
-	}
-	if (body_b != nullptr) {
-		body_b->invalidate_contact_reports();
-	}
 	collision_disabled = p_disabled;
 	if (has_joint_id()) {
+		joint_space->invalidate_joint_contact_reports(body_a, body_b);
 		b3Joint_SetCollideConnected(joint_id, !p_disabled);
 		_wake_bodies();
 	}
@@ -112,13 +107,17 @@ void Box3DJointImpl3D::rebuild() {
 
 	const b3BodyId endpoint_b = body_b != nullptr ? body_b->get_body_id() : body_a->get_space()->get_world_anchor_body();
 	joint_space = body_a->get_space();
-	joint_id = _create_joint_id(world_id, body_a->get_body_id(), endpoint_b, frame_a, frame_b);
+	const b3BodyId endpoint_a = body_a->get_body_id();
+	const int old_pairs = collision_disabled ? b3Body_GetContactCapacity(endpoint_a) : 0;
+	joint_id = _create_joint_id(world_id, endpoint_a, endpoint_b, frame_a, frame_b);
 
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !collision_disabled);
-		body_a->invalidate_contact_reports();
-		if (body_b != nullptr) {
-			body_b->invalidate_contact_reports();
+		joint_space->invalidate_joint_contact_reports(body_a, body_b);
+		// Native joint creation removes contacts between these two endpoints
+		// without waking them. A sleeping rider may have lost its support.
+		if (old_pairs > 0 && b3Body_GetContactCapacity(endpoint_a) < old_pairs) {
+			b3Joint_WakeBodies(joint_id);
 		}
 	}
 }
@@ -129,12 +128,7 @@ void Box3DJointImpl3D::_destroy_joint_id() {
 		joint_space->remove_hinge_motor_impulse(joint_id);
 	}
 	if (has_joint_id()) {
-		if (body_a != nullptr) {
-			body_a->invalidate_contact_reports();
-		}
-		if (body_b != nullptr) {
-			body_b->invalidate_contact_reports();
-		}
+		joint_space->invalidate_joint_contact_reports(body_a, body_b);
 		b3DestroyJoint(joint_id, true);
 	}
 	joint_id = b3_nullJointId;
