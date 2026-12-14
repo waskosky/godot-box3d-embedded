@@ -212,7 +212,7 @@ struct DirectCastContext {
 	std::optional<Box3DContactQuery3D> geometry;
 };
 
-float direct_cast_result_fcn(b3ShapeId p_shape_id, b3Pos, b3Vec3, float, uint64_t, int, int, void* p_context) {
+float direct_cast_result_fcn(b3ShapeId p_shape_id, b3Pos, b3Vec3, float, uint64_t, int p_triangle, int, void* p_context) {
 	auto& ctx = *static_cast<DirectCastContext*>(p_context);
 	Box3DShapedObjectImpl3D* object = nullptr;
 	if (!should_report(b3Body_GetUserData(b3Shape_GetBody(p_shape_id)), ctx.filter, object)) {
@@ -221,7 +221,7 @@ float direct_cast_result_fcn(b3ShapeId p_shape_id, b3Pos, b3Vec3, float, uint64_
 	if (!ctx.geometry) {
 		ctx.geometry.emplace(ctx.shape);
 	}
-	const float fraction = ctx.geometry->cast_fraction(ctx.transform, ctx.motion, p_shape_id, ctx.margin);
+	const float fraction = ctx.geometry->cast_fraction(ctx.transform, ctx.motion, p_shape_id, ctx.margin, p_triangle);
 	if (fraction < 0.0f) {
 		return -1.0f;
 	}

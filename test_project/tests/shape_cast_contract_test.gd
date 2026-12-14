@@ -53,6 +53,7 @@ func _run() -> void:
 	query.exclude = [blocker.get_rid()]
 	_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "excluding the later obstacle leaves full travel")
 	_test_surface_fractions(state, overlapped)
+	await _test_terrain_fractions(state)
 	overlapped.queue_free()
 	blocker.queue_free()
 	await process_frame
@@ -87,6 +88,30 @@ func _test_surface_fractions(state: PhysicsDirectSpaceState3D, floor_body: Stati
 		query.motion = Vector3.DOWN * 0.052
 		_check(state.cast_motion(query)[1] < 1.0, "a short crossing still hits")
 	cast.free()
+
+
+func _test_terrain_fractions(state: PhysicsDirectSpaceState3D) -> void:
+	var map := HeightMapShape3D.new()
+	map.map_width = 9
+	map.map_depth = 9
+	var heights := PackedFloat32Array()
+	heights.resize(81)
+	map.map_data = heights
+	var terrain := _body(Vector3.ZERO)
+	terrain.collision_layer = 16
+	(terrain.get_child(0) as CollisionShape3D).shape = map
+	await physics_frame
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 16
+	query.motion = Vector3.DOWN * 4.0
+	for shape in [BoxShape3D.new(), CapsuleShape3D.new()]:
+		query.shape = shape
+		query.transform.origin = Vector3(0.15, 2.0 if shape is CapsuleShape3D else 1.5, 0.12)
+		var hit := state.cast_motion(query)
+		_check(absf(hit[1] - 0.25) < 0.00001, "terrain sweep keeps the first true contact")
+		query.transform.origin += query.motion * hit[1]
+		_check(state.get_rest_info(query).get("rid") == terrain.get_rid(), "terrain contact at unsafe travel")
+	terrain.free()
 
 
 func _check(condition: bool, message: String) -> void:

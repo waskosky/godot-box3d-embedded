@@ -24,7 +24,7 @@ public:
 	void contacts(b3Transform p_transform, b3ShapeId p_target, float p_margin,
 			godot::LocalVector<Box3DRecoveryContact>& r_contacts) const;
 	// Direct queries cast the margin-expanded shape, ignoring initial overlaps.
-	float cast_fraction(b3Transform p_transform, b3Vec3 p_motion, b3ShapeId p_target, float p_margin) const;
+	float cast_fraction(b3Transform p_transform, b3Vec3 p_motion, b3ShapeId p_target, float p_margin, int p_triangle) const;
 
 private:
 	Box3DShapeProxy3D local_proxy;
