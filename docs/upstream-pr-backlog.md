@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-05. PR work is paused by user request.
 This is a short decision log, not an implementation queue or a promise to submit.
-Downstream evidence updated 2026-12-12; upstream state has not been rechecked.
+Downstream evidence updated 2026-12-14; upstream state has not been rechecked.
 
 ## Submission policy and current state
 
@@ -133,6 +133,11 @@ queries are not cached. See [scope and validation](area-detection.md).
   indiscriminately. Evidence is in the same local review directory as candidate 5.
 
 ## Already covered or deliberately excluded
+
+The downstream [terrain cast follow-up](physics-readiness.md#direct-terrain-casts-and-rim-contacts)
+corrects initial mesh overlap, tilted capsule rim contacts and one-sided
+hits at impact. The performance change depends on the earlier direct cast
+refinement. Both have downstream evidence only; applicability is unreviewed.
 
 The downstream [cast and wake fixes](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits)
 cover missed direct casts, late rounded landings, live kinematic fixtures
