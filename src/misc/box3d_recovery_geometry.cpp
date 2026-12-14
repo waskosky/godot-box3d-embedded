@@ -58,6 +58,7 @@ struct Geometry {
 };
 
 constexpr float CONTACT_EPSILON = 1e-5f;
+constexpr float MARGIN_ENTRY_FACTOR = 1.25f;
 
 void append_manifold(const b3LocalManifold& p_manifold, b3Transform p_transform,
 		bool p_flip, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts) {
@@ -217,7 +218,7 @@ void advance_to_contact(b3ShapeProxy p_target, b3ShapeProxy p_query, b3Transform
 			fraction = b3MinFloat(1.0f, fraction + step + cast_epsilon(p_motion));
 			continue;
 		}
-		if (margin_fraction < 0.0f && separation <= 1.25f * p_margin) {
+		if (margin_fraction < 0.0f && separation <= MARGIN_ENTRY_FACTOR * p_margin) {
 			margin_fraction = fraction;
 		}
 		if (separation <= touch) {
@@ -238,10 +239,18 @@ struct NearTriangleContext {
 	b3Vec3 motion;
 	float margin;
 	NearContact* best;
+	bool any_hit;
 	int tested_triangle = -1;
+	NearContact seed{};
 	bool has_plane = false;
 	b3Vec3 plane_normal{};
 	b3Vec3 plane_point{};
+
+	void consider_seed() const {
+		if (seed.fraction >= 0.0f && (best->fraction < 0.0f || seed.fraction < best->fraction)) {
+			*best = seed;
+		}
+	}
 
 	bool behind_plane(b3Vec3 p_vertex) const {
 		return b3Dot(plane_normal, b3Sub(p_vertex, plane_point)) <= 0.0f;
@@ -250,8 +259,13 @@ struct NearTriangleContext {
 
 bool near_triangle(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_index, void* p_context) {
 	auto& ctx = *static_cast<NearTriangleContext*>(p_context);
-	if (p_index == ctx.tested_triangle ||
-			(ctx.has_plane && ctx.behind_plane(p_a) && ctx.behind_plane(p_b) && ctx.behind_plane(p_c))) {
+	if (p_index == ctx.tested_triangle) {
+		// Replay the verified body contact in traversal order. Equal-time
+		// contacts must keep the same first normal as an unbounded search.
+		ctx.consider_seed();
+		return true;
+	}
+	if (ctx.has_plane && ctx.behind_plane(p_a) && ctx.behind_plane(p_b) && ctx.behind_plane(p_c)) {
 		return true;
 	}
 	const b3Vec3 triangle[] = {p_a, p_b, p_c};
@@ -268,12 +282,12 @@ bool near_triangle(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_index, void* p_cont
 			}
 		}
 	}
-	return ctx.margin > 0.0f || ctx.best->fraction != 0.0f;
+	return ctx.margin == 0.0f ? ctx.best->fraction != 0.0f : !ctx.any_hit || ctx.best->fraction < 0.0f;
 }
 
 // A native triangle is a hint, not a hit. Refine it against the actual query.
 // Only when it hits as early as its infinite plane can we skip all triangles
-// on or behind that plane. Edges and misses keep the full search.
+// on or behind that plane. Edge hits still bound how far to search.
 bool mesh_cast_bound(const b3Mesh& p_mesh, int p_index, NearTriangleContext& ctx) {
 	// The adapter bakes local transforms into unit-scale meshes. Leave any
 	// scaled/reflected mesh to the regular native traversal.
@@ -285,9 +299,15 @@ bool mesh_cast_bound(const b3Mesh& p_mesh, int p_index, NearTriangleContext& ctx
 	const b3Vec3* vertices = b3GetMeshVertices(p_mesh.data);
 	const b3Vec3 a = vertices[tri.index1], b = vertices[tri.index2], c = vertices[tri.index3];
 	if (!near_triangle(a, b, c, p_index, &ctx)) {
-		return true; // Already overlapping this target.
+		return true; // Initial direct overlap or verified boolean hit.
 	}
 	ctx.tested_triangle = p_index;
+	if (ctx.margin > 0.0f) {
+		// A body's reported fraction is margin entry, not plane impact.
+		ctx.seed = *ctx.best;
+		*ctx.best = {};
+		return false;
+	}
 	if (ctx.best->fraction < 0.0f) {
 		return false;
 	}
@@ -406,6 +426,20 @@ float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform
 	const b3Vec3 motion = b3InvRotateVector(target_transform.q, p_motion);
 	NearContact best;
 	if (target.type == b3_meshShape || target.type == b3_heightShape) {
+		NearTriangleContext ctx{query_proxy, query_to_target, b3TransformPoint(query_to_target, query.center()),
+				motion, p_margin, &best, p_margin > 0.0f && !r_contact};
+		b3Mesh mesh{};
+		if (target.type == b3_meshShape) {
+			mesh = b3Shape_GetMesh(p_target);
+			if (mesh_cast_bound(mesh, p_triangle, ctx)) {
+				return best.fraction;
+			}
+		}
+		// Once a triangle is verified, only earlier entries can win. Clip
+		// the broad search, not the motion passed to advance_to_contact:
+		// a body can enter its margin early and touch much later.
+		const float limit = p_margin > 0.0f ? ctx.seed.fraction : best.fraction;
+		const b3Vec3 sweep = limit >= 0.0f ? b3MulSV(limit, motion) : motion;
 		b3Vec3 lower = b3TransformPoint(query_to_target, query_proxy.points[0]);
 		b3Vec3 upper = lower;
 		for (int i = 1; i < query_proxy.count; i++) {
@@ -413,17 +447,14 @@ float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform
 			lower = b3Min(lower, point);
 			upper = b3Max(upper, point);
 		}
-		lower = b3Min(lower, b3Add(lower, motion));
-		upper = b3Max(upper, b3Add(upper, motion));
-		const float radius = query_proxy.radius + p_margin;
+		lower = b3Min(lower, b3Add(lower, sweep));
+		upper = b3Max(upper, b3Add(upper, sweep));
+		const float radius = query_proxy.radius + (limit >= 0.0f ? MARGIN_ENTRY_FACTOR * p_margin + CONTACT_EPSILON : p_margin);
 		const b3Vec3 inflation{radius, radius, radius};
 		const b3AABB bounds{b3Sub(lower, inflation), b3Add(upper, inflation)};
-		NearTriangleContext ctx{query_proxy, query_to_target, b3TransformPoint(query_to_target, query.center()), motion, p_margin, &best};
 		if (target.type == b3_meshShape) {
-			const b3Mesh mesh = b3Shape_GetMesh(p_target);
-			if (r_contact != nullptr || !mesh_cast_bound(mesh, p_triangle, ctx)) {
-				b3QueryMesh(&mesh, bounds, near_triangle, &ctx);
-			}
+			b3QueryMesh(&mesh, bounds, near_triangle, &ctx);
+			ctx.consider_seed(); // The verified triangle may lie on a rounded boundary.
 		} else {
 			b3QueryHeightField(b3Shape_GetHeightField(p_target), bounds, near_triangle, &ctx);
 		}
@@ -439,9 +470,9 @@ float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform
 } // namespace
 
 float box3d_cast_to_contact(b3ShapeId p_query, b3Transform p_query_transform, b3Vec3 p_motion,
-		b3ShapeId p_target, float p_margin, Box3DRecoveryContact& r_contact) {
+		b3ShapeId p_target, float p_margin, int p_triangle, Box3DRecoveryContact* r_contact) {
 	const Geometry query(p_query);
-	return cast_geometry(query.proxy(), query, p_query_transform, p_motion, p_target, p_margin, &r_contact);
+	return cast_geometry(query.proxy(), query, p_query_transform, p_motion, p_target, p_margin, r_contact, p_triangle);
 }
 
 float Box3DContactQuery3D::cast_fraction(b3Transform p_transform, b3Vec3 p_motion, b3ShapeId p_target, float p_margin, int p_triangle) const {

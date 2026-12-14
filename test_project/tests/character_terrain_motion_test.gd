@@ -99,13 +99,22 @@ func _layered_mesh_sweep(character: CharacterBody3D) -> void:
 		q.margin = 0.001
 		var result := PhysicsTestMotionResult3D.new()
 		if (not PhysicsServer3D.body_test_motion(character.get_rid(), q, result)
+				or not PhysicsServer3D.body_test_motion(character.get_rid(), q)
 				or absf(result.get_collision_point().y - 0.5) > 0.002
 				or absf(result.get_travel().y + 1.1) > 0.01 or result.get_collision_normal().y < 0.99):
 			_fail("layered mesh sweep must stop at the nearer surface in either triangle order")
 		q.from.origin.y = 1.42
 		q.motion = Vector3.DOWN * 0.0191
-		if PhysicsServer3D.body_test_motion(character.get_rid(), q, result):
+		if PhysicsServer3D.body_test_motion(character.get_rid(), q, result) or PhysicsServer3D.body_test_motion(character.get_rid(), q):
 			_fail("entering the margin without touching the upper surface is not a collision")
+		# The capsule enters the margin before touching. The search may end
+		# at that margin, but refinement still needs the full motion.
+		q.from.origin = Vector3(79, 1.65, -1)
+		q.motion = Vector3(24, -6, 24)
+		if (not PhysicsServer3D.body_test_motion(character.get_rid(), q, result)
+				or not PhysicsServer3D.body_test_motion(character.get_rid(), q)
+				or absf(result.get_travel().x - 1.0) > 0.01 or result.get_collision_normal().y < 0.99):
+			_fail("long diagonal sweep must keep the first hit on the upper shelf")
 		target.queue_free()
 		await process_frame
 		await physics_frame

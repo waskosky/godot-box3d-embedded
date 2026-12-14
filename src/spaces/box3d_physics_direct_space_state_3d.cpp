@@ -431,7 +431,7 @@ float motion_cast_result_fcn(
 		b3Vec3 p_normal,
 		float p_fraction,
 		uint64_t,
-		int,
+		int p_triangle,
 		int,
 		void* p_context) {
 	auto* ctx = static_cast<MotionCastContext*>(p_context);
@@ -449,7 +449,8 @@ float motion_cast_result_fcn(
 		// Box3D casts hit anything within linear slop, which snags coplanar seams; Godot hits on touch.
 		Box3DRecoveryContact contact{};
 		fraction = box3d_cast_to_contact(
-				ctx->query_shape, ctx->query_transform, ctx->motion, p_shape_id, ctx->margin, contact);
+				ctx->query_shape, ctx->query_transform, ctx->motion, p_shape_id, ctx->margin, p_triangle,
+				ctx->collisions ? &contact : nullptr);
 		if (fraction < 0.0f) {
 			return -1.0f;
 		}
