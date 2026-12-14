@@ -64,7 +64,11 @@ are unchanged.
 Enabling or moving a live collision shape on a sleeping kinematic body now
 wakes the owner so it can displace a sleeping neighbor. A collision exception
 that removes a supporting contact lets the rider fall, even with contact
-reporting disabled. Static teleports and filter-only edits are unchanged.
+reporting disabled. Moving a static body now wakes its old touching neighbors,
+so a sleeping crate falls when the floor is moved away. Rewriting the same
+pose does not wake it. This does not sweep a teleport or guarantee a wake
+at the destination. Use a moving platform for continuous motion. Filter-only
+edits do not get this additional wake.
 
 ## Separation rays are query-only
 
@@ -104,8 +108,13 @@ It checks the supplied pose and ignores `motion`. These queries are read-only.
 `cast_motion()` includes the query margin when finding the touching pose.
 In [newer downstream builds](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits),
 the unsafe fraction uses this pose so `ShapeCast3D` can identify the collider.
+If adding travel to a large world coordinate rounds this pose clear, the
+adapter tries nearby positions within the cast and accepts a correction
+only if the same target reports contact. This does not expand the query
+margin, change which target wins, or move the safe fraction forward.
 For a hit before the endpoint the safe fraction backs off by up to one
-native overlap slop (0.0005 at default units), not a full linear slop.
+native overlap slop (0.0005 at default units) from the geometric hit,
+not a full linear slop.
 It ignores shapes overlapped at the starting pose while still detecting
 later obstacles. For a [mesh or heightmap](physics-readiness.md#direct-terrain-casts-and-rim-contacts)
 that means the whole overlapping fixture, not just its first triangle.
