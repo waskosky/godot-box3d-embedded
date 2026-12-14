@@ -98,6 +98,22 @@ func _run() -> void:
 	_check(state.get_contact_count() == 0, "collision exceptions clear cached contacts")
 	_check(not state.sleeping and state.linear_velocity.y < -0.1, "excluding a sleeping support lets the rider fall")
 	PhysicsServer3D.body_remove_collision_exception(body.get_rid(), floor_body.get_rid())
+	for limit in [8, 0]:
+		body.max_contacts_reported = limit
+		body.position = Vector3(0, 0.5, 0)
+		body.linear_velocity = Vector3.ZERO
+		await _ticks(12)
+		body.sleeping = true
+		await _ticks()
+		PhysicsServer3D.body_set_state(floor_body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, floor_body.transform)
+		await _ticks(2)
+		_check(state.sleeping and (state.get_contact_count() > 0) == (limit > 0), "rewriting a static pose keeps the rider asleep")
+		floor_body.position.x += 32
+		await _ticks()
+		_check(not state.sleeping and state.linear_velocity.y < -0.1 and state.get_contact_count() == 0,
+			"moving a static support releases its rider with reporting limit %d" % limit)
+		floor_body.position.x -= 32
+	body.max_contacts_reported = 8
 	body.position = Vector3(0, 0.5, 0)
 	await _ticks(20)
 	body.sleeping = true
@@ -193,7 +209,7 @@ func _small_contact_caps() -> void:
 	await _ticks(2)
 	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
 		"removing a different fixture updates sleeping collider slots")
-	# Exercise the static body's scoped refresh while the reporter stays asleep.
+	# A small static move should refresh the report while support remains.
 	var old_point := remaining.get_contact_collider_position(0)
 	floor_body.position.x += 0.02
 	await _ticks(2)

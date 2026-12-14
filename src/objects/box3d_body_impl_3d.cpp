@@ -211,8 +211,10 @@ void Box3DBodyImpl3D::_on_geometry_change() {
 	}
 }
 
-void Box3DBodyImpl3D::_before_pose_or_filter_change() {
-	get_space()->invalidate_body_contact_reports(this);
+void Box3DBodyImpl3D::_before_pose_or_filter_change(bool p_pose_changed) {
+	// Static bodies have no awake island of their own. Wake their old
+	// touching neighbors before relocating the proxies, even without reports.
+	get_space()->invalidate_body_contact_reports(this, p_pose_changed && mode == PhysicsServer3D::BODY_MODE_STATIC);
 }
 
 void Box3DBodyImpl3D::set_mass(real_t p_mass) {

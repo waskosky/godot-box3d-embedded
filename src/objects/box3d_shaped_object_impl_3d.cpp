@@ -206,12 +206,13 @@ Transform3D Box3DShapedObjectImpl3D::get_transform() const {
 }
 
 void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
-	if (get_transform() == p_transform) {
+	const Transform3D previous = get_transform();
+	if (previous == p_transform) {
 		return;
 	}
 	cached_transform = p_transform;
 	if (has_body_id()) {
-		_before_pose_or_filter_change();
+		_before_pose_or_filter_change(previous.origin != p_transform.origin || !previous.basis.is_equal_approx(p_transform.basis));
 		const b3Transform t = godot_to_b3_transform(p_transform);
 		b3Body_SetTransform(body_id, t.p, t.q);
 	}
@@ -300,7 +301,7 @@ void Box3DShapedObjectImpl3D::_update_shape_filters() {
 	if (!has_body_id()) {
 		return;
 	}
-	_before_pose_or_filter_change();
+	_before_pose_or_filter_change(false);
 	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, collision_mask));
 }
 

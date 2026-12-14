@@ -695,6 +695,16 @@ func _transform_wake_contract() -> void:
 		await get_tree().physics_frame
 	transform_wake_ok = asleep and stayed_asleep and brick.global_position.y < raised_y - 0.15 and brick.linear_velocity.y < -0.5
 	transform_wake_ok = transform_wake_ok and lock_noop_asleep and unlock_awake and suspended.position.y < 9.8 and suspended.linear_velocity.y < -0.5
+	# Reuse the original resting pose, with contact reporting still off.
+	brick.global_transform = pose
+	brick.linear_velocity = Vector3.ZERO
+	for tick in 6: await get_tree().physics_frame
+	brick.sleeping = true
+	for tick in 2: await get_tree().physics_frame
+	transform_wake_ok = transform_wake_ok and brick.sleeping
+	floor_body.position.x += 4.0
+	for tick in 6: await get_tree().physics_frame
+	transform_wake_ok = transform_wake_ok and not brick.sleeping and brick.linear_velocity.y < -0.3
 	suspended.queue_free()
 	brick.queue_free()
 	floor_body.queue_free()
