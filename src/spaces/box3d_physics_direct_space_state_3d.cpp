@@ -209,6 +209,7 @@ struct DirectCastContext {
 	b3Vec3 motion;
 	float margin;
 	float fraction = 1.0f;
+	b3ShapeId target{};
 	std::optional<Box3DContactQuery3D> geometry;
 };
 
@@ -225,7 +226,10 @@ float direct_cast_result_fcn(b3ShapeId p_shape_id, b3Pos, b3Vec3, float, uint64_
 	if (fraction < 0.0f) {
 		return -1.0f;
 	}
-	ctx.fraction = MIN(ctx.fraction, fraction);
+	if (fraction < ctx.fraction) {
+		ctx.fraction = fraction;
+		ctx.target = p_shape_id;
+	}
 	return ctx.fraction;
 }
 
@@ -427,7 +431,7 @@ float motion_cast_result_fcn(
 		b3Vec3 p_normal,
 		float p_fraction,
 		uint64_t,
-		int,
+		int p_triangle,
 		int,
 		void* p_context) {
 	auto* ctx = static_cast<MotionCastContext*>(p_context);
@@ -445,7 +449,8 @@ float motion_cast_result_fcn(
 		// Box3D casts hit anything within linear slop, which snags coplanar seams; Godot hits on touch.
 		Box3DRecoveryContact contact{};
 		fraction = box3d_cast_to_contact(
-				ctx->query_shape, ctx->query_transform, ctx->motion, p_shape_id, ctx->margin, contact);
+				ctx->query_shape, ctx->query_transform, ctx->motion, p_shape_id, ctx->margin, p_triangle,
+				ctx->collisions ? &contact : nullptr);
 		if (fraction < 0.0f) {
 			return -1.0f;
 		}
@@ -734,7 +739,8 @@ bool Box3DPhysicsDirectSpaceState3D::_cast_motion(
 	const float motion_length = (float)p_motion.length();
 	*p_closest_safe = context.fraction < 1.0f && motion_length > CMP_EPSILON ?
 			MAX(0.0f, context.fraction - B3_OVERLAP_SLOP / motion_length) : context.fraction;
-	*p_closest_unsafe = context.fraction;
+	*p_closest_unsafe = context.fraction < 1.0f ?
+			context.geometry->unsafe_fraction(context.transform, context.motion, context.target, context.margin, context.fraction) : 1.0f;
 	return true;
 }
 

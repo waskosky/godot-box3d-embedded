@@ -283,7 +283,37 @@ func _check_direct_queries() -> bool:
     ray.hit_back_faces = true
     var hit := state.intersect_ray(ray)
     ok = ok and hit.get("face_index", -1) >= 0 and hit.get("normal", Vector3.ZERO).distance_to(Vector3.LEFT) < 0.01
-    return ok and cast_ok and _check_live_query_filters() and _check_terrain_edge_queries() and _check_crowded_recovery()
+    return ok and cast_ok and _check_wall_casts() and _check_live_query_filters() and _check_terrain_edge_queries() and _check_crowded_recovery()
+
+
+func _check_wall_casts() -> bool:
+    # Parallel faces can leave a tangential residual; far from the
+    # origin the world-space contact can also round back into free space.
+    var wall := BoxShape3D.new()
+    wall.size = Vector3(1, 8, 8)
+    var target := PhysicsServer3D.body_create()
+    PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+    PhysicsServer3D.body_set_collision_layer(target, 32)
+    PhysicsServer3D.body_add_shape(target, wall.get_rid())
+    PhysicsServer3D.body_set_space(target, get_world_3d().space)
+    var box := BoxShape3D.new()
+    box.size = Vector3.ONE * 0.6
+    var cast := ShapeCast3D.new()
+    cast.enabled = false
+    cast.shape = box
+    cast.collision_mask = 32
+    cast.target_position = Vector3.LEFT * 0.052
+    add_child(cast)
+    var ok := true
+    for x in [0, 1024]:
+        var frame := Transform3D(Basis(Vector3.BACK, 0.3 if x == 0 else 0.0), Vector3(x, 12, 0))
+        PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, frame)
+        cast.transform = frame.translated_local(Vector3.RIGHT * 0.85)
+        cast.force_shapecast_update()
+        ok = ok and cast.is_colliding() and cast.get_collider_rid(0) == target
+    cast.queue_free()
+    PhysicsServer3D.free_rid(target)
+    return ok
 
 
 func _check_terrain_edge_queries() -> bool:

@@ -25,6 +25,8 @@ public:
 			godot::LocalVector<Box3DRecoveryContact>& r_contacts) const;
 	// Direct queries cast the margin-expanded shape, ignoring initial overlaps.
 	float cast_fraction(b3Transform p_transform, b3Vec3 p_motion, b3ShapeId p_target, float p_margin, int p_triangle) const;
+	// Only the winning hit needs a world-space pose for Godot's rest query.
+	float unsafe_fraction(b3Transform p_transform, b3Vec3 p_motion, b3ShapeId p_target, float p_margin, float p_fraction) const;
 
 private:
 	Box3DShapeProxy3D local_proxy;
@@ -37,5 +39,6 @@ void box3d_recovery_contacts(b3ShapeId p_query, b3Transform p_query_transform,
 		b3ShapeId p_target, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts);
 
 // Fraction where the gap reaches p_margin on a motion that touches the target, or -1 if it never touches.
+// Without a contact result any verified hit suffices.
 float box3d_cast_to_contact(b3ShapeId p_query, b3Transform p_query_transform, b3Vec3 p_motion,
-		b3ShapeId p_target, float p_margin, Box3DRecoveryContact& r_contact);
+		b3ShapeId p_target, float p_margin, int p_triangle, Box3DRecoveryContact* r_contact);

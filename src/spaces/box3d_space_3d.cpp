@@ -234,7 +234,7 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 		const b3ContactData& pair = neighbor_contact_pairs[i];
 		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
 		const b3BodyId other = B3_ID_EQUALS(body, a) ? b3Shape_GetBody(pair.shapeIdB) : a;
-		// Surface velocity edits must wake passengers even with reporting off.
+		// Moving a support or changing its surface velocity affects sleepers even without reports.
 		if (p_wake_neighbors) {
 			b3Body_SetAwake(other, true);
 		}
