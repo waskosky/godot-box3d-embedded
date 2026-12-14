@@ -53,6 +53,7 @@ func _run() -> void:
 	query.exclude = [blocker.get_rid()]
 	_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "excluding the later obstacle leaves full travel")
 	_test_surface_fractions(state, overlapped)
+	await _test_terrain_fractions(state)
 	overlapped.queue_free()
 	blocker.queue_free()
 	await process_frame
@@ -87,6 +88,67 @@ func _test_surface_fractions(state: PhysicsDirectSpaceState3D, floor_body: Stati
 		query.motion = Vector3.DOWN * 0.052
 		_check(state.cast_motion(query)[1] < 1.0, "a short crossing still hits")
 	cast.free()
+
+
+func _test_terrain_fractions(state: PhysicsDirectSpaceState3D) -> void:
+	var map := HeightMapShape3D.new()
+	map.map_width = 9
+	map.map_depth = 9
+	var heights := PackedFloat32Array()
+	heights.resize(81)
+	map.map_data = heights
+	var terrain := _body(Vector3.ZERO)
+	terrain.collision_layer = 16
+	(terrain.get_child(0) as CollisionShape3D).shape = map
+	await physics_frame
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 16
+	query.motion = Vector3.DOWN * 4.0
+	for shape in [BoxShape3D.new(), CapsuleShape3D.new()]:
+		query.shape = shape
+		query.transform.origin = Vector3(0.15, 2.0 if shape is CapsuleShape3D else 1.5, 0.12)
+		var hit := state.cast_motion(query)
+		_check(absf(hit[1] - 0.25) < 0.00001, "terrain sweep keeps the first true contact")
+		query.transform.origin += query.motion * hit[1]
+		_check(state.get_rest_info(query).get("rid") == terrain.get_rid(), "terrain contact at unsafe travel")
+	# The lower cap reaches the rim before the shaft clips the top face.
+	query.shape = CapsuleShape3D.new()
+	query.transform = Transform3D(Basis(Vector3.BACK, 0.31), Vector3(4.1, 3, -1.185))
+	var edge := state.cast_motion(query)
+	var cast := ShapeCast3D.new()
+	cast.enabled = false
+	cast.shape = query.shape
+	cast.collision_mask = query.collision_mask
+	cast.transform = query.transform
+	cast.target_position = cast.basis.inverse() * query.motion
+	root.add_child(cast)
+	cast.force_shapecast_update()
+	_check(cast.is_colliding() and cast.get_collider(0) == terrain, "tilted capsule finds the rim through ShapeCast3D")
+	cast.free()
+	query.transform.origin += query.motion * edge[1]
+	var rest := state.get_rest_info(query)
+	_check(rest.get("rid") == terrain.get_rid() and rest.normal.x > 0.45 and rest.normal.y > 0.8,
+			"unsafe pose returns the rounded rim normal, not a face contact")
+	query.transform.origin = Vector3(2.975, 0.504, -1.185)
+	_check(not state.get_rest_info(query).is_empty(), "the capsule starts inside the terrain")
+	_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "a later triangle of the overlapping mesh is not a new hit")
+	var lower := _body(Vector3(2.975, -3.0, -1.185))
+	lower.collision_layer = 16
+	await physics_frame
+	var later := state.cast_motion(query)
+	_check(later[1] > 0.49 and later[1] < 0.53, "ignoring overlapping terrain still finds a different obstacle")
+	lower.free()
+	# The slop-expanded candidate can graze the upper shelf without
+	# touching it. A different triangle in this same mesh still blocks.
+	var shelves := ConcavePolygonShape3D.new()
+	shelves.set_faces(PackedVector3Array([
+		Vector3(-2, 1, -2), Vector3(0, 1, -2), Vector3(0, 1, 2),
+		Vector3(-3, 0, -3), Vector3(3, 0, -3), Vector3(0, 0, 3)]))
+	(terrain.get_child(0) as CollisionShape3D).shape = shelves
+	query.shape = BoxShape3D.new()
+	query.transform = Transform3D(Basis(), Vector3(0.503, 2, 0))
+	_check(absf(state.cast_motion(query)[1] - 0.375) < 0.00001, "rejecting a near miss still finds the lower shelf")
+	terrain.free()
 
 
 func _check(condition: bool, message: String) -> void:

@@ -136,11 +136,11 @@ func _test_terrain_margin_rotation(state: PhysicsDirectSpaceState3D) -> void:
 	var box := BoxShape3D.new()
 	var flip := Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1))
 	for height: float in [0.125, -0.125]:
-		for gap: float in [0.03, 0.08, 0.2]:
+		for gap: float in [0.03, 0.08, 0.1, 0.2]:
 			for flipped in [false, true]:
 				var query := _query(box, target.position + Vector3(1.5 + gap, height, 0), 0.1)
 				query.transform.basis = flip if flipped else Basis()
-				var expected := height > 0 and gap < query.margin
+				var expected := height > 0 and gap <= query.margin
 				var pairs := state.collide_shape(query)
 				var rest := state.get_rest_info(query)
 				_check(not pairs.is_empty() == expected and not rest.is_empty() == expected,
@@ -149,6 +149,12 @@ func _test_terrain_margin_rotation(state: PhysicsDirectSpaceState3D) -> void:
 					_check(rest.get("rid") == target.get_rid() and rest.get("normal", Vector3.ZERO).dot(Vector3.RIGHT) > 0.99,
 						"terrain edge margin retains collider identity and geometric normal")
 					_check_pairs(pairs, Vector3.LEFT, gap, "terrain edge margin")
+	# Both start in front; only the second center is still in front at the rim.
+	for height: float in [0.25, 0.75]:
+		var query := _query(CapsuleShape3D.new(), target.position + Vector3(2, height, 0))
+		query.motion = Vector3(-1, -1, 0)
+		var cast := state.cast_motion(query)
+		_check(absf(cast[1] - (0.5 if height > 0.5 else 1.0)) < 0.001, "terrain rim is one-sided at impact")
 	target.free()
 
 

@@ -327,6 +327,15 @@ func _check_terrain_edge_queries() -> bool:
             query.exclude = [mover]
             ok = ok and not state.collide_shape(query).is_empty() == (height > 0)
             ok = ok and not state.get_rest_info(query).is_empty() == (height > 0)
+    # A tilted capsule hits this wall's rim with its cap, not the shaft.
+    var cap := PhysicsShapeQueryParameters3D.new()
+    cap.shape = CapsuleShape3D.new()
+    cap.transform = frame * Transform3D(Basis(Vector3.BACK, 0.31), Vector3(1.1, 3, 0))
+    cap.motion = frame.basis * (Vector3.DOWN * 4.0)
+    cap.collision_mask = 32
+    var fractions := state.cast_motion(cap)
+    cap.transform.origin += cap.motion * fractions[1]
+    ok = ok and absf(fractions[1] - 0.52307) < 0.001 and state.get_rest_info(cap).get("rid") == target
     PhysicsServer3D.free_rid(mover)
     PhysicsServer3D.free_rid(target)
     return ok
