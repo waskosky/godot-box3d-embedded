@@ -119,6 +119,59 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Translated casts, bounded terrain sweeps and static support
+
+The [matched Web builds](web-preview.md#translated-casts-bounded-terrain-sweeps-and-static-support)
+use the same native pins as the previous terrain batch. These are adapter
+changes, not changes to solver slop.
+
+- Parallel hull faces can leave a tiny tangential distance after a cast
+  crosses a face. If closing speed vanishes there, the cast now requires a
+  nonpositive clipped contact to recover the hit. A 0.6 cube moving into a
+  parallel wall from 0.05 away at Y=12 previously missed 22 of 61 sampled
+  angles at both 0.052 and 1.0 travel. Both branches now hit at all 61 and
+  stay clear at 0.048. The Y=0 control still passes.
+- When a world-space position loses precision, only the winning hit's
+  unsafe fraction can move forward, and only to a verified contact before
+  the endpoint. Across seven offsets up to X=4096, two wall orientations
+  and two shapes, all 56 crossings now return both a node collider and rest
+  information; the 28 stop-short controls stay clear. This is not a general
+  guarantee for arbitrary coordinate magnitudes or grazing contacts.
+- Static pose changes wake old touching neighbors, not every body in the
+  space. A sleeping crate 24 ticks after a floor teleport fell to Y=-0.282
+  instead of hovering at 0.500. Four stale contacts cleared. It also fell
+  without reports. Same-pose and unrelated filter edits stayed quiet.
+
+A verified triangle can bound the remaining mesh search. For body motion
+the bound is **margin entry**, but candidate refinement still tests the
+full motion for actual touch. Detailed results preserve triangle order for
+ties; boolean queries can stop at a verified hit. An unconfirmed hint
+cannot truncate the search. In 1,920 local cases per branch, direct
+fractions, node and rest results matched the previous builds. A companion
+1,920-case body probe matched the previous integration build's travel,
+normals and points, with no boolean disagreements.
+
+Native Release, integration `8cd1584` → `4327c48`, Godot 4.7 on shared Intel
+macOS, one requested worker. Two per-launch medians in µs per GDScript
+call (before/after/after/before, reversing the long cases in the last
+two launches). The long probe uses a radius-0.25 sphere on a 129×129 map,
+moving (104, -26, 104) and hitting after about 4 units of X travel. The
+uneven map changes only beyond that first hit. Two warmups and 11 calls
+per cell. Short controls use a 0.052 downward move on a flat 9×9 map,
+one warmup batch and five timed batches of 2,000 calls.
+
+| Query | Before (µs) | After (µs) |
+| --- | ---: | ---: |
+| Long, flat, body with result | 2,737–3,121 | 21–22 |
+| Long, flat, body boolean | 2,734–2,753 | 5 |
+| Long, flat, direct | 4 | 4–5 |
+| Long, uneven, direct | 1,622–1,811 | 7–12 |
+| Short, box, body with result | 8.10–8.14 | 8.48–8.71 |
+| Short, capsule, body with result | 5.24–5.26 | 5.31–5.38 |
+
+The gain is specific to avoiding work after early terrain hits. The short
+controls were slightly slower. These are not solver, frame or browser timings.
+
 ## Direct terrain casts and rim contacts
 
 The native cast supplies a candidate triangle, not an exact hit. Direct
@@ -240,8 +293,8 @@ approximate candidate alone does not prove which surface touches first.
 - A direct pose change wakes a sleeping kinematic body and its native island.
   A load now drops when a character walks away, with or without contact reports.
   Moving into a different sleeper also works without a subsequent velocity
-  write. Same-pose writes, read-only queries and static teleports keep their
-  previous behavior.
+  write. Same-pose writes and read-only queries keep their previous behavior.
+  See the [later static support change](#translated-casts-bounded-terrain-sweeps-and-static-support).
 - Body and area damping apply to dynamic bodies, not prescribed platform
   motion. In a one-step 0.1-unit target at area damping 30, the platform
   stopped at 0.07514 before and reached 0.10000 after. The corresponding

@@ -12,6 +12,46 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Translated casts, bounded terrain sweeps and static support
+
+[Changes and native measurements](physics-readiness.md#translated-casts-bounded-terrain-sweeps-and-static-support).
+Development snapshots, not releases. The combined scene now checks
+`ShapeCast3D` against both a rotated wall and one at X=1024, and a
+sleeping brick losing its static support without contact reporting.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` b353849](https://github.com/waskosky/godot-box3d-embedded/commit/b3538491ad1efec3241dee08678572c5c7a2881f) / `c10c0ac` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352106604) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352107568) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352106068) |
+| [`integration/next` 4327c48](https://github.com/waskosky/godot-box3d-embedded/commit/4327c4838e86b908324fcd36d6b3f044eb653d56) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352106910) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352108981) | [Both browsers and workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49352106484) |
+
+Intel macOS / Godot 4.7 passed 8 selected baseline tests and 11 integration
+tests, including backend activation, and 31 non-render smoke checks on each.
+Linux, Windows, minimum Godot 4.3 and UBSan passed 69 baseline and 70
+integration tests plus 806 native CCD controls each. Both sanitizer builds
+passed. At this checkpoint the hosted macOS integration build was running.
+GitHub cancelled the baseline macOS build and both ASan jobs before any
+steps ran, citing ARM runner capacity. Only the baseline jobs could be
+retried at this point. See the linked native jobs for subsequent results.
+
+Both ordinary Release packages passed 32/32 checks in Chromium
+159.0.8154.6. Fresh static Debug and Release hosts passed 32/32 in that
+browser and Firefox 159.0 (Playwright 1.65.2, headed software GL for static).
+No browser errors were recorded. Each browser completed six integration
+static Release workload cycles, returning from 445 to 7 nodes and 4
+resources. After the first cleanup objects held at 1,339 (1,334 initially).
+These counts do not measure Wasm memory, device performance or frame rate.
+
+Checked both source commits, native pins and lockfiles, all five ordinary
+and six static payloads, nine static inputs and the three exported fixture
+scripts. The exported Wasm matched each static template without a side
+module. Keep the archived build and export receipts with the browser
+reports. Archive SHA-256:
+
+| Branch | Ordinary Release | Static Debug and Release |
+| --- | --- | --- |
+| `main` | `0e0d86c4677a7b3c643a615aa6ae2c1236ad21311d84b16741d543586ac8d786` | `d9a40adcf6d684576bb2d6139965483648f55f733caea5cf0864770eeb0bcc43` |
+| `integration/next` | `2a19084a15dc121876cb75047fee8d00573cee122fc6841d50667d806e47b1c1` | `2edfc2dda576131b8b3fe34e7fbfa13a059d5342e25a9fd2fe866c7f251b3a4d` |
+
 ## Direct terrain casts and rim contacts
 
 Baseline [`267975e`](https://github.com/waskosky/godot-box3d-embedded/commit/267975e2d0b1fcad44653e78f8873ab9c45698bc)
