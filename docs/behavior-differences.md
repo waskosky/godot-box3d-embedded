@@ -106,7 +106,17 @@ In [newer downstream builds](physics-readiness.md#shape-casts-sleeping-fixtures-
 the unsafe fraction uses this pose so `ShapeCast3D` can identify the collider.
 For a hit before the endpoint the safe fraction backs off by up to one
 native overlap slop (0.0005 at default units), not a full linear slop.
-It ignores targets overlapped at the starting pose while still detecting later obstacles; use `collide_shape()` to inspect initial overlaps. An unobstructed cast returns `[1.0, 1.0]`, not an empty result.
+It ignores shapes overlapped at the starting pose while still detecting
+later obstacles. For a [mesh or heightmap](physics-readiness.md#direct-terrain-casts-and-rim-contacts)
+that means the whole overlapping fixture, not just its first triangle.
+Use `collide_shape()` to inspect initial overlaps. An unobstructed cast
+returns `[1.0, 1.0]`, not an empty result.
+
+Direct terrain sweeps check the query center against the front of the
+triangle at impact as well as at the start. Going through a hole and brushing
+the back of its rim does not count. At the reported pose, direct terrain
+contacts use the existing 0.00001 manifold tolerance for margin comparisons.
+This does not add travel to the sweep or change the rigid-body solver.
 
 Ray queries honor `hit_from_inside`. Concave ray hits report the original input
 triangle index, rather than the reordered native BVH index. A backface ray hit

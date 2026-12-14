@@ -120,6 +120,63 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Direct terrain casts and rim contacts
+
+The native cast supplies a candidate triangle, not an exact hit. Direct
+`cast_motion()` now checks that triangle first with the same distance
+refinement as before. If the hit is as early as the shape could reach the
+triangle's plane, no triangle entirely behind it can win. In that case the
+adapter skips those triangles, or the whole remaining mesh if its bounds
+are behind the plane. Other surfaces still compete. A miss at the candidate
+edge cannot hide a lower shelf. This applies to meshes and the meshes built
+from Godot heightmaps; it does not change the solver or character recovery.
+
+- An initial overlap excludes that fixture from a direct sweep. A later
+  triangle of the same mesh no longer hides a different obstacle.
+- A clipped face can miss a tilted capsule's cap at a rim. Direct terrain
+  contacts can use the closest points on the triangle and capsule axis
+  when those points are distinct, accounting for the radius once. The
+  existing manifold tolerance also applies at the query margin.
+- One-sided casts check the query center at impact. An edge reached from
+  behind after passing through a hole is not a front-face hit.
+
+Both previous branches failed the same local cases. In a 1,920-case
+comparison per branch (four shapes, four terrains, 120 poses/motions
+each), the new builds retained all prior node hits and identified 26 more:
+21 initial contacts and five capsule strikes. Of 167 sweeps now reporting
+full travel, 166 started overlapped and one reached a rim from behind.
+All 1,126 remaining pre-endpoint hits returned both a collider through
+`ShapeCast3D` and rest information at the unsafe fraction. This is a
+consistency check, not an independent reference for every collision.
+See the [matching browser builds](web-preview.md#direct-terrain-casts-and-rim-contacts).
+
+Native integration comparison: `262504c` vs `8cd1584`, same native
+`0b89558`, Godot 4.7 Release, headless on shared Intel macOS. Four serial
+launches (before/after/after/before, last two in reverse target order).
+Each entry spans two per-launch medians, in µs per GDScript call, after
+one warm-up batch and five timed batches of 2,000 casts. As in the previous
+measurement, the shape starts 1 unit clear and moves down 4 units.
+
+| Direct sweep | Before | After |
+| --- | ---: | ---: |
+| Box vs box | 1.850–1.872 | 1.861–1.917 |
+| Box vs heightmap | 5.745–5.756 | 3.953–4.188 |
+| Box, clear | 0.556–0.652 | 0.584–0.680 |
+| Capsule vs box | 1.790–1.818 | 1.735–1.765 |
+| Capsule vs heightmap | 5.326–5.507 | 3.102–3.356 |
+| Capsule, clear | 0.545–0.582 | 0.594–0.622 |
+
+Mean of the two medians fell 29% for the box and 40% for the capsule
+against the flat 9×9 heightmap. The hit fractions were unchanged. Clear
+casts were slightly slower, by about 0.03–0.05 µs on average. No general
+speedup is claimed for misses, other targets or browser frame times.
+
+A second, oblique sweep cycled through 16 starts per shape and 9×9 map
+(including the position write). All 64 sampled unsafe fractions matched.
+On a planar slope box/capsule timings fell 24%/29%; on uneven terrain,
+29%/32%. The [previous accuracy comparison](#shape-casts-sleeping-fixtures-and-contact-edits)
+used an older, less accurate cast as its starting point.
+
 ## Shape casts, sleeping fixtures and contact edits
 
 - Direct casts now refine the native candidate until the query (including
