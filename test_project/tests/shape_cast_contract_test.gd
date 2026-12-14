@@ -53,6 +53,7 @@ func _run() -> void:
 	query.exclude = [blocker.get_rid()]
 	_check(state.cast_motion(query) == PackedFloat32Array([1.0, 1.0]), "excluding the later obstacle leaves full travel")
 	_test_surface_fractions(state, overlapped)
+	await _test_translated_walls(state)
 	await _test_terrain_fractions(state)
 	overlapped.queue_free()
 	blocker.queue_free()
@@ -88,6 +89,41 @@ func _test_surface_fractions(state: PhysicsDirectSpaceState3D, floor_body: Stati
 		query.motion = Vector3.DOWN * 0.052
 		_check(state.cast_motion(query)[1] < 1.0, "a short crossing still hits")
 	cast.free()
+
+
+func _test_translated_walls(state: PhysicsDirectSpaceState3D) -> void:
+	var wall := _body(Vector3(0, 12, 0))
+	(wall.get_child(0).shape as BoxShape3D).size = Vector3(1, 8, 8)
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * 0.6
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.3
+	var query := PhysicsShapeQueryParameters3D.new()
+	var cast := ShapeCast3D.new()
+	cast.enabled = false
+	root.add_child(cast)
+	for x in [0, 256, 1024]:
+		wall.position.x = x
+		wall.rotation.z = 0.3 if x != 1024 else 0.0
+		await physics_frame
+		for shape in [box, sphere]:
+			var label := "%s at x=%d" % [shape.get_class(), x]
+			cast.shape = shape
+			cast.transform = wall.transform.translated_local(Vector3.RIGHT * 0.85)
+			cast.target_position = Vector3.LEFT * 0.052
+			cast.force_shapecast_update()
+			_check(cast.is_colliding() and cast.get_collider(0) == wall, label + ": node finds wall")
+			query.shape = shape
+			query.transform = cast.transform
+			query.motion = -wall.basis.x * 0.048
+			_check(state.cast_motion(query)[1] == 1.0, label + ": stopping short is clear")
+			query.motion = -wall.basis.x * 0.052
+			var f := state.cast_motion(query)
+			_check(f[0] <= f[1] and absf(f[1] * 0.052 - 0.05) < 0.0002, label + ": first crossing")
+			query.transform.origin += query.motion * f[1]
+			_check(state.get_rest_info(query).get("rid") == wall.get_rid(), label + ": unsafe pose touches")
+	cast.free()
+	wall.free()
 
 
 func _test_terrain_fractions(state: PhysicsDirectSpaceState3D) -> void:
