@@ -81,6 +81,12 @@ func _run() -> void:
 	_check(not margin_rest.is_empty() and margin_rest.get("normal", Vector3.ZERO).distance_to(Vector3.RIGHT) < 0.01, "rest info includes a margin shell with a valid normal")
 	var capped := state.collide_shape(_query(box, Vector3(0.6, 0, 0)), 1)
 	_check(capped.size() == 2, "contact pairs respect max_results")
+	for center: Vector3 in [Vector3(10.9, 0, 0), Vector3(20, 0.4, 0)]:
+		var terrain_query := _query(box, center)
+		var all_pairs := state.collide_shape(terrain_query)
+		_check(all_pairs.size() >= 4 and state.collide_shape(terrain_query, 1) == all_pairs.slice(0, 2)
+				and state.collide_shape(terrain_query, 2) == all_pairs.slice(0, 4),
+				"terrain pair limits preserve the contact prefix")
 	_test_edited_cylinder_query(state, solid)
 	_test_terrain_margin_rotation(state)
 	var excluded := _query(sphere, Vector3(10.6, 0, 0))

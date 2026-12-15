@@ -105,6 +105,7 @@ struct TriangleContext {
 	float margin;
 	bool direct;
 	godot::LocalVector<Box3DRecoveryContact>* contacts;
+	uint32_t limit;
 };
 
 bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) {
@@ -136,7 +137,8 @@ bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) 
 					ctx.margin + (ctx.direct ? CONTACT_EPSILON : 0.0f), *ctx.contacts, ctx.direct);
 		}
 	}
-	return true;
+	// Count accepted contacts, not candidate triangles. The caller clips the last manifold.
+	return ctx.contacts->size() < ctx.limit;
 }
 
 using NearContact = Box3DCastContact;
@@ -359,7 +361,8 @@ bool mesh_cast_bound(const b3Mesh& p_mesh, int p_index, NearTriangleContext& ctx
 }
 
 void geometry_contacts(const Geometry& query, b3Transform p_query_transform,
-		b3ShapeId p_target, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts, bool p_direct) {
+		b3ShapeId p_target, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts, bool p_direct,
+		uint32_t p_terrain_limit) {
 	const Geometry target(p_target);
 	if (query.proxy().count == 0) {
 		return;
@@ -381,7 +384,7 @@ void geometry_contacts(const Geometry& query, b3Transform p_query_transform,
 		const b3Vec3 inflation{radius, radius, radius};
 		const b3AABB bounds{b3Sub(lower, inflation), b3Add(upper, inflation)};
 		TriangleContext ctx{&query, b3InvMulTransforms(p_query_transform, target_transform), p_query_transform,
-				p_margin, p_direct, &r_contacts};
+				p_margin, p_direct, &r_contacts, p_terrain_limit};
 		if (target.type == b3_meshShape) {
 			const b3Mesh mesh = b3Shape_GetMesh(p_target);
 			b3QueryMesh(&mesh, bounds, triangle_contact, &ctx);
@@ -560,7 +563,7 @@ float Box3DContactQuery3D::unsafe_fraction(b3Transform p_transform, b3Vec3 p_mot
 		return p_fraction;
 	}
 	godot::LocalVector<Box3DRecoveryContact> witnesses;
-	contacts(pose, p_target, p_margin, witnesses);
+	contacts(pose, p_target, p_margin, witnesses, 1);
 	if (!witnesses.is_empty()) {
 		return p_fraction;
 	}
@@ -571,7 +574,7 @@ float Box3DContactQuery3D::unsafe_fraction(b3Transform p_transform, b3Vec3 p_mot
 			continue;
 		}
 		pose.p = next;
-		contacts(pose, p_target, p_margin, witnesses);
+		contacts(pose, p_target, p_margin, witnesses, 1);
 		if (!witnesses.is_empty()) {
 			return p_fraction + step;
 		}
@@ -588,15 +591,15 @@ Box3DContactQuery3D::Box3DContactQuery3D(const Box3DShapeImpl3D* p_shape) :
 }
 
 void Box3DContactQuery3D::contacts(b3Transform p_transform, b3ShapeId p_target, float p_margin,
-		godot::LocalVector<Box3DRecoveryContact>& r_contacts) const {
+		godot::LocalVector<Box3DRecoveryContact>& r_contacts, uint32_t p_terrain_limit) const {
 	const b3ShapeProxy& proxy = local_proxy.get_proxy();
 	if (proxy.count <= 0) {
 		return;
 	}
-	geometry_contacts(Geometry(proxy, hull), p_transform, p_target, p_margin, r_contacts, true);
+	geometry_contacts(Geometry(proxy, hull), p_transform, p_target, p_margin, r_contacts, true, p_terrain_limit);
 }
 
 void box3d_recovery_contacts(b3ShapeId p_query, b3Transform p_query_transform,
 		b3ShapeId p_target, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts) {
-	geometry_contacts(Geometry(p_query), p_query_transform, p_target, p_margin, r_contacts, false);
+	geometry_contacts(Geometry(p_query), p_query_transform, p_target, p_margin, r_contacts, false, UINT32_MAX);
 }
