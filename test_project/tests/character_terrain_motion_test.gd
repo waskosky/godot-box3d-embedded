@@ -85,6 +85,8 @@ func _layered_mesh_sweep(character: CharacterBody3D) -> void:
 		for height: float in ([0.5, 0.0] if high_first else [0.0, 0.5]):
 			faces.append_array(PackedVector3Array([Vector3(-3, height, -3),
 				Vector3(3, height, -3), Vector3(0, height, 3)]))
+		# Inside the long sweep's enclosing box, but well off the capsule path.
+		faces.append_array(PackedVector3Array([Vector3(14, 2, -4), Vector3(16, 2, -4), Vector3(15, 2, -2)]))
 		mesh.set_faces(faces)
 		var target := StaticBody3D.new()
 		target.position.x = 80.0
@@ -115,6 +117,11 @@ func _layered_mesh_sweep(character: CharacterBody3D) -> void:
 				or not PhysicsServer3D.body_test_motion(character.get_rid(), q)
 				or absf(result.get_travel().x - 1.0) > 0.01 or result.get_collision_normal().y < 0.99):
 			_fail("long diagonal sweep must keep the first hit on the upper shelf")
+		q.from.origin = Vector3(106, 3.4, -26)
+		q.motion = Vector3(-32, -2.5, 32)
+		if (not PhysicsServer3D.body_test_motion(character.get_rid(), q, result)
+				or absf(result.get_travel().x + 25.6) > 0.03 or absf(result.get_collision_point().y - 0.5) > 0.002):
+			_fail("late diagonal sweep must reach the shelf despite off-path geometry")
 		target.queue_free()
 		await process_frame
 		await physics_frame

@@ -254,6 +254,22 @@ struct NearTriangleContext {
 	bool has_plane = false;
 	b3Vec3 plane_normal{};
 	b3Vec3 plane_point{};
+	bool check_path = false;
+	b3Vec3 box_center{};
+	b3Vec3 box_extent{};
+
+	// The swept box projects to a fixed interval on each axis perpendicular
+	// to motion. Reject only triangles whose entire AABB misses such an interval.
+	bool off_path(b3Vec3 a, b3Vec3 b, b3Vec3 c) const {
+		const b3AABB triangle{b3Min(a, b3Min(b, c)), b3Max(a, b3Max(b, c))};
+		const b3Vec3 offset = b3Sub(b3AABB_Center(triangle), box_center);
+		const b3Vec3 reach = b3Add(b3AABB_Extents(triangle), box_extent);
+		const b3Vec3 d = b3Abs(b3Cross(offset, motion));
+		const b3Vec3 v = b3Abs(motion);
+		return d.x > reach.y * v.z + reach.z * v.y ||
+				d.y > reach.z * v.x + reach.x * v.z ||
+				d.z > reach.x * v.y + reach.y * v.x;
+	}
 
 	bool behind_plane(b3Vec3 p_vertex) const {
 		return b3Dot(plane_normal, b3Sub(p_vertex, plane_point)) <= 0.0f;
@@ -270,6 +286,9 @@ bool near_triangle(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_index, void* p_cont
 		return true;
 	}
 	if (ctx.has_plane && ctx.behind_plane(p_a) && ctx.behind_plane(p_b) && ctx.behind_plane(p_c)) {
+		return true;
+	}
+	if (ctx.check_path && ctx.off_path(p_a, p_b, p_c)) {
 		return true;
 	}
 	const b3Vec3 triangle[] = {p_a, p_b, p_c};
@@ -419,6 +438,25 @@ void geometry_contacts(const Geometry& query, b3Transform p_query_transform,
 	}
 }
 
+// Until the expanded moving bounds reach the target on every axis, no
+// triangle can participate. This skips the empty start of long oblique casts.
+float sweep_entry(b3AABB p_box, b3AABB p_target, b3Vec3 p_sweep) {
+	const b3Vec3 to_min = b3Sub(p_target.lowerBound, p_box.upperBound);
+	const b3Vec3 to_max = b3Sub(p_target.upperBound, p_box.lowerBound);
+	auto entry = [](float lo, float hi, float delta) {
+		if (delta > 0.0f && lo > 0.0f) {
+			return lo / delta;
+		}
+		if (delta < 0.0f && hi < 0.0f) {
+			return hi / delta;
+		}
+		return 0.0f;
+	};
+	const float start = b3MaxFloat(entry(to_min.x, to_max.x, p_sweep.x),
+			b3MaxFloat(entry(to_min.y, to_max.y, p_sweep.y), entry(to_min.z, to_max.z, p_sweep.z)));
+	return b3ClampFloat(start - 4.0f * FLT_EPSILON, 0.0f, 1.0f);
+}
+
 float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform p_query_transform, b3Vec3 p_motion,
 		b3ShapeId p_target, float p_margin, Box3DRecoveryContact* r_contact, int p_triangle, Box3DCastTies* r_ties = nullptr) {
 	const Geometry target(p_target);
@@ -451,8 +489,25 @@ float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform
 			lower = b3Min(lower, point);
 			upper = b3Max(upper, point);
 		}
-		lower = b3Min(lower, b3Add(lower, sweep));
-		upper = b3Max(upper, b3Add(upper, sweep));
+		const b3HeightFieldData* field = target.type == b3_heightShape ? b3Shape_GetHeightField(p_target) : nullptr;
+		const b3AABB target_bounds = field ? field->aabb : b3ComputeMeshAABB(mesh.data, b3Transform_identity, mesh.scale);
+		// Round outwards for the new rejection tests only. In particular a
+		// long diagonal can nearly cancel both products of a cross component.
+		const b3Vec3 scale = b3Add(b3Abs(sweep), b3Max(b3Abs(lower), b3Abs(upper)));
+		const b3Vec3 guard = b3MulSV(8.0f * FLT_EPSILON, scale);
+		const b3AABB box = b3AABB_Inflate({b3Sub(lower, guard), b3Add(upper, guard)},
+				query_proxy.radius + MARGIN_ENTRY_FACTOR * p_margin + CONTACT_EPSILON);
+		const float start = sweep_entry(box, target_bounds, sweep);
+		const b3Vec3 span = b3Abs(b3MulSV(1.0f - start, sweep));
+		const b3Vec3 width = b3Sub(box.upperBound, box.lowerBound);
+		// Short or axial paths already have a tight query box.
+		if ((span.x > width.x) + (span.y > width.y) + (span.z > width.z) >= 2) {
+			ctx.check_path = true;
+			ctx.box_center = b3MulAdd(b3AABB_Center(box), start, sweep);
+			ctx.box_extent = b3AABB_Extents(box);
+		}
+		lower = b3Min(b3MulAdd(lower, start, sweep), b3Add(lower, sweep));
+		upper = b3Max(b3MulAdd(upper, start, sweep), b3Add(upper, sweep));
 		const float radius = query_proxy.radius + (limit >= 0.0f ? MARGIN_ENTRY_FACTOR * p_margin + CONTACT_EPSILON : p_margin);
 		const b3Vec3 inflation{radius, radius, radius};
 		const b3AABB bounds{b3Sub(lower, inflation), b3Add(upper, inflation)};
@@ -460,7 +515,7 @@ float cast_geometry(b3ShapeProxy query_proxy, const Geometry& query, b3Transform
 			b3QueryMesh(&mesh, bounds, near_triangle, &ctx);
 			consider_hit(ctx.seed, best, r_ties); // The verified triangle may lie on a rounded boundary.
 		} else {
-			b3QueryHeightField(b3Shape_GetHeightField(p_target), bounds, near_triangle, &ctx);
+			b3QueryHeightField(field, bounds, near_triangle, &ctx);
 		}
 	} else if (target.proxy().count > 0) {
 		advance_to_contact(target.proxy(), query_proxy, query_to_target, motion, p_margin, best, nullptr, target.hull, query.hull);
