@@ -319,6 +319,7 @@ void Box3DSpace3D::unregister_area(Box3DAreaImpl3D* p_area) {
 	}
 
 	_remove_object_from_overlaps(p_area);
+	pending_monitor_replays.erase(p_area->get_rid());
 	p_area->clear_overlaps();
 }
 
@@ -333,9 +334,21 @@ void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
 	}
 }
 
-void Box3DSpace3D::replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area) {
-	// Overrides can retain physical body overlaps while monitoring is off.
-	// Installing a callback must report those existing pairs, not wait for motion.
+void Box3DSpace3D::queue_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area) {
+	if (p_area->get_overlaps().is_empty()) {
+		return; // All future pairs will already have a native begin event.
+	}
+	// Overrides and rapid rearming can retain pairs from an old subscription.
+	// The current mask and poses can still change before the next sensor pass.
+	MonitorReplay& pending = pending_monitor_replays[p_area->get_rid()];
+	if (p_other_is_area) {
+		pending.areas = true;
+	} else {
+		pending.bodies = true;
+	}
+}
+
+void Box3DSpace3D::_replay_area_monitoring(Box3DAreaImpl3D* p_area, MonitorReplay p_initial) {
 	for (int32_t i = 0; i < p_area->get_shape_count(); ++i) {
 		if (!p_area->has_shape_id(i)) {
 			continue;
@@ -346,8 +359,7 @@ void Box3DSpace3D::replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_
 				continue; // This area may also be a visitor to a different sensor.
 			}
 			const SensorPair& pair = sensor_pairs[*link->key];
-			const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(b3LoadShapeId(link->key->visitor))));
-			if (pair.other_is_area == p_other_is_area && p_area->can_detect(other)) {
+			if (p_initial.includes(pair.other_is_area)) {
 				_queue_area_event(*p_area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 			}
 		}
@@ -830,12 +842,33 @@ void Box3DSpace3D::_pull_sensor_events() {
 		const SensorPairKey key{b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)};
 		_remove_sensor_pair(key);
 	}
+
+	if (pending_monitor_replays.is_empty()) {
+		return;
+	}
+	// Publish one initial set from the final pairs, not the old subscription's
+	// deltas. Only queue descriptors here; scripts still run in flush_queries.
+	for (KeyValue<RID, MonitorReplay>& entry : pending_monitor_replays) {
+		auto* area = Box3DPhysicsServer3D::get_singleton()->get_area(entry.key);
+		if (area != nullptr && area->get_space() == this) {
+			const MonitorReplay initial = entry.value;
+			entry.value = {};
+			_replay_area_monitoring(area, initial);
+		}
+	}
+	pending_monitor_replays.clear();
 }
 
 void Box3DSpace3D::_queue_area_event(
 		const Box3DAreaImpl3D& p_area,
 		const SensorPair& p_pair,
 		PhysicsServer3D::AreaBodyStatus p_status) {
+	if (!pending_monitor_replays.is_empty()) {
+		const MonitorReplay* pending = pending_monitor_replays.getptr(p_area.get_rid());
+		if (pending != nullptr && pending->includes(p_pair.other_is_area)) {
+			return;
+		}
+	}
 	const Callable& callback =
 			p_pair.other_is_area ? p_area.get_area_monitor_callback() : p_area.get_body_monitor_callback();
 	if (!callback.is_valid()) {

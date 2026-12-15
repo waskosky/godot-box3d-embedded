@@ -122,7 +122,7 @@ void Box3DAreaImpl3D::set_body_monitor_callback(const Callable& p_callback) {
 	++body_monitor_generation;
 	_update_sensor_events();
 	if (get_space() != nullptr && body_monitoring) {
-		get_space()->replay_area_monitoring(this, false);
+		get_space()->queue_area_monitoring(this, false);
 	}
 }
 
@@ -135,7 +135,7 @@ void Box3DAreaImpl3D::set_area_monitor_callback(const Callable& p_callback) {
 	++area_monitor_generation;
 	_update_sensor_events();
 	if (get_space() != nullptr && area_monitoring) {
-		get_space()->replay_area_monitoring(this, true);
+		get_space()->queue_area_monitoring(this, true);
 	}
 }
 

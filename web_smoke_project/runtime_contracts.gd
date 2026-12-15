@@ -238,7 +238,10 @@ func _area_detection_contract() -> void:
 	body.linear_velocity = Vector3.ZERO
 	area.monitoring = false
 	for tick in 2: await get_tree().physics_frame
+	# The gravity field retains both pairs. Rearm before restoring the mask.
+	area.collision_mask = 0
 	area.monitoring = true
+	area.collision_mask = 4096
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and area.overlaps_body(body) and enters.size() == 4
 	# Turning monitoring off emits Node-level cleanup signals; measure only the

@@ -84,7 +84,7 @@ public:
 
 	void unregister_area(Box3DAreaImpl3D* p_area);
 	void update_area_override_membership(Box3DAreaImpl3D* p_area);
-	void replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
+	void queue_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
 
 	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
 	void remove_hinge_motor_impulse(b3JointId p_joint);
@@ -187,6 +187,13 @@ private:
 
 	void _pull_sensor_events();
 
+	struct MonitorReplay {
+		bool bodies = false;
+		bool areas = false;
+		bool includes(bool p_other_is_area) const { return p_other_is_area ? areas : bodies; }
+	};
+	void _replay_area_monitoring(Box3DAreaImpl3D* p_area, MonitorReplay p_initial);
+
 	void _queue_area_event(
 			const Box3DAreaImpl3D& p_area,
 			const SensorPair& p_pair,
@@ -225,6 +232,7 @@ private:
 	bool hinge_motor_limits_dirty = false;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
+	HashMap<RID, MonitorReplay> pending_monitor_replays;
 	LocalVector<PendingAreaEvent> pending_area_events;
 
 	float last_step = 0.0f;
