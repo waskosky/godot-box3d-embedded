@@ -134,6 +134,11 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The [sleeping support follow-up](physics-readiness.md#sleeping-supports-and-repeated-commands)
+separates ineffective transient loads from repeated rotations. The contact
+timings depend on downstream report caching. No upstream applicability review
+or extraction while paused.
+
 The downstream [animated platform corrections](physics-readiness.md#animated-platform-targets-and-stops)
 cover independent velocity stops and bounded pose completion. The zero-write
 savings depend on the downstream sleeping-report cache. Applicability to

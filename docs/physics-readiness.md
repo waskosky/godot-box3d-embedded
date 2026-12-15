@@ -119,6 +119,34 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Sleeping supports and repeated commands
+
+[Matching builds](web-preview.md#sleeping-supports-and-repeated-commands).
+The [platform regression](../test_project/tests/kinematic_platform_test.gd)
+checks a completed 45° target and a new 0.000002 radian turn. Only a repeat
+of the completed command can ignore residual integration error. Direct poses
+also accept the exact basis reconstructed through Box3D's quaternion.
+The [contact regression](../test_project/tests/contact_report_cache_test.gd)
+checks that ineffective transient loads leave a kinematic support and its
+rider asleep. Genuine motion still releases the old rider.
+
+Integration 817d2a7 → d6a96c0, same native pin. Median whole-tick time,
+Godot 4.7 Release on shared Intel macOS, headless fixed 60 Hz, one requested
+worker. Each range spans two runs with opposite phase orders, 100 samples
+per phase. One write per tick to a single support:
+
+| Sleeping boxes | Command | Before | After |
+| --- | --- | ---: | ---: |
+| 4,096 reporting four contacts each | Repeat 45° kinematic pose | 4.154–4.195 ms | 0.019–0.020 ms |
+| Same | Repeat 45° static pose | 4.750–4.926 ms | 0.020 ms |
+| 256 with reporting off | Zero central force on kinematic floor | 0.442–0.449 ms | 0.016–0.017 ms |
+| Same | Central impulse on kinematic floor | 0.451–0.452 ms | 0.016 ms |
+
+Idle controls on the updated build measured 0.015–0.018 ms. In a separate
+check, repeating a turn after settling woke 256 of 256 riders before and
+none after. These cases isolate avoidable wake and contact refresh work,
+not general solver throughput or Web performance.
+
 ## Animated platform targets and stops
 
 [Matching builds](web-preview.md#animated-platform-targets-and-stops) ·

@@ -12,6 +12,43 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Sleeping supports and repeated commands
+
+[Behavior and native timings](physics-readiness.md#sleeping-supports-and-repeated-commands).
+Development snapshots, not releases. The combined scene repeats a settled
+quarter turn and checks that a force and impulse on a kinematic floor leave
+its rider asleep until the floor moves.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` f633a37](https://github.com/waskosky/godot-box3d-embedded/commit/f633a37b3275a93a2e27111a3f2d6f40ff3ec2a7) / `76a45f1` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578282129) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578281924) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578295938) |
+| [`integration/next` d6a96c0](https://github.com/waskosky/godot-box3d-embedded/commit/d6a96c07fcdfab62d361f5a1629fea111f31694a) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578282688) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578282640) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49578295639) |
+
+On Intel macOS with Godot 4.7, eight focused checks passed on main and
+nine on integration (including backend activation). Both passed all 31
+non-render checks in the combined scene. Linux and Windows 4.7, minimum
+version 4.3 and UBSan each passed 69 tests on main and 70 on integration,
+plus 806/806 native CCD checks per job. The hosted macOS builds and ASan
+runs were queued at this checkpoint; see the linked jobs for updates.
+
+On both branches, ordinary Release passed 32/32 in Chromium 159.0.8154.6.
+Fresh static worker-main Debug and Release each passed 32/32 in the same
+Chromium and Firefox 159.0 (Playwright 1.65.2, software GL), with no browser
+errors. In both browsers, integration Release went from 445 nodes back to
+7 nodes and 4 resources after each of six workload cycles. Object counts
+held at 1,339 after cleanup (1,334 initially). These counts do not measure
+Wasm memory or physical-device performance.
+
+Verified each source commit, native pin, lockfile, five ordinary payloads,
+six static payloads, nine host inputs and three smoke scripts. Exported
+Wasm hashes matched the templates. The linked static runs include build
+and export receipts alongside browser reports.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `679889347881151d160778e6e27776bd3b6eb946ae438de6da0c208b9ce1a0fa` | `29dbd7d64ccbfee255233d56e8f1be564c00103a385268ec2837476d54c0b7d5` |
+| `integration/next` | `a7ac406d286d180a2649767db4fe177aecd4bf7abab9f410cf4bfc9df296aa2a` | `5c9fc153a08f7b63c2eca83caee9e1a32c3f189d4917b0687a2eb0ca0f6faf8c` |
+
 ## Animated platform targets and stops
 
 [Behavior and native timings](physics-readiness.md#animated-platform-targets-and-stops).
