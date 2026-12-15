@@ -90,6 +90,7 @@ func _run() -> void:
 		_fail("motion collisions did not report angular platform velocity")
 	await _check_repeated_targets(platform)
 	field.free()
+	await _check_velocity_takeover(platform)
 	if failures == 0:
 		print("RESULT: PASS - animated kinematic targets move once, carry grounded characters and stop without drift")
 	quit(1 if failures else 0)
@@ -121,6 +122,36 @@ func _check_repeated_targets(platform: MovingPlatform) -> void:
 	var reached: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
 	if reached.origin.distance_to(target.origin) > 0.001:
 		_fail("a repeated pending target must still apply once: %s vs %s" % [reached.origin, target.origin])
+
+
+func _check_velocity_takeover(platform: MovingPlatform) -> void:
+	var rid := platform.get_rid()
+	var start := platform.transform
+	# A redundant angular write used to cancel the scheduled linear stop.
+	platform.transform = start.translated(Vector3(0.1, 0, 0))
+	await physics_frame
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	for tick in 3: await physics_frame
+	if platform.position.distance_to(start.origin + Vector3(0.1, 0, 0)) > 0.001:
+		_fail("an angular write left a target-driven translation running")
+
+	var turn := Basis(Vector3.UP, 0.05) * platform.basis
+	platform.transform = Transform3D(turn, platform.position)
+	await physics_frame
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT)
+	for tick in 3: await physics_frame
+	var linear: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+	if platform.basis.x.distance_to(turn.x) > 0.0001 or not linear.is_equal_approx(Vector3.RIGHT):
+		_fail("target rotation must stop without clearing an explicit linear velocity")
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+
+	# Even an unchanged velocity command must supersede a not-yet-applied pose.
+	start = platform.transform
+	platform.transform = start.translated(Vector3.RIGHT)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+	for tick in 2: await physics_frame
+	if not platform.transform.is_equal_approx(start):
+		_fail("an explicit zero failed to cancel a pending target")
 
 
 func _fail(message: String) -> void:

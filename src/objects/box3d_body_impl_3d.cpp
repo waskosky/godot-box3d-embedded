@@ -61,7 +61,7 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(cached_linear_velocity));
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(cached_angular_velocity));
 	}
-	if (target_driven || applied_force != Vector3() || applied_torque != Vector3()) {
+	if (_has_target_work() || applied_force != Vector3() || applied_torque != Vector3()) {
 		_queue_pre_step();
 	}
 	for (Box3DJointImpl3D* joint : joints) {
@@ -146,7 +146,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		cached_angular_velocity = Vector3();
 	}
 	kinematic_target_pending = false;
-	target_driven = false;
+	stop_target_linear = stop_target_angular = false;
 	kinematic_transform_initialized = false;
 	if (has_body_id()) {
 		b3Body_SetType(body_id, to_box3d_body_type(mode));
@@ -179,14 +179,13 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 		// their state-sync callback. Multiple writes keep the last target.
 		kinematic_target = p_transform;
 		kinematic_target_pending = true;
-		target_driven = true;
 		_queue_pre_step();
 		return;
 	}
 	// Characters publish collision-tested transforms directly. Deferring those
 	// writes would hide even explicitly synchronized movement from other queries.
 	kinematic_target_pending = false;
-	target_driven = false;
+	stop_target_linear = stop_target_angular = false;
 
 	// A direct pose write moves the proxies but does not wake the native island.
 	// Compare native poses so rotation round-off alone cannot wake a sleeper.
@@ -458,13 +457,18 @@ void Box3DBodyImpl3D::set_linear_velocity(const Vector3& p_velocity) {
 		}
 		return;
 	}
-	target_driven = false;
+	stop_target_linear = false;
 	kinematic_target_pending = false;
 	cached_linear_velocity = p_velocity;
 	if (p_velocity != Vector3()) {
 		cached_sleeping = false;
 	}
 	if (has_body_id()) {
+		// Even an unchanged command above supersedes a pending pose. Only a
+		// change to the live velocity can invalidate sleeping contact reports.
+		if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && get_linear_velocity() == cached_linear_velocity) {
+			return;
+		}
 		b3Body_SetLinearVelocity(body_id, godot_to_b3(p_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
@@ -490,13 +494,16 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 		}
 		return;
 	}
-	target_driven = false;
+	stop_target_angular = false;
 	kinematic_target_pending = false;
 	cached_angular_velocity = p_velocity;
 	if (p_velocity != Vector3()) {
 		cached_sleeping = false;
 	}
 	if (has_body_id()) {
+		if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && get_angular_velocity() == cached_angular_velocity) {
+			return;
+		}
 		b3Body_SetAngularVelocity(body_id, godot_to_b3(p_velocity));
 	}
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && has_body_id()) {
@@ -890,24 +897,28 @@ void Box3DBodyImpl3D::_apply_forces() {
 }
 
 bool Box3DBodyImpl3D::pre_step() {
-	bool stop_next_tick = false;
-	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && target_driven) {
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && _has_target_work()) {
 		// Invalidate on the actual velocity update, including the stop tick.
 		get_space()->invalidate_body_contact_reports(this);
 		if (kinematic_target_pending && get_space()->get_last_step() > 0.0f) {
-			stop_next_tick = true;
+			stop_target_linear = stop_target_angular = true;
 			// Animated targets must not inherit the mover API's sleep dead zone.
 			b3Body_SetSleepThreshold(body_id, 0.0f);
 			b3Body_SetTargetTransform(body_id, godot_to_b3_transform(kinematic_target), get_space()->get_last_step(), true);
 			b3Body_SetSleepThreshold(body_id, (float)sleep_threshold);
 		} else {
-			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
-			b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
+			if (stop_target_linear) {
+				b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
+			}
+			if (stop_target_angular) {
+				b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
+			}
+			stop_target_linear = stop_target_angular = false;
 		}
 		kinematic_target_pending = false;
 	}
 	_apply_forces();
 	applied_force = Vector3();
 	applied_torque = Vector3();
-	return stop_next_tick;
+	return _has_target_work();
 }

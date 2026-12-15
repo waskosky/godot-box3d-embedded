@@ -247,7 +247,10 @@ private:
 	BodyMode mode = PhysicsServer3D::BODY_MODE_RIGID;
 	Transform3D kinematic_target;
 	bool kinematic_target_pending = false;
-	bool target_driven = false;
+	// A velocity command can take over one component before the target's stop tick.
+	bool stop_target_linear = false;
+	bool stop_target_angular = false;
+	bool _has_target_work() const { return kinematic_target_pending || stop_target_linear || stop_target_angular; }
 	bool kinematic_transform_initialized = false;
 
 	real_t collision_priority = 1.0;
