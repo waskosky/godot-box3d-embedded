@@ -10,8 +10,12 @@ details the merge and compatibility changes. All nineteen native CI jobs passed
 unchanged Windows sanitizer retry after an initial time limit. The source was
 then promoted to native `main`; subsequent note updates do not change that runtime.
 
-This adapter deliberately remains on the pre-migration native API. The advancing
-pin [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
+This adapter deliberately remains on the pre-migration native API. The
+[live geometry pin](https://github.com/waskosky/box3d/commit/76a45f1947e536d669ef1291895cb4be0b1253e2)
+refreshes cached shape centers for CCD and wind after in-place edits.
+The newer integration API already does this. See the
+[overlap checks](physics-readiness.md#continuous-area-overlaps-during-shape-edits).
+The previous pin [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
 adds contact rediscovery after joint removal and one-pass filter edits on top of
 the one-pass material edits in
 [`ac80caf`](https://github.com/waskosky/box3d/commit/ac80caf9cb4f31515ad052698c826c43b0cb7fbe)

@@ -12,6 +12,51 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Continuous area overlaps during shape edits
+
+[Behavior and native timings](physics-readiness.md#continuous-area-overlaps-during-shape-edits).
+Development snapshots, not releases. The combined scene moves a local
+area shape twice, checking the original pairs and the resulting upward
+velocity, not just the reported gravity. Main's compatible native pin
+[refreshes shape centers](https://github.com/waskosky/box3d/commit/76a45f1947e536d669ef1291895cb4be0b1253e2)
+on geometry edits. Integration already had that fix.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` ad825b6](https://github.com/waskosky/godot-box3d-embedded/commit/ad825b62c2c23c01b58a3fbd4f11ebc8feb25585) / `76a45f1` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508264515) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508264457) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508266852) |
+| [`integration/next` 54591c5](https://github.com/waskosky/godot-box3d-embedded/commit/54591c5336b2744af188516de5f396beda709348) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508264656) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508264566) | [Both browsers and workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49508266664) |
+
+On Intel macOS with Godot 4.7, both branches passed 12 focused tests
+including backend activation and all 31 non-render smoke checks. On the
+compatible pin, the native shape tests (including an off-center sphere
+under wind) and all 806 native CCD controls passed.
+Hosted Linux, Windows, Godot 4.3 compatibility and UBSan each passed
+69 tests on main and 70 on integration, plus 806/806 native CCD controls
+per job. Both sanitizer builds passed. A separate Intel macOS main build passed
+five selected checks and a convex replacement/recreation probe under
+AddressSanitizer (native engine and adapter instrumented, leak checks off).
+GitHub could not assign hosted macOS runners for main's universal build
+or either branch's ASan job, including one retry. These jobs never ran.
+Integration's universal macOS job was still running at this checkpoint.
+
+Ordinary Release passed 32/32 in Chromium 159.0.8154.6. Fresh static
+worker-main Debug and Release each passed 32/32 in that Chromium and
+Firefox 159.0 (Playwright 1.65.2, software GL for static). No browser errors.
+In both browsers, the integration Release workload returned from 445 to 7
+nodes with 4 resources on each of six cycles. Objects stayed at 1,339 after
+the first cleanup (1,334 initially). This is not a Wasm memory measurement
+or physical-device validation.
+
+Verified each branch's source commit, native pin, lockfile, five ordinary
+payloads, six static payloads, nine host inputs and three smoke scripts.
+Each exported Wasm matched its template, without a side module. The linked
+static runs include the build and export receipts with the browser results.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `523ae7e1f3ec2786f791a3eb46f2bd422199018e3d2dce3a795d642fc9fce3b0` | `ff09d13d7377d45fc5206215037d45ee8eaf8e39bdbba3542f24c2bf6d0d5f98` |
+| `integration/next` | `86021ba90a8f4462abfab505d1f129dec86addfb9ac483596e5ecd071f6d4a09` | `bfe96a5e0fa4113bb806f10b77086d48fec26a373f0da562f10c6d29915d70b6` |
+
 ## Sleeping contacts and live fixture edits
 
 [Behavior, controls and native timings](physics-readiness.md#sleeping-contacts-and-live-fixture-edits).
