@@ -10,7 +10,7 @@ from verify_port import parse_lock
 TEMPLATE_PINS = (
     "GODOT_ENGINE_REPOSITORY", "GODOT_ENGINE_REF", "GODOT_ENGINE_LABEL",
     "EMSDK_REPOSITORY", "EMSDK_REF", "EMSDK_LABEL", "EMSCRIPTEN_VERSION",
-    "SCONS_VERSION",
+    "SCONS_VERSION", "ZSTANDARD_VERSION",
 )
 TEMPLATE_SCRIPTS = (
     "scripts/build_web_templates.sh", "scripts/setup_web_toolchain.sh",
