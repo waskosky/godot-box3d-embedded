@@ -67,7 +67,6 @@ public:
 	void remove_contact_refresh(Box3DBodyImpl3D* p_body);
 	void invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors = false);
 	void invalidate_joint_contact_reports(Box3DBodyImpl3D* p_a, Box3DBodyImpl3D* p_b);
-	void invalidate_contact_reports_if_paired(b3BodyId p_body);
 	// Conservative external-mutation epoch; no per-contact reverse graph is needed.
 	void invalidate_contact_reports() { ++contact_report_revision; }
 	uint64_t get_contact_report_revision() const { return contact_report_revision; }
@@ -83,8 +82,8 @@ public:
 	void register_area(Box3DAreaImpl3D* p_area);
 
 	void unregister_area(Box3DAreaImpl3D* p_area);
-	void update_area_override_membership(Box3DAreaImpl3D* p_area);
-	void replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
+	void update_area_overrides(Box3DAreaImpl3D* p_area, bool p_membership_or_priority_changed);
+	void queue_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
 
 	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
 	void remove_hinge_motor_impulse(b3JointId p_joint);
@@ -187,6 +186,13 @@ private:
 
 	void _pull_sensor_events();
 
+	struct MonitorReplay {
+		bool bodies = false;
+		bool areas = false;
+		bool includes(bool p_other_is_area) const { return p_other_is_area ? areas : bodies; }
+	};
+	void _replay_area_monitoring(Box3DAreaImpl3D* p_area, MonitorReplay p_initial);
+
 	void _queue_area_event(
 			const Box3DAreaImpl3D& p_area,
 			const SensorPair& p_pair,
@@ -225,6 +231,7 @@ private:
 	bool hinge_motor_limits_dirty = false;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
+	HashMap<RID, MonitorReplay> pending_monitor_replays;
 	LocalVector<PendingAreaEvent> pending_area_events;
 
 	float last_step = 0.0f;

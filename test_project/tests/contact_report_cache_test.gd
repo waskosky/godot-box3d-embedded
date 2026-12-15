@@ -129,6 +129,18 @@ func _run() -> void:
 	await _ticks(20)
 	body.sleeping = true
 	await _ticks()
+	# A changing support can itself report. Refresh both ends on a mode
+	# change, but only the survivor if the support is then freed.
+	var support := floor_body.get_rid()
+	PhysicsServer3D.body_set_max_contacts_reported(support, 1)
+	PhysicsServer3D.body_set_mode(support, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	await _ticks()
+	var support_state := PhysicsServer3D.body_get_direct_state(support)
+	_check(state.get_contact_count() > 0 and state.get_contact_collider(0) == support
+			and support_state.get_contact_count() == 1 and support_state.get_contact_collider(0) == body.get_rid(),
+			"changing support mode refreshes both reporting endpoints")
+	body.sleeping = true
+	await _ticks()
 	floor_body.free()
 	await _ticks()
 	_check(state.get_contact_count() == 0, "freeing a collider cannot leave a stale RID in a sleeping report")

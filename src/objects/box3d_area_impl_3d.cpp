@@ -45,36 +45,47 @@ Variant Box3DAreaImpl3D::get_param(PhysicsServer3D::AreaParameter p_param) const
 }
 
 void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Variant& p_value) {
-	if (get_param(p_param) == p_value) {
-		return;
-	}
+	// Compare after conversion: a double such as 9.81 differs from its stored
+	// float even when a repeat command cannot change the actual field.
+	const auto assign = [](auto& r_field, auto p_next) {
+		if (r_field == p_next) {
+			return false;
+		}
+		r_field = p_next;
+		return true;
+	};
+	const bool had_override = has_space_override();
+	const bool gravity_enabled = gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED;
+	bool refresh = false;
 	switch (p_param) {
 		case PhysicsServer3D::AREA_PARAM_GRAVITY_OVERRIDE_MODE:
-			_set_override_mode(gravity_mode, (OverrideMode)(int)p_value);
+			refresh = assign(gravity_mode, (OverrideMode)(int)p_value);
 			break;
 		case PhysicsServer3D::AREA_PARAM_GRAVITY:
-			gravity = p_value;
+			refresh = assign(gravity, (float)p_value) && gravity_enabled && !point_gravity;
 			break;
 		case PhysicsServer3D::AREA_PARAM_GRAVITY_VECTOR:
-			gravity_vector = p_value;
+			refresh = assign(gravity_vector, (Vector3)p_value) && gravity_enabled && !point_gravity;
 			break;
 		case PhysicsServer3D::AREA_PARAM_GRAVITY_IS_POINT:
-			point_gravity = p_value;
+			refresh = assign(point_gravity, (bool)p_value) && gravity_enabled;
 			break;
 		case PhysicsServer3D::AREA_PARAM_GRAVITY_POINT_UNIT_DISTANCE:
+			// Like the area transform, point parameters are read live for each
+			// awake occupant. They never change the cached override membership.
 			point_gravity_distance = p_value;
-			break;
+			return;
 		case PhysicsServer3D::AREA_PARAM_LINEAR_DAMP_OVERRIDE_MODE:
-			_set_override_mode(linear_damp_mode, (OverrideMode)(int)p_value);
+			refresh = assign(linear_damp_mode, (OverrideMode)(int)p_value);
 			break;
 		case PhysicsServer3D::AREA_PARAM_LINEAR_DAMP:
-			linear_damp = p_value;
+			refresh = assign(linear_damp, (float)p_value) && linear_damp_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED;
 			break;
 		case PhysicsServer3D::AREA_PARAM_ANGULAR_DAMP_OVERRIDE_MODE:
-			_set_override_mode(angular_damp_mode, (OverrideMode)(int)p_value);
+			refresh = assign(angular_damp_mode, (OverrideMode)(int)p_value);
 			break;
 		case PhysicsServer3D::AREA_PARAM_ANGULAR_DAMP:
-			angular_damp = p_value;
+			refresh = assign(angular_damp, (float)p_value) && angular_damp_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED;
 			break;
 		case PhysicsServer3D::AREA_PARAM_PRIORITY:
 			set_priority(p_value);
@@ -82,10 +93,14 @@ void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Va
 		default:
 			return;
 	}
-	_update_sensor_events();
-	if (get_space() != nullptr) {
-		get_space()->update_area_override_membership(this);
+	if (!refresh || get_space() == nullptr) {
+		return;
 	}
+	const bool membership_changed = had_override != has_space_override();
+	if (membership_changed) {
+		_update_sensor_events();
+	}
+	get_space()->update_area_overrides(this, membership_changed);
 }
 
 bool Box3DAreaImpl3D::_sensor_events_enabled() const {
@@ -122,7 +137,7 @@ void Box3DAreaImpl3D::set_body_monitor_callback(const Callable& p_callback) {
 	++body_monitor_generation;
 	_update_sensor_events();
 	if (get_space() != nullptr && body_monitoring) {
-		get_space()->replay_area_monitoring(this, false);
+		get_space()->queue_area_monitoring(this, false);
 	}
 }
 
@@ -135,7 +150,7 @@ void Box3DAreaImpl3D::set_area_monitor_callback(const Callable& p_callback) {
 	++area_monitor_generation;
 	_update_sensor_events();
 	if (get_space() != nullptr && area_monitoring) {
-		get_space()->replay_area_monitoring(this, true);
+		get_space()->queue_area_monitoring(this, true);
 	}
 }
 
@@ -152,19 +167,6 @@ void Box3DAreaImpl3D::set_space(Box3DSpace3D* p_space) {
 	Box3DShapedObjectImpl3D::set_space(p_space);
 }
 
-void Box3DAreaImpl3D::set_transform(const Transform3D& p_transform) {
-	const bool update_occupants = point_gravity && get_space() != nullptr;
-	if (update_occupants && _matches_transform(get_transform(), p_transform)) {
-		// The shared setter already skips the native pose write. Skip dirtying
-		// every occupant too when a transform notification carries the same pose.
-		return;
-	}
-	Box3DShapedObjectImpl3D::set_transform(p_transform);
-	if (update_occupants) {
-		get_space()->update_area_override_membership(this);
-	}
-}
-
 bool Box3DAreaImpl3D::has_space_override() const {
 	return gravity_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED ||
 			linear_damp_mode != PhysicsServer3D::AREA_SPACE_OVERRIDE_DISABLED ||
@@ -175,13 +177,9 @@ void Box3DAreaImpl3D::set_priority(float p_priority) {
 	if (priority != p_priority) {
 		priority = p_priority;
 		if (get_space() != nullptr && has_space_override()) {
-			get_space()->update_area_override_membership(this);
+			get_space()->update_area_overrides(this, true);
 		}
 	}
-}
-
-void Box3DAreaImpl3D::_set_override_mode(OverrideMode& r_mode, OverrideMode p_mode) {
-	r_mode = p_mode;
 }
 
 Vector3 Box3DAreaImpl3D::compute_gravity(const Vector3& p_position) const {

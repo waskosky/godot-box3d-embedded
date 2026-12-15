@@ -13,6 +13,8 @@ func _run() -> void:
 	await _monitorable()
 	await _monitoring_enable(false)
 	await _monitoring_enable(true)
+	await _rearm(false)
+	await _rearm(true)
 	await _shape_notifications(false)
 	await _shape_notifications(true)
 	await _unused_queryable_area()
@@ -140,6 +142,41 @@ func _monitoring_enable(with_override: bool) -> void:
 	_check(events.size() == 3, "rapid subscription replacement invalidates older queued notifications")
 	body.free()
 	area.free()
+	await _ticks(2)
+
+
+func _rearm(other_is_area: bool) -> void:
+	var area := _area()
+	var visitor: CollisionObject3D = _area() if other_is_area else _body()
+	var events: Array = []
+	var enter := func(_node): events.append("enter")
+	var exit := func(_node): events.append("exit")
+	if other_is_area:
+		area.area_entered.connect(enter)
+		area.area_exited.connect(exit)
+	else:
+		area.body_entered.connect(enter)
+		area.body_exited.connect(exit)
+	await _ticks()
+	_check(events == ["enter"], "initial trigger overlap")
+	area.monitoring = false
+	events.clear()
+	area.collision_mask = 0
+	area.monitoring = true
+	area.collision_mask = 1
+	await _ticks()
+	_check(events == ["enter"], "rearm uses the mask at the next step (area=%s)" % other_is_area)
+	area.monitoring = false
+	events.clear()
+	visitor.position.x = 100
+	area.monitoring = true
+	await _ticks()
+	_check(events.is_empty(), "rearm does not replay a departed visitor (area=%s)" % other_is_area)
+	visitor.position.x = 0
+	await _ticks()
+	_check(events == ["enter"], "a real return still triggers once (area=%s)" % other_is_area)
+	area.free()
+	visitor.free()
 	await _ticks(2)
 
 

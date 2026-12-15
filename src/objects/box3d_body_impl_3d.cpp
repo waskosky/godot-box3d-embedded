@@ -180,7 +180,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 	surface_angular_velocity = Vector3();
 	if (get_space() != nullptr) {
 		// Changing native type can unlink contacts before mass is recomputed.
-		get_space()->invalidate_contact_reports_if_paired(body_id);
+		get_space()->invalidate_body_contact_reports(this);
 		get_space()->update_surface_velocity(this);
 	}
 	// A mode change must not carry a detached rigid body's sleep state into

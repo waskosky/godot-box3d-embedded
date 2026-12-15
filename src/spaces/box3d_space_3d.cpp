@@ -196,21 +196,12 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
-void Box3DSpace3D::invalidate_contact_reports_if_paired(b3BodyId p_body) {
-	// Teardown and body type changes keep the conservative fallback. An isolated fixture
-	// cannot invalidate a sleeping pair. Check before destroying its contacts.
-	if (!contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision &&
-			b3Body_GetContactCapacity(p_body) > 0) {
-		invalidate_contact_reports();
-	}
-}
-
 void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors) {
 	const bool refresh = !contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision;
 	if (!refresh && !p_wake_neighbors) {
 		return; // No reporters, or a full refresh is already pending.
 	}
-	if (refresh && p_body->get_max_contacts_reported() > 0) {
+	if (refresh && p_body->get_max_contacts_reported() > 0 && contact_reporters.has(p_body)) {
 		p_body->invalidate_contacts();
 	}
 	const b3BodyId body = p_body->get_body_id();
@@ -275,6 +266,11 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	// Detach, transfer and free all pass here with the old contacts intact.
+	// Refresh surviving neighbors, but never requeue the departing owner.
+	if (p_body->has_body_id()) {
+		invalidate_body_contact_reports(p_body);
+	}
 	if (p_body->contact_step_index != UINT32_MAX) {
 		remove_contact_refresh(p_body);
 	}
@@ -282,7 +278,6 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
 		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
 	}
-	// Fixture teardown invalidates surviving reports before unlinking pairs.
 	bodies_with_callbacks.erase(p_body->get_rid());
 	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);
@@ -321,23 +316,41 @@ void Box3DSpace3D::unregister_area(Box3DAreaImpl3D* p_area) {
 	}
 
 	_remove_object_from_overlaps(p_area);
+	pending_monitor_replays.erase(p_area->get_rid());
 	p_area->clear_overlaps();
 }
 
-void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
+void Box3DSpace3D::update_area_overrides(Box3DAreaImpl3D* p_area, bool p_membership_or_priority_changed) {
 	// The default area supplies world parameters; it isn't a registered sensor.
 	if (!areas.has(p_area)) {
 		return;
 	}
 	const bool enabled = p_area->has_space_override();
 	for (const KeyValue<RID, int32_t>& overlap : p_area->get_overlaps()) {
-		_set_body_override(Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key), p_area, enabled);
+		auto* body = Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key);
+		if (p_membership_or_priority_changed) {
+			_set_body_override(body, p_area, enabled);
+		} else if (body != nullptr) {
+			body->mark_environment_dirty();
+		}
 	}
 }
 
-void Box3DSpace3D::replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area) {
-	// Overrides can retain physical body overlaps while monitoring is off.
-	// Installing a callback must report those existing pairs, not wait for motion.
+void Box3DSpace3D::queue_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area) {
+	if (p_area->get_overlaps().is_empty()) {
+		return; // All future pairs will already have a native begin event.
+	}
+	// Overrides and rapid rearming can retain pairs from an old subscription.
+	// The current mask and poses can still change before the next sensor pass.
+	MonitorReplay& pending = pending_monitor_replays[p_area->get_rid()];
+	if (p_other_is_area) {
+		pending.areas = true;
+	} else {
+		pending.bodies = true;
+	}
+}
+
+void Box3DSpace3D::_replay_area_monitoring(Box3DAreaImpl3D* p_area, MonitorReplay p_initial) {
 	for (int32_t i = 0; i < p_area->get_shape_count(); ++i) {
 		if (!p_area->has_shape_id(i)) {
 			continue;
@@ -348,8 +361,7 @@ void Box3DSpace3D::replay_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_
 				continue; // This area may also be a visitor to a different sensor.
 			}
 			const SensorPair& pair = sensor_pairs[*link->key];
-			const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(b3LoadShapeId(link->key->visitor))));
-			if (pair.other_is_area == p_other_is_area && p_area->can_detect(other)) {
+			if (p_initial.includes(pair.other_is_area)) {
 				_queue_area_event(*p_area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 			}
 		}
@@ -832,12 +844,33 @@ void Box3DSpace3D::_pull_sensor_events() {
 		const SensorPairKey key{b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)};
 		_remove_sensor_pair(key);
 	}
+
+	if (pending_monitor_replays.is_empty()) {
+		return;
+	}
+	// Publish one initial set from the final pairs, not the old subscription's
+	// deltas. Only queue descriptors here; scripts still run in flush_queries.
+	for (KeyValue<RID, MonitorReplay>& entry : pending_monitor_replays) {
+		auto* area = Box3DPhysicsServer3D::get_singleton()->get_area(entry.key);
+		if (area != nullptr && area->get_space() == this) {
+			const MonitorReplay initial = entry.value;
+			entry.value = {};
+			_replay_area_monitoring(area, initial);
+		}
+	}
+	pending_monitor_replays.clear();
 }
 
 void Box3DSpace3D::_queue_area_event(
 		const Box3DAreaImpl3D& p_area,
 		const SensorPair& p_pair,
 		PhysicsServer3D::AreaBodyStatus p_status) {
+	if (!pending_monitor_replays.is_empty()) {
+		const MonitorReplay* pending = pending_monitor_replays.getptr(p_area.get_rid());
+		if (pending != nullptr && pending->includes(p_pair.other_is_area)) {
+			return;
+		}
+	}
 	const Callable& callback =
 			p_pair.other_is_area ? p_area.get_area_monitor_callback() : p_area.get_body_monitor_callback();
 	if (!callback.is_valid()) {

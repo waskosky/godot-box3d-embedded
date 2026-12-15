@@ -223,11 +223,6 @@ b3ShapeId sync_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
-	// The owner has unregistered. Refresh surviving reporters without
-	// queueing this object again during teardown.
-	if (has_body_id()) {
-		space->invalidate_contact_reports_if_paired(body_id);
-	}
 	for (auto& instance : shapes) {
 		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
@@ -545,7 +540,6 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	if (space != nullptr) {
 		cached_transform = get_transform();
-		space->invalidate_contact_reports_if_paired(body_id);
 		for (auto& instance : shapes) {
 			_destroy_shape_instance(instance);
 		}
