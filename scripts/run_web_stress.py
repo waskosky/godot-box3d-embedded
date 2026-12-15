@@ -12,7 +12,7 @@ import time
 from importlib.metadata import version
 from pathlib import Path
 
-from run_web_smoke import SmokeHandler, required_checks
+from run_web_smoke import WATCH_WEBGL_CONTEXT, SmokeHandler, required_checks
 
 
 PAGE_TIMING = """(probeInput) => {
@@ -91,6 +91,7 @@ def main() -> int:
             browser = getattr(playwright, args.browser).launch(**options)
             report["browser_version"] = browser.version
             page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page.add_init_script(WATCH_WEBGL_CONTEXT)
             page.add_init_script(f"({PAGE_TIMING})({json.dumps(args.probe_input)})")
             page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
 
