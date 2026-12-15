@@ -25,6 +25,8 @@ class Box3DShapedObjectImpl3D;
 // held onto across the _step/_flush_queries boundary (see step()).
 class Box3DSpace3D {
 public:
+	static constexpr int SUB_STEP_COUNT = 4;
+
 	explicit Box3DSpace3D();
 
 	~Box3DSpace3D();

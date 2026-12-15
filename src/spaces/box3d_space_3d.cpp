@@ -15,8 +15,6 @@
 #include <limits>
 
 namespace {
-constexpr int SUB_STEP_COUNT = 4;
-
 // Match Godot's priority order, including a deterministic tie-break.
 struct AreaPriorityComparator {
 	bool operator()(Box3DAreaImpl3D* p_a, Box3DAreaImpl3D* p_b) const {

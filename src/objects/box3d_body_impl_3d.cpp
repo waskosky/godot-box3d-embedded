@@ -7,6 +7,9 @@
 #include "box3d_physics_direct_body_state_3d.hpp"
 
 #include <box3d/box3d.h>
+#include <box3d/constants.h>
+
+#include <cmath>
 
 Box3DBodyImpl3D::~Box3DBodyImpl3D() {
 	if (pre_step_index != UINT32_MAX) {
@@ -78,6 +81,30 @@ Box3DPhysicsDirectBodyState3D* Box3DBodyImpl3D::get_direct_state_or_null() {
 }
 
 namespace {
+// Box3D normalizes (1, w*h/2) each substep, advancing by 2*atan(|w|*h/2).
+// Invert that step on the shortest world-space arc, not the quaternion chord.
+Vector3 target_rotation_step(b3Quat p_from, b3Quat p_to) {
+	b3Quat delta = b3MulQuat(p_to, b3Conjugate(p_from));
+	if (delta.s < 0.0f) {
+		delta = b3NegateQuat(delta);
+	}
+	const float sine = b3Length(delta.v);
+	if (sine < 0.0001f) {
+		return b3_to_godot(delta.v) * 2.0f;
+	}
+	constexpr float steps = Box3DSpace3D::SUB_STEP_COUNT;
+	const float half_angle = std::atan2(sine, delta.s);
+	return b3_to_godot(delta.v) * (2.0f * steps * std::tan(half_angle / steps) / sine);
+}
+
+bool limit_target_velocity(Vector3& r_velocity, float p_limit) {
+	if (r_velocity.length_squared() <= p_limit * p_limit) {
+		return false;
+	}
+	r_velocity *= p_limit / r_velocity.length();
+	return true;
+}
+
 b3BodyType to_box3d_body_type(PhysicsServer3D::BodyMode p_mode) {
 	switch (p_mode) {
 		case PhysicsServer3D::BODY_MODE_STATIC:
@@ -184,8 +211,9 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	}
 	// Characters publish collision-tested transforms directly. Deferring those
 	// writes would hide even explicitly synchronized movement from other queries.
+	// A direct pose cancels the destination, not the stop for velocities left
+	// by the last step (including a detached body's cached motion).
 	kinematic_target_pending = false;
-	stop_target_linear = stop_target_angular = false;
 
 	// A direct pose write moves the proxies but does not wake the native island.
 	// Compare native poses so rotation round-off alone cannot wake a sleeper.
@@ -896,16 +924,52 @@ void Box3DBodyImpl3D::_apply_forces() {
 	}
 }
 
+void Box3DBodyImpl3D::_drive_kinematic_target(float p_step) {
+	// Kinematic bodies have their center at the origin. Project locked axes
+	// before limiting speed so an unreachable component cannot keep us queued.
+	const b3Transform from = b3Body_GetTransform(body_id);
+	const b3Transform to = godot_to_b3_transform(kinematic_target);
+	const float inv_step = 1.0f / p_step;
+	Vector3 linear = b3_to_godot(b3Sub(to.p, from.p)) * inv_step;
+	Vector3 angular = target_rotation_step(from.q, to.q) * inv_step;
+	if (axis_lock_linear_x) {
+		linear.x = 0;
+	}
+	if (axis_lock_linear_y) {
+		linear.y = 0;
+	}
+	if (axis_lock_linear_z) {
+		linear.z = 0;
+	}
+	if (axis_lock_angular_x) {
+		angular.x = 0;
+	}
+	if (axis_lock_angular_y) {
+		angular.y = 0;
+	}
+	if (axis_lock_angular_z) {
+		angular.z = 0;
+	}
+
+	// Bound the velocity seen by contacts too. Recompute from the actual pose
+	// next tick only if capped; never teleport or retry ordinary round-off.
+	const bool linear_capped = limit_target_velocity(linear, b3World_GetMaximumLinearSpeed(get_space()->get_world_id()));
+	const bool angular_capped = limit_target_velocity(angular, B3_MAX_ROTATION * inv_step);
+	kinematic_target_pending = linear_capped || angular_capped;
+	b3Body_SetLinearVelocity(body_id, godot_to_b3(linear));
+	b3Body_SetAngularVelocity(body_id, godot_to_b3(angular));
+	stop_target_linear = linear != Vector3();
+	stop_target_angular = angular != Vector3();
+}
+
 bool Box3DBodyImpl3D::pre_step() {
 	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC && _has_target_work()) {
 		// Invalidate on the actual velocity update, including the stop tick.
 		get_space()->invalidate_body_contact_reports(this);
-		if (kinematic_target_pending && get_space()->get_last_step() > 0.0f) {
-			stop_target_linear = stop_target_angular = true;
-			// Animated targets must not inherit the mover API's sleep dead zone.
-			b3Body_SetSleepThreshold(body_id, 0.0f);
-			b3Body_SetTargetTransform(body_id, godot_to_b3_transform(kinematic_target), get_space()->get_last_step(), true);
-			b3Body_SetSleepThreshold(body_id, (float)sleep_threshold);
+		if (kinematic_target_pending) {
+			if (get_space()->get_last_step() > 0.0f) {
+				_drive_kinematic_target(get_space()->get_last_step());
+			}
 		} else {
 			if (stop_target_linear) {
 				b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
@@ -915,7 +979,6 @@ bool Box3DBodyImpl3D::pre_step() {
 			}
 			stop_target_linear = stop_target_angular = false;
 		}
-		kinematic_target_pending = false;
 	}
 	_apply_forces();
 	applied_force = Vector3();
