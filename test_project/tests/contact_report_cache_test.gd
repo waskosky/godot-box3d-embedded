@@ -172,6 +172,10 @@ func _small_contact_caps() -> void:
 	var floor_body := StaticBody3D.new()
 	floor_body.position.x = 60
 	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 64)
+	var spare := CollisionShape3D.new()
+	spare.disabled = true
+	spare.shape = BoxShape3D.new()
+	floor_body.add_child(spare)
 	for offset in [-5.0, 0.0, 5.0]:
 		var collision := CollisionShape3D.new()
 		collision.position = Vector3(offset, -0.5, 0)
@@ -232,7 +236,27 @@ func _small_contact_caps() -> void:
 	_check(not contains_lifted and state.get_contact_count() > 0, "static reporters track moving endpoints while other bodies sleep")
 	# Removing an unused slot still changes the index of a surviving sleeping pair.
 	var remaining := PhysicsServer3D.body_get_direct_state(bodies[1].get_rid())
-	_check(remaining.sleeping and remaining.get_contact_collider_shape(0) == 1, "second support starts in slot one")
+	spare.position = Vector3.RIGHT * 12
+	var sphere := SphereShape3D.new()
+	# Replacing the node resource removes and appends a slot. Test an in-place edit.
+	PhysicsServer3D.body_set_shape(floor_body.get_rid(), 0, sphere.get_rid())
+	sphere.radius = 0.75
+	await _ticks(2)
+	var origin := spare.global_position
+	var ray := PhysicsRayQueryParameters3D.create(origin + Vector3.UP * 2, origin - Vector3.UP * 2)
+	var space := root.world_3d.direct_space_state
+	_check(space.intersect_ray(ray).is_empty() and remaining.sleeping and remaining.get_contact_collider_shape(0) == 2,
+		"editing a disabled slot leaves the fixture absent and the rider asleep")
+	spare.disabled = false
+	var hit := space.intersect_ray(ray)
+	_check(hit.get("rid") == floor_body.get_rid() and absf(hit.position.y - 0.75) < 0.001,
+		"re-enable uses the saved transform and latest replacement geometry")
+	spare.disabled = true
+	await _ticks(2)
+	spare.free()
+	await _ticks(2)
+	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 1,
+		"removing a disabled slot renumbers a sleeping contact")
 	floor_body.get_child(0).free()
 	await _ticks(2)
 	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
