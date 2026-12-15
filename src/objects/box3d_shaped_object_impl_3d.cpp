@@ -368,7 +368,7 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 		return;
 	}
 	if (!instance.is_disabled()) {
-		_before_contact_change();
+		_before_contact_change(false, instance.get_shape_id());
 	}
 	if ((old_shape != nullptr && uses_mesh(old_shape->get_type())) || uses_mesh(p_shape->get_type())) {
 		_destroy_shape_instance(instance);
@@ -503,12 +503,29 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 	if (instance.get_transform() == p_transform) {
 		return; // Preserve live contacts and sensor overlaps for an unchanged attachment.
 	}
+	const Transform3D previous = instance.get_transform();
 	instance.set_transform(p_transform);
 	if (instance.is_disabled()) {
 		return;
 	}
-	_before_contact_change();
-	if (uses_mesh(instance.get_shape()->get_type())) {
+	const PhysicsServer3D::ShapeType type = instance.get_shape()->get_type();
+	if (instance.has_shape_id() && previous.origin == p_transform.origin) {
+		// Keep the authored basis for a later replacement or resize. Only the
+		// center and the unordered pair of capsule ends define the live shape.
+		bool unchanged = type == PhysicsServer3D::SHAPE_SPHERE;
+		if (type == PhysicsServer3D::SHAPE_CAPSULE) {
+			const Vector3 axis = p_transform.basis.get_column(1);
+			const auto* capsule = static_cast<Box3DCapsuleShapeImpl3D*>(instance.get_shape());
+			unchanged = axis == previous.basis.get_column(1) || -axis == previous.basis.get_column(1) ||
+					capsule->get_height() <= 2 * capsule->get_radius();
+		}
+		if (unchanged) {
+			box3d_warn_if_scaled(p_transform.basis);
+			return;
+		}
+	}
+	_before_contact_change(false, instance.get_shape_id());
+	if (uses_mesh(type)) {
 		_destroy_shape_instance(instance);
 	}
 	_sync_shape_instance(instance);
@@ -526,7 +543,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	if (instance.is_disabled() == p_disabled) {
 		return;
 	}
-	_before_contact_change();
+	_before_contact_change(false, instance.get_shape_id());
 	instance.set_disabled(p_disabled);
 	if (p_disabled) {
 		_destroy_shape_instance(instance);

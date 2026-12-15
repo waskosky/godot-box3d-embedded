@@ -194,7 +194,7 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
-void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors) {
+void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors, b3ShapeId p_shape) {
 	const bool refresh = !contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision;
 	if (!refresh && !p_wake_neighbors) {
 		return; // No reporters, or a full refresh is already pending.
@@ -216,7 +216,11 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 	// Capture old neighbors before a pose, filter or fixture change can break the pair.
 	// Native move events cover newly touching, woken rigid endpoints.
 	neighbor_contact_pairs.resize(capacity);
-	const int count = b3Body_GetContactData(body, neighbor_contact_pairs.ptr(), capacity);
+	// Both native queries use body capacity. A single-slot query still walks
+	// the list but only copies and queues contacts on the affected fixture.
+	const int count = B3_IS_NON_NULL(p_shape) ?
+			b3Shape_GetContactData(p_shape, neighbor_contact_pairs.ptr(), capacity) :
+			b3Body_GetContactData(body, neighbor_contact_pairs.ptr(), capacity);
 	for (int i = 0; i < count; ++i) {
 		const b3ContactData& pair = neighbor_contact_pairs[i];
 		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);

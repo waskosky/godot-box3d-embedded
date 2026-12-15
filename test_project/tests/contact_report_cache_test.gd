@@ -280,6 +280,14 @@ func _small_contact_caps() -> void:
 	await _ticks(2)
 	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
 		"removing a different fixture updates sleeping collider slots")
+	var released := PhysicsServer3D.body_get_direct_state(bodies[2].get_rid())
+	_check(released.sleeping and released.get_contact_count() > 0 and released.get_contact_collider_shape(0) == 1,
+		"the other static slot supports its own sleeping rider")
+	floor_body.get_child(1).position.y -= 2
+	await _ticks(3)
+	_check(released.get_contact_count() == 0 and released.linear_velocity.y < 0 and remaining.sleeping
+			and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
+			"moving one static slot releases its rider and preserves the other sleeping contact")
 	# A small static move should refresh the report while support remains.
 	var old_point := remaining.get_contact_collider_position(0)
 	floor_body.position.x += 0.02
