@@ -111,6 +111,13 @@ func _run() -> void:
 		PhysicsServer3D.body_set_state(floor_body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, floor_body.transform)
 		await _ticks(2)
 		_check(state.sleeping and (state.get_contact_count() > 0) == (limit > 0), "rewriting a static pose keeps the rider asleep")
+		floor_body.rotation.z = -0.000008
+		await _ticks(2)
+		_check(not state.sleeping, "a small static turn wakes a rider with reporting limit %d" % limit)
+		floor_body.rotation.z = 0
+		await _ticks(2)
+		body.sleeping = true
+		await _ticks(2)
 		floor_body.position.x += 32
 		await _ticks()
 		_check(not state.sleeping and state.linear_velocity.y < -0.1 and state.get_contact_count() == 0,
@@ -273,6 +280,14 @@ func _small_contact_caps() -> void:
 	await _ticks(2)
 	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
 		"removing a different fixture updates sleeping collider slots")
+	var released := PhysicsServer3D.body_get_direct_state(bodies[2].get_rid())
+	_check(released.sleeping and released.get_contact_count() > 0 and released.get_contact_collider_shape(0) == 1,
+		"the other static slot supports its own sleeping rider")
+	floor_body.get_child(1).position.y -= 2
+	await _ticks(3)
+	_check(released.get_contact_count() == 0 and released.linear_velocity.y < 0 and remaining.sleeping
+			and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
+			"moving one static slot releases its rider and preserves the other sleeping contact")
 	# A small static move should refresh the report while support remains.
 	var old_point := remaining.get_contact_collider_position(0)
 	floor_body.position.x += 0.02
@@ -331,6 +346,13 @@ func _kinematic_contact_updates() -> void:
 	_check(previous.sleeping and previous.get_contact_count() > 0 and
 			PhysicsServer3D.body_get_state(platform, PhysicsServer3D.BODY_STATE_SLEEPING),
 			"ineffective forces and impulses on the support leave the rider asleep")
+
+	var tilt := Transform3D(Basis(Vector3.FORWARD, 0.000008), start.origin)
+	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, tilt)
+	await _ticks(2)
+	_check(not previous.sleeping, "a small direct kinematic turn wakes the sleeping island")
+	await _ticks(60)
+	_check(previous.sleeping and previous.get_contact_count() > 0, "rider settles again on the tilted support")
 
 	# Both ends must update on the pose change alone, before any velocity command.
 	var destination := start.translated(Vector3.RIGHT * 8)

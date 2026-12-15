@@ -227,6 +227,10 @@ func _create_query_targets() -> void:
         body.collision_mask = 0
         if index == 0:
             body.add_child(_box_collision(Vector3.ONE))
+            var capsule := CollisionShape3D.new()
+            capsule.shape = CapsuleShape3D.new()
+            capsule.position.y = 2.0
+            body.add_child(capsule)
         else:
             var collision := CollisionShape3D.new()
             var mesh := BoxMesh.new()
@@ -290,6 +294,11 @@ func _check_direct_queries() -> bool:
     ray.hit_back_faces = true
     var hit := state.intersect_ray(ray)
     ok = ok and hit.get("face_index", -1) >= 0 and hit.get("normal", Vector3.ZERO).distance_to(Vector3.LEFT) < 0.01
+    # A nearly axial ray must pick the capsule side before the box below it.
+    ray.from = Vector3(30.5 + 1.0 / 1024, 4, 0)
+    ray.to = Vector3(30.5 - 1.0 / 1024, 0, 0)
+    hit = state.intersect_ray(ray)
+    ok = ok and hit.get("shape", -1) == 1 and hit.position.distance_to(Vector3(30.5, 2, 0)) < 0.0001
     return ok and cast_ok and _check_wall_casts() and _check_live_query_filters() and _check_terrain_edge_queries() and _check_crowded_recovery()
 
 

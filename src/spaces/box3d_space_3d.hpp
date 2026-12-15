@@ -65,7 +65,7 @@ public:
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 	void queue_contact_refresh(Box3DBodyImpl3D* p_body);
 	void remove_contact_refresh(Box3DBodyImpl3D* p_body);
-	void invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors = false);
+	void invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors = false, b3ShapeId p_shape = b3_nullShapeId);
 	void invalidate_joint_contact_reports(Box3DBodyImpl3D* p_a, Box3DBodyImpl3D* p_b);
 	// Conservative external-mutation epoch; no per-contact reverse graph is needed.
 	void invalidate_contact_reports() { ++contact_report_revision; }

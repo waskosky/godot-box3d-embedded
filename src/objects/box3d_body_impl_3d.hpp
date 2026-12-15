@@ -219,7 +219,7 @@ protected:
 
 	float _get_shape_restitution() const override { return (float)bounce; }
 
-	void _before_contact_change(bool p_pose_changed) override;
+	void _before_contact_change(bool p_pose_changed, b3ShapeId p_shape) override;
 	void _apply_mass_overrides() override;
 	void _on_geometry_change() override;
 

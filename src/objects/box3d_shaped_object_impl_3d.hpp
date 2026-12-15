@@ -88,7 +88,7 @@ protected:
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
 	// Capture touching reporters once per edit, before any pair can be unlinked.
-	virtual void _before_contact_change(bool p_pose_changed = false) {}
+	virtual void _before_contact_change(bool p_pose_changed = false, b3ShapeId p_shape = b3_nullShapeId) {}
 
 	// Only live edits change mass/extents or wake the owner.
 	void _finish_shape_mutation(bool p_live_change);

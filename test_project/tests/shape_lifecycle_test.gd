@@ -16,6 +16,7 @@ func _run() -> void:
 	_test_compound_mass_before_step()
 	await _test_free_attached_shape_rid()
 	await _test_live_shape_wake()
+	_test_symmetric_shape_edits()
 	await _test_sleeping_panel()
 
 	if failures == 0:
@@ -251,6 +252,30 @@ func _test_live_shape_wake() -> void:
 			if not fixture.freed: PhysicsServer3D.free_rid(fixture.shape)
 			PhysicsServer3D.free_rid(fixture.spare)
 	PhysicsServer3D.free_rid(shared)
+
+
+func _test_symmetric_shape_edits() -> void:
+	var twist := Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+	var box := BoxShape3D.new()
+	box.size = Vector3(4, 0.25, 0.25)
+	for shape: Shape3D in [SphereShape3D.new(), CapsuleShape3D.new()]:
+		var body := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
+		PhysicsServer3D.body_add_shape(body, shape.get_rid())
+		PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+		PhysicsServer3D.body_set_shape_transform(body, 0, twist)
+		_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING)
+				and PhysicsServer3D.body_get_shape_transform(body, 0) == twist, "symmetric spin is saved without waking")
+		var edit := twist.translated(Vector3.RIGHT) if shape is SphereShape3D else twist.rotated(Vector3.RIGHT, 0.000008)
+		PhysicsServer3D.body_set_shape_transform(body, 0, edit)
+		_check(not PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "center shift or tiny axis tilt wakes the owner")
+		PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D.IDENTITY)
+		PhysicsServer3D.body_set_shape_transform(body, 0, twist)
+		PhysicsServer3D.body_set_shape(body, 0, box.get_rid())
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 1, 1), Vector3(0, -1, 1))
+		_check(root.world_3d.direct_space_state.intersect_ray(ray).get("rid") == body, "replacement box uses the saved spin")
+		PhysicsServer3D.free_rid(body)
 
 
 func _test_sleeping_panel() -> void:
