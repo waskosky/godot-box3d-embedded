@@ -141,15 +141,6 @@ func _surface_contact_contract() -> void:
 	floor_body.constant_angular_velocity = Vector3.ZERO
 	body.linear_velocity = Vector3.ZERO
 	body.sleeping = true
-	for tick in 6: await get_tree().physics_frame
-	ok = ok and state.get_contact_count() > 0
-	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 8)
-	for tick in 2: await get_tree().physics_frame
-	ok = ok and floor_state.get_contact_count() > 0
-	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 1)
-	for tick in 2: await get_tree().physics_frame
-	ok = ok and floor_state.get_contact_count() == 1 and floor_state.get_contact_collider(0) == body.get_rid()
-	floor_body.collision_mask = 8192 | 4
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and state.sleeping and state.get_contact_count() > 0
 	PhysicsServer3D.body_set_param(body.get_rid(), PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.RIGHT * 0.25)
@@ -160,7 +151,15 @@ func _surface_contact_contract() -> void:
 	PhysicsServer3D.body_reset_mass_properties(body.get_rid())
 	for tick in 2: await get_tree().physics_frame
 	body.sleeping = true
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 8)
 	for tick in 2: await get_tree().physics_frame
+	ok = ok and floor_state.get_contact_count() > 0
+	PhysicsServer3D.body_set_max_contacts_reported(floor_body.get_rid(), 1)
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and floor_state.get_contact_count() == 1 and floor_state.get_contact_collider(0) == body.get_rid()
+	floor_body.collision_mask = 8192 | 4
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and state.sleeping and state.get_contact_count() > 0
 	floor_collision.disabled = true
 	for tick in 4: await get_tree().physics_frame
 	ok = ok and state.get_contact_count() == 0 and floor_body.position == Vector3(40, 25, -180)
