@@ -37,6 +37,12 @@ func _inside_hits() -> void:
 		_check(hit.get("collider") == body and hit.get("position") == Vector3.ZERO and hit.get("normal") == Vector3.ZERO,
 				"enabled inside hit has origin and zero normal: %s" % shape.get_class())
 		_check(hit.get("face_index", -2) == -1, "convex ray hits have no mesh face index")
+		if shape is CapsuleShape3D:
+			# Both endpoints are outside. The small transverse component crosses the side halfway.
+			query = PhysicsRayQueryParameters3D.create(Vector3(0.5 + 1.0 / 1024, 2, 0), Vector3(0.5 - 1.0 / 1024, -2, 0))
+			hit = state.intersect_ray(query)
+			_check(hit.get("collider") == body and hit.position.distance_to(Vector3(0.5, 0, 0)) < 0.0001
+					and hit.normal.distance_to(Vector3.RIGHT) < 0.0001, "nearly axial capsule ray hits the side")
 		body.queue_free()
 		await process_frame
 		await physics_frame
