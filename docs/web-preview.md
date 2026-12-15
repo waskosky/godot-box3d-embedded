@@ -4,13 +4,96 @@ title: Web preview qualification
 
 # Web preview qualification
 
-Download the matching native editor addon, static bundle or ordinary Web package
+For Godot 4.8 use the development snapshots below. For Godot 4.7 download
+the matching native editor addon, static bundle or ordinary Web package
 from [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8).
 This is an experimental development milestone, not production, rendered-frame,
 hardware performance or physical-device certification. Earlier releases and
 their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
+
+## Godot 4.8 and terrain queries
+
+Development snapshots, not a tagged release. [Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/)
+(`6b1d9928d`), Emscripten 6.0.12, SCons 4.8.1, single precision.
+See [what changed and local timings](physics-readiness.md#godot-48-and-terrain-queries).
+The combined scene now includes an exact front-face endpoint on a mesh.
+
+| Web revision / native pin | Desktop build | Ordinary Release | Embedded Debug and Release |
+| --- | --- | --- | --- |
+| [`main` dbb2f7a](https://github.com/waskosky/godot-box3d-embedded/commit/dbb2f7ae3ec9a53f06709717e1e198e0296df97c) / `e248625` | [72a2bb8](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220645) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49651196506) | [Chromium + Firefox](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49651196614) |
+| [`integration/next` 12c78e5](https://github.com/waskosky/godot-box3d-embedded/commit/12c78e561a0c2056f67a295569042ceb76ff8df8) / `3acc5f6` | [8ef3590](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220681) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49651196516) | [Chromium + Firefox](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49651196446) |
+
+Stay within one row. The CI archives predate this documentation update:
+use the current [Web quick start](../WEB_QUICKSTART.md) and [static guide](static-embedding.md)
+instead of the 4.7 notes inside them. Their `dependencies.lock` and
+`BUILD_MANIFEST.json` identify the 4.8 toolchain.
+
+The Web commits add the Python zstandard fallback
+needed by the 4.8 generator on Python 3.10–3.13, its cache key, validation
+and receipt. The corresponding desktop revisions have identical adapter,
+native pin, bindings, test scenes and desktop build inputs.
+For exact-commit rebuilds or expired artifacts use the [desktop](building.md),
+[ordinary](../WEB_QUICKSTART.md#build-the-web-bundle-from-source) or
+[embedded](static-embedding.md#build-both-templates) build instructions.
+
+On Intel macOS both native suites passed, as did 806/806 CCD controls,
+the combined scene's 31 non-render checks and 12 focused Godot 4.8 checks
+on main (13 on integration including axis locks). The same main desktop
+library also passed the 31 non-render checks in Godot 4.7. This does not
+qualify mixing Web editor/template versions. On Linux, 4.8, 4.3 and
+UBSan passed 69 tests per job on main and 70 on integration, plus 806/806
+CCD controls each. Windows 4.8 passed the same counts on each branch.
+Both Linux sanitizer builds linked successfully.
+GitHub did not assign macOS ARM runners to the universal build or runtime
+ASan jobs, including one capacity retry per branch
+([main build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220645/job/152931708618),
+[ASan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220645/job/152931707626);
+[integration build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220681/job/152932563809),
+[ASan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220681/job/152932562895)).
+Those jobs are unverified; [build the desktop library locally](building.md)
+for macOS. The new macOS editor archives are architecture-specific;
+the workflow still builds a universal extension.
+
+An independent ordinary Web check used the official 4.8 template pack
+(SHA-256 `b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78`).
+Both Debug and Release on both branches passed 32/32 checks in local
+Chromium 153.0.8010.12 with Playwright 1.65.2, no browser errors. The engine,
+engine side module and Box3D Wasm files matched their inputs. Main used the
+[first successful extension build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220447);
+both modules were byte-identical to the rebuild after fixing zstandard.
+
+Ordinary CI exported the **source-built** 4.8 templates. Both Release
+runs passed 32/32 checks in Chromium 159.0.8154.6 (Playwright 1.65.2),
+without browser errors. Verified both archive checksums, source revisions,
+native pins, lockfiles and five payloads per bundle. Local Firefox lost
+WebGL with both ordinary templates and the no-addon control; see
+[the capture notes](web-capture-diagnosis.md#godot-48-local-firefox-control).
+
+Static worker-main Debug and Release passed 32/32 on **both** branches
+in Chromium 159.0.8154.6 and Firefox 159.0 (Playwright 1.65.2, software
+GL, no browser errors). Both Firefox Release captures show the scene.
+Verified archive checksums, commits, native pins, lockfiles, six payloads,
+nine build inputs and the exported scene scripts. Each export had one
+Wasm file matching the template for that profile.
+
+In both browsers, integration Release went from 445 loaded nodes back
+to 7 nodes and 4 resources after each of six cycles. Objects went from
+1,334 at startup to 1,339 on first cleanup and stayed there. These are
+object counts, not a memory or device performance measurement.
+
+The original runs predate the WebGL context-loss check. The
+[integration replay](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49659977253)
+used the new runner (`409f369`) on the unchanged `12c78e5` static archive.
+Both profiles passed 32/32 in each browser, with the same Release cleanup
+counts and no context loss reported. The replay manifest links both
+revisions and the archive hash. This stricter replay covered integration only.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `df4047cfb9ece13f1725c4873bef5be5a65024a9151110f5f5f93f1ca498a563` | `7767336bc532f33ca05eee7c43e918cb1d575cf00d303d40265f0a2aa55c5450` |
+| `integration/next` | `7b15c83e8e92b024d8a65b1ba2367902f98fae75ee1cae051b6653d1b1cbb59b` | `ed1b7c5ebfcbbb3fe43d67a2bfc1b548359da31e85a744c62fe1aa8eff1de93b` |
 
 ## Capsule rays, small turns and compound supports
 

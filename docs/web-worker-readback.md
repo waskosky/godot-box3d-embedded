@@ -3,9 +3,11 @@
 This is an optional Godot host patch, not a Box3D physics change. The ordinary
 dynamic, single-threaded Web profile is unaffected and does not need it.
 
-The [standalone host validation record](static-embedding.md#recorded-validation-2026-10-25) covers a newer downstream candidate. The diagnostic history below retains the source revision and limits of the earlier host-specific build.
+See the [4.8 qualification record](web-preview.md#godot-48-and-terrain-queries)
+for current builds. The [earlier host record](static-embedding.md#recorded-validation-2026-10-25)
+and diagnostic history below describe the previous 4.7 builds only.
 
-It targets Godot 4.7 / Emscripten 4.0.20 worker-main templates that proxy WebGL
+It targets Godot 4.8 / Emscripten 6.0.12 worker-main templates that proxy WebGL
 onto the browser's main thread. It is not certification of hosts that transfer
 an `OffscreenCanvas` rendering context into a worker; qualify that different
 ownership mode separately before adopting this patch.
@@ -26,11 +28,11 @@ uses the active JavaScript context instead. Removing the proxy is not the fix.
 
 ## Apply to a host-owned template
 
-From a clean Godot 4.7 source checkout:
+From a clean Godot 4.8-stable source checkout:
 
 ```sh
-git -C /path/to/godot apply --check /path/to/godot-box3d/patches/godot-4.7/web-worker-readback.patch
-git -C /path/to/godot apply /path/to/godot-box3d/patches/godot-4.7/web-worker-readback.patch
+git -C /path/to/godot apply --check /path/to/godot-box3d/patches/godot/web-worker-readback.patch
+git -C /path/to/godot apply /path/to/godot-box3d/patches/godot/web-worker-readback.patch
 ```
 
 Rebuild the exact host template with matching Box3D/godot-cpp static archives.
@@ -76,7 +78,7 @@ render-context fallback and sustained performance/memory acceptance separate.
   scene setup around 97 seconds after launch; the unmodified scene passed with
   `--timeout 180`. This is functional evidence, not acceptable cold-start latency.
   Do not change the ordinary no-thread smoke default to hide that host cost.
-- The source patch applies cleanly to pinned Godot `5b4e0cb0f`. The locally
+- The source patch applied cleanly to Godot 4.7 `5b4e0cb0f`. The locally
   rebuilt host template SHA-256 was
   `d8e9dded57027a5f42c509435a8a440906dc1b0e4685e96a63d0fa2f8e0b411a`;
   its readback patch SHA-256 was

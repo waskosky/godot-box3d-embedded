@@ -70,14 +70,18 @@ Later builds narrow invalidation for [kinematic targets](physics-readiness.md#sa
 and [live fixture edits](physics-readiness.md#sleeping-contacts-and-live-fixture-edits).
 [Body removal, transfer and mode changes](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts)
 now capture touching reporters before a pair can be broken. An unregistering
-body cannot be queued again. A full refresh remains the fallback when the
-native candidate list is larger than the reporting population.
+body cannot be queued again. A full refresh remains the fallback for body-wide
+report edits when the native candidate list exceeds the reporting population.
 
-For a [single live static slot](physics-readiness.md#capsule-rays-small-turns-and-compound-supports),
-moving, replacing or disabling its fixture captures only that fixture's old
-touching pairs. This still scans the native body list. Changes that can
-renumber slots, shared-resource batches and edits on moving bodies retain
-the body-wide path. A change to a static body's pose affects all its shapes.
+For a [stable static slot](physics-readiness.md#godot-48-and-terrain-queries),
+moving, replacing, disabling, removing the last slot or editing a resource
+attached just once on that owner can use the old fixture. Enabling or appending
+has no old neighbors to visit. The owner still refreshes. A compound fixture
+scan walks the body list but only copies its own touching pairs; it gets a
+budget of roughly 64 edge visits per reporter before a full refresh becomes
+preferable. This is a cost heuristic, not a limit on contacts or wakeups.
+Renumbering, edits spanning several slots on one owner, moving bodies and
+whole-body poses retain body-wide handling.
 
 Changing a sleeping rigid body's effective local center of mass now wakes it,
 including when returning to automatic calculation. A body can tip if the new

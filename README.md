@@ -17,7 +17,19 @@ See [the correction and regression scope](docs/ccd-response.md).
 **Preview 5 and newer include this correction.** Earlier binaries are unchanged
 and still affected. Do not combine an old static template with a new addon.
 
+## Start with Godot 4.8
+
+Use [Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/) and
+the matching desktop addon and Web artifacts from [one row of the build record](docs/web-preview.md#godot-48-and-terrain-queries).
+For a standard project, follow the [Web quick start](WEB_QUICKSTART.md).
+For a threaded application loop, use the [embedded templates](docs/static-embedding.md).
+The desktop extension still targets the Godot 4.3 API. That is a compatibility
+floor, not a reason to use a 4.3 editor to export a 4.8 template.
+
 ## Try the prebuilt Web preview
+
+The published preview below is the older **4.7** option. Keep it separate
+from 4.8 projects, including when upgrading an existing export.
 
 Use **Godot 4.7** with [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8). Install its [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-native-editor.zip) by copying `addons/godot-box3d/` into your project, then select **Box3D Physics** and the Compatibility renderer.
 
@@ -42,7 +54,7 @@ remains available for rollback with its [documented mesh limitations](docs/behav
 
 | Profile | How Box3D is loaded | When to use it |
 |---|---|---|
-| Ordinary Web extension | A Wasm side module, using official Godot 4.7 dynamic-link templates | Start here for a normal addon export; follow the [Web quick start](WEB_QUICKSTART.md). |
+| Ordinary Web extension | A Wasm side module, using official Godot 4.8 dynamic-link templates | Start here for a normal addon export; follow the [Web quick start](WEB_QUICKSTART.md). |
 | Static worker-main host | Box3D and godot-cpp archives linked into a custom Godot template | Use when the application's main loop must run in a worker; follow [static embedding](docs/static-embedding.md). |
 
 For the ordinary Web profile, enable **Extensions Support**, disable **Thread Support**, select **Box3D Physics**, and use the Compatibility renderer. Fork builds and snapshots are listed in [this repository's Actions](https://github.com/waskosky/godot-box3d-embedded/actions) and [Releases](https://github.com/waskosky/godot-box3d-embedded/releases); check that the chosen artifact contains the required native editor and Web libraries. Upstream release addons remain available from [upstream Releases](https://github.com/bearlikelion/godot-box3d/releases), with their own feature set and dependency versions.
@@ -51,7 +63,7 @@ For the ordinary Web profile, enable **Extensions Support**, disable **Thread Su
 
 Our goal is to keep the surrounding browser page responsive while the application loads and runs. The browser owns the DOM and page UI on its main thread. With `proxy_to_pthread=yes`, Godot's application main loop runs in a Web Worker. Physics worker threads are a separate setting; enabling them alone does not move the application's main loop.
 
-At the [pinned Godot 4.7 revision](https://github.com/godotengine/godot/blob/5b4e0cb0fd279832bbdd69fed5354d4e5ad26f88/platform/web/detect.py#L294-L297), `dlink_enabled=yes` disables `proxy_to_pthread`. We therefore link the existing Box3D extension and its matching godot-cpp archive into a host template with dynamic linking disabled, then register it through Godot's function-based GDExtension loader. The [small host module](examples/godot_static/box3d_static) shows that registration without rewriting the physics adapter as an engine module.
+At the [pinned Godot 4.8 revision](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/platform/web/detect.py#L276-L279), `dlink_enabled=yes` disables `proxy_to_pthread`. We therefore link the existing Box3D extension and its matching godot-cpp archive into a host template with dynamic linking disabled, then register it through Godot's function-based GDExtension loader. The [small host module](examples/godot_static/box3d_static) shows that registration without rewriting the physics adapter as an engine module.
 
 This choice couples the backend to a custom template, exact dependency versions, thread deployment requirements, and host rendering behavior. Builds take longer and the host owns its release and rollback artifacts. Moving the main loop does not guarantee faster downloads, shorter startup, or responsive in-game menus during a blocking operation. Those benefits and costs must be measured in the actual application.
 

@@ -6,7 +6,7 @@ title: Benchmarks
 
 The box-drop table below is historical upstream evidence, not a new measurement
 of this downstream fork. The demo uses 5x time scale and Godot's
-`TIME_PHYSICS_PROCESS` monitor. In the pinned Godot 4.7 engine that monitor is
+`TIME_PHYSICS_PROCESS` monitor. In Godot 4.7, used for these measurements, that monitor is
 updated once per second with an interval maximum: percentiles of its sampled
 values are not percentiles of individual physics steps. Its memory counter is
 also not whole-process memory; see [fair memory comparisons](#fair-memory-comparisons).

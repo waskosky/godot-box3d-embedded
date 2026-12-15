@@ -14,6 +14,31 @@ every fresh backend, physics and frame marker; engine/browser errors still fail.
 Before this correction, a reproduced reload passed every check but failed solely
 because Playwright's `response.ok` excludes 304.
 
+## Godot 4.8 local Firefox control
+
+On Intel macOS, Playwright 1.65.2 / bundled Firefox 159 lost the game
+canvas's WebGL context with the [ordinary Release export](web-preview.md#godot-48-and-terrain-queries).
+The official 4.8 template reached backend activation in headless runs
+with default and forced WebGL settings. Neither completed the checks.
+A windowed run reported all 32 markers in about 54 seconds but produced
+the same black capture and context-loss warning. Do **not** count it as
+a working rendered export.
+
+The official template and scene with GodotPhysics3D and no extension
+produced the same warning and black capture. The source-built 4.8
+dynamic template also lost the context. Repeating the no-extension
+control with the installed Godot 4.7 editor and matching 4.7 template
+produced the same event and an identical screenshot hash. Neither
+Box3D nor the 4.8 upgrade is required to trigger this local failure.
+It does not isolate a cause in Firefox, the OS graphics stack or Godot.
+
+The smoke and workload runners now listen for `webglcontextlost` on the
+game canvas before loading the application. They treat loss as an error,
+even if the physics markers arrive. The check rejected both local Firefox
+exports and passed a fresh load and reload of the unchanged official
+Release export in Chromium. It does not check every pixel or detect
+missing glyphs. Qualify the actual browser and hardware before deployment.
+
 ## Functional capture qualification
 
 Clean fixture source `c1ebc5959b30ba2275136dac7fdc8ad9353dfa0e` passes all

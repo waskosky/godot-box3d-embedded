@@ -113,6 +113,29 @@ If you need a body to be detected by an area, give it a convex shape. A trimesh 
 
 ## Direct query contacts and rays
 
+### Reusing results in Godot 4.8
+
+Godot 4.8's [`PhysicsDirectSpaceState3D` methods](https://docs.godotengine.org/en/4.8/classes/class_physicsdirectspacestate3d.html)
+ending in `_into` use the same backend. For frequent rays, allocate the result
+once and read it only when the query returns `true`:
+
+```gdscript
+var hit := PhysicsIntersectRayResult3D.new()
+
+func ground_normal(space: PhysicsDirectSpaceState3D, ray: PhysicsRayQueryParameters3D) -> Vector3:
+    if space.intersect_ray_into(ray, hit):
+        return hit.normal
+    return Vector3.ZERO
+```
+
+For one contact pair, reuse a `PhysicsCollideShapeResult3D` with
+`max_collisions = 1` and call `space.collide_shape_into(query, result)`.
+Read or copy any values you need before reusing the result. Projects that
+also run on older editors should keep the original query methods; those
+editors cannot parse the new result class names.
+
+### Contacts and filtering
+
 Changing a body's or area's collision layer or mask refilters its existing native
 shapes in place. It does not recreate the body or its attachments. Disabled or
 detached attachments use the current filter when they are enabled or attached.
@@ -124,6 +147,14 @@ primitive, mesh and heightmap fixtures. It returns world-space pairs with the
 query-surface point first and target-surface point second. Overlapping pairs
 encode the penetration vector; positive-distance contacts within a query margin
 use closest surface points. Result caps, collision masks and exclusions apply.
+On meshes and mesh-backed heightmaps a small cap can stop traversal early.
+It returns a prefix in traversal order, not the deepest contacts.
+
+[Front-facing terrain rays](physics-readiness.md#godot-48-and-terrain-queries)
+include a triangle exactly at the end of the segment, without extending its
+length or changing the start-on-face or backface rules. Local transforms on
+convex polygons, meshes and heightmaps now preserve even small rotations at
+zero offset.
 
 `get_rest_info()` selects the deepest contact, reports a target-surface point and
 outward normal, and includes angular motion in the target's contact velocity.
