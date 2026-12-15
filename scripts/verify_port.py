@@ -100,7 +100,7 @@ def main() -> int:
                 errors.append(f"{key} must be pinned to {expected}")
         if lock.get("BOX3D_REPOSITORY") != "https://github.com/waskosky/box3d.git":
             errors.append("BOX3D_REPOSITORY must use the maintained waskosky/box3d fork")
-        for key in ("SCONS_VERSION", "EMSCRIPTEN_VERSION"):
+        for key in ("SCONS_VERSION", "ZSTANDARD_VERSION", "EMSCRIPTEN_VERSION"):
             if not lock.get(key):
                 errors.append(f"Missing toolchain pin: {key}")
     checks.append("Reproducible source and toolchain pins")

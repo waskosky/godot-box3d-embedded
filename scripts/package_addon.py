@@ -276,6 +276,7 @@ def main() -> int:
                 "emsdk_ref": lock_values.get("EMSDK_REF"),
                 "emscripten_version": lock_values.get("EMSCRIPTEN_VERSION"),
                 "scons_version": lock_values.get("SCONS_VERSION"),
+                "zstandard_version": lock_values.get("ZSTANDARD_VERSION"),
             },
             "binaries": included_binaries,
             "web_export_templates": web_templates,

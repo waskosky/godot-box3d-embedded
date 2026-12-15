@@ -21,6 +21,8 @@ else
 fi
 
 "$python_bin" -m pip install --upgrade pip
-"$python_bin" -m pip install "scons==$SCONS_VERSION"
+# Godot 4.8 compresses the generated GDExtension interface. Before Python
+# 3.14 there is no stdlib compression.zstd, so install its supported fallback.
+"$python_bin" -m pip install "scons==$SCONS_VERSION" "zstandard==$ZSTANDARD_VERSION; python_version < '3.14'"
 "$scons_bin" --version
 note "Pinned SCons environment is ready. Build scripts will discover it automatically."
