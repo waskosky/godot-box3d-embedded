@@ -120,6 +120,69 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Godot 4.8 and terrain queries
+
+See [matching builds and browser results](web-preview.md#godot-48-and-terrain-queries).
+Both native API lines distinguish a rejected triangle from a positive,
+unclipped ray fraction. Front hits at the exact limit count without replacing
+a previous tie. A heightfield grid walk computes the clipped endpoint from
+the original sweep to avoid rounding it outside the final cell. Mesh and
+heightfield probes hit at 0.5 and 1, missed just short and from behind, and
+returned 1.5 (not 1) when the native limit was 2. Godot's [layered ray
+test](../test_project/tests/ray_query_options_test.gd) checks input face order.
+
+Convex, mesh and heightmap attachments reuse untransformed geometry only at
+exact identity. At x = 480, local Z turns of ±0.000008 radians now shift the
+surface by ±0.00384 instead of zero, matching the body transform. The
+[small-turn check](../test_project/tests/trimesh_transform_test.gd) uses
+a shorter lever arm.
+
+Local integration A/B on shared Intel macOS, official Godot 4.8 Release,
+headless fixed 60 Hz, one requested worker. Ranges are the two orderings of
+each workload, not confidence intervals or browser results. Times in µs.
+
+| Workload | Before (`e6df06a`) | After |
+| --- | ---: | ---: |
+| Spare slot move, 4,095 reporting riders | 93–113 | 97–99 |
+| Same, 4,094 reporting riders | 1,966–2,305 | 91–97 |
+| Same, 2,048 reporting riders | 767–845 | 91–96 |
+| Same, 64 reporting riders | 80–89 | 90–93 |
+| Same, only a distant reporter | 58–66 | 58–61 |
+| Disable/enable, all riders reporting | 1,081–1,313 | 55–56 |
+| Append/remove last, all reporting | 2,098–2,630 | 55 |
+| Resize single-use shape, all reporting | 2,090–2,500 | 93–95 |
+| Wide terrain, one pair | 3,610–3,641 | 2.67–3.00 |
+| Wide terrain, up to 32 pairs | 3,637–3,659 | 7.67–14.33 |
+| Wide terrain, deepest rest | 3,662–3,700 | 3,739–4,678 |
+
+The [static edits](surface-and-contact-runtime.md) at `8ef3590` used
+4,096 sleeping boxes plus one distant reporter. We checked sleep and report
+counts and measured whole ticks (100 samples for movement; 50 two-tick
+averages for alternating edits). Partial reporting no longer forces a full
+refresh at the previous one-reporter boundary. Sparse cases did not all
+improve; the 64-rider case cost a few more microseconds.
+
+Terrain timings used `d077d3e`, before the unrelated sparse reporting tweak.
+A 63.8 × 1 × 63.8 box overlapped a 65 × 65 flat Godot heightmap (8,192
+triangles) by 0.1. Medians of nine batches, per query. The terrain callback
+stops after the first manifold that satisfies the remaining pair limit.
+The [prefix regression](../test_project/tests/direct_query_geometry_test.gd)
+checks order. A narrow 0.8-wide box went from 5.48 to 2.38–2.90 µs for
+one pair. Deepest rest and recovery remain exhaustive; no speedup is claimed
+for these, simulation steps in general, or standalone native heightfield
+enumeration. Godot heightmaps here are mesh-backed.
+
+Both builds passed a Godot 4.8 hit → masked miss → hit probe reusing each
+of the six [direct query result types](behavior-differences.md#reusing-results-in-godot-48).
+On the same integration terrain, checking for an endpoint hit with
+`intersect_ray_into` took 0.88–1.00 µs versus 2.91–3.29 µs with a new
+dictionary. A single wide-box pair with `collide_shape_into` took
+1.73–1.74 µs versus 2.33–2.37 µs with the array API. These are GDScript
+call costs checking success, nine alternating batches of 2,000 calls after
+warmup. They do not measure the solver. Godot 4.8 adds angular target
+rotation to Generic6DOF joints; [that joint](index.md) remains unsupported
+by this backend.
+
 ## Capsule rays, small turns and compound supports
 
 [Matching builds and native pins](web-preview.md#capsule-rays-small-turns-and-compound-supports).

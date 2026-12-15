@@ -6,7 +6,7 @@ title: Installation
 
 ## Requirements
 
-- Godot 4.3 or newer (the demo project targets 4.7)
+- Godot 4.3 or newer (the demo project targets 4.8)
 
 ## From a release
 
@@ -21,6 +21,13 @@ your-project/
       godot-box3d.dll        (Windows)
       libgodot-box3d.dylib   (macOS)
 ```
+
+For a [4.8 development snapshot](web-preview.md#godot-48-and-terrain-queries),
+copy [the addon descriptor](../test_project/addons/godot-box3d/godot-box3d.gdextension)
+from that checkout into the layout above. Download `godot-box3d-Linux` or
+`godot-box3d-Windows` from the matching **Build** run and place the library
+in `bin/`. For macOS, [build locally](building.md) from the same revision;
+neither of the first two 4.8 builds has a hosted macOS artifact.
 
 Then set **Project Settings → Physics → 3D → Physics Engine** to `Box3D Physics` and restart Godot.
 

@@ -1,7 +1,13 @@
 # Native upstream integration and the adapter pin
 
-The [capsule ray correction](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
-advances the compatible native pin to
+The [terrain endpoint fix](physics-readiness.md#godot-48-and-terrain-queries)
+uses [`e248625`](https://github.com/waskosky/box3d/commit/e2486251d63005a0dda84a49170d4dc773d9acf7)
+for the baseline and [`3acc5f6`](https://github.com/waskosky/box3d/commit/3acc5f639d4366771ffdf81d1e1921c9ed716b67)
+for the newer integration API. The move to Godot 4.8 does not switch native
+API families or raise the minimum desktop GDExtension API.
+
+The earlier [capsule ray correction](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
+advanced the compatible native pin to
 [`add9db3`](https://github.com/waskosky/box3d/commit/add9db3903dbbcc520ac2a558a0254bcd83811f3)
 and the new-API integration pin to
 [`9926366`](https://github.com/waskosky/box3d/commit/9926366e2450144857c60eb7e032f9da6de89871).

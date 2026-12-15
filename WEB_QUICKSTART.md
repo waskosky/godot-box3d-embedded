@@ -1,6 +1,6 @@
 # Box3D Web quick start
 
-Godot Web exports can load `godot-box3d` when the extension side module and the Godot Web template are built with matching dynamic-link settings. This repository uses a supported single-threaded profile with Godot 4.7 and Emscripten 4.0.20.
+Godot Web exports can load `godot-box3d` when the extension side module and the Godot Web template are built with matching dynamic-link settings. This repository uses a supported single-threaded profile with Godot 4.8 stable and Emscripten 6.0.12.
 
 Preview 5 and newer builds use our maintained [native Box3D fork](https://github.com/waskosky/box3d)
 with the [CCD response correction](docs/ccd-response.md). Older preview
@@ -9,7 +9,14 @@ copying a newer archive beside it.
 
 ## Fastest route: use a prebuilt Web bundle
 
-For **Godot 4.7**, install the [preview 8 native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-native-editor.zip). Download its matching [Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip) and [SHA-256 checksum](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip.sha256). See the [qualification and limits](docs/web-preview.md#web-preview-8) and [preview 8 migration notes](docs/behavior-differences.md#upgrading-to-preview-8) before deployment. When upgrading from preview 2, read the [material](docs/behavior-differences.md#physics-materials) and [motor retuning](docs/behavior-differences.md#hinge-motor-impulse-budget) notes. For development snapshots, download the `godot-box3d-web-release` artifact from a successful [Web build and smoke run](https://github.com/waskosky/godot-box3d-embedded/actions/workflows/web.yml). Match the addon and Web files to the same qualified source revision.
+For **Godot 4.8**, choose a [validated snapshot](docs/web-preview.md#godot-48-and-terrain-queries).
+Install its [desktop addon](docs/installation.md) first. Download the
+`godot-box3d-web-release` artifact from the matching Web run, extract the
+Actions download, verify the included checksum, then open the inner ZIP.
+For worker-main builds, use [the static instructions](docs/static-embedding.md)
+instead. Do not use the 4.7 preview files with the 4.8 editor.
+
+For **Godot 4.7** only, install the [preview 8 native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-native-editor.zip). Download its matching [Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip) and [SHA-256 checksum](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip.sha256). See the [qualification and limits](docs/web-preview.md#web-preview-8) and [preview 8 migration notes](docs/behavior-differences.md#upgrading-to-preview-8) before deployment. When upgrading from preview 2, read the [material](docs/behavior-differences.md#physics-materials) and [motor retuning](docs/behavior-differences.md#hinge-motor-impulse-budget) notes.
 
 The archive contains:
 
@@ -36,13 +43,13 @@ your-project/
     └── godot-box3d.gdextension
 ```
 
-Open the project with Godot 4.7 when using the supplied templates. Then:
+Open the project with the matching editor (4.8 for current builds, 4.7 for preview 8). Then:
 
 1. Open **Project Settings → Physics → 3D → Physics Engine**.
 2. Select **Box3D Physics** and restart the editor.
 3. Create or edit a Web export preset.
 4. Enable **Extensions Support** and disable **Thread Support**.
-5. Install the official Godot 4.7 export templates and leave the custom template paths empty. The bundle's two ZIPs are an optional source-built alternative.
+5. Set the custom Debug and Release template paths to the bundle's corresponding ZIPs. Alternatively, install the official export templates for the same Godot version and leave both paths empty.
 6. Export the project normally.
 
 The equivalent project setting is:
@@ -57,9 +64,14 @@ The equivalent project setting is:
 
 Requirements:
 
-- Git and Python 3.
+- Git and Python 3.10 or newer.
 - A C/C++ build toolchain available on Linux or macOS.
 - Enough free disk space for Emscripten, Godot source, and build outputs.
+
+Upgrading an existing checkout from 4.7? Start a shell without the old
+`emcc` on PATH and run `export EMSDK_DIR="$PWD/.deps/emsdk-6.0.12"` at
+the repository root first. This keeps your previous SDK available for
+rollback. Leave `GODOT_SOURCE_DIR` unset for the new versioned engine checkout.
 
 From the repository root, run:
 
@@ -91,7 +103,7 @@ Open <http://127.0.0.1:8060/>. Do not test by opening `index.html` directly from
 
 ## Verify the included smoke project
 
-Point `GODOT_BIN` at a Godot 4.7 executable, then export the release smoke scene:
+Point `GODOT_BIN` at a Godot 4.8 executable, then export the release smoke scene:
 
 ```bash
 GODOT_BIN=/path/to/godot
@@ -163,7 +175,7 @@ for those separate gates.
 
 ## Important compatibility rules
 
-- Official Godot 4.7 templates include dynamic-link variants, selected by **Extensions Support**. Custom templates are optional for this profile; static embedding still requires a host-owned template.
+- Official Godot 4.8 templates include dynamic-link variants, selected by **Extensions Support**. Custom templates are optional for this profile; static embedding still requires a host-owned template.
 - Keep extension support enabled and thread support disabled for this profile.
 - The supported no-thread profile always runs Box3D with one worker.
 - Do not mix a side module and Godot template built with different Emscripten versions.

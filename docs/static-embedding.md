@@ -6,9 +6,17 @@ title: Static Web embedding
 
 This downstream profile links the existing Godot extension and godot-cpp into a custom Godot Web template. A small engine module registers `godot_box3d_main` through Godot's function-based GDExtension loader before physics-server initialization. The ordinary [Web extension profile](../WEB_QUICKSTART.md) remains available as a development and rollback path.
 
-The purpose is to run the application main loop in a worker while the browser owns its page UI on the main thread. Godot 4.7 disables `proxy_to_pthread` when dynamic linking is enabled. Static embedding lets this host use `threads=yes dlink_enabled=no proxy_to_pthread=yes`. It does not imply that all multithreading requires static linking, or guarantee a startup or frame-rate improvement.
+The purpose is to run the application main loop in a worker while the browser owns its page UI on the main thread. Godot 4.8 still disables `proxy_to_pthread` when dynamic linking is enabled. Static embedding lets this host use `threads=yes dlink_enabled=no proxy_to_pthread=yes`. It does not imply that all multithreading requires static linking, or guarantee a startup or frame-rate improvement.
 
 ## Use the prebuilt preview
+
+For **Godot 4.8** use the [current snapshot record](web-preview.md#godot-48-and-terrain-queries)
+to match a desktop library with its row's `godot-box3d-embedded-static-web`
+artifact. The workflow download contains the bundle in `dist/web-static-templates/`.
+Install the [desktop addon](installation.md), select **Box3D Physics** and
+the Compatibility renderer, then follow steps 2–3 below.
+Upgrading a 4.7 project requires both new host templates and a fresh export.
+Do not replace only the archives, the editor, or the exported PCK.
 
 [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8) contains matching artifacts for Godot 4.7:
 
@@ -24,7 +32,9 @@ before reusing tuned scenes. Also read [preview 8's lifecycle and sleep changes]
 
 ## Build both templates
 
-From a clean checkout of this fork:
+From a clean checkout of this fork with Python 3.10 or newer. When upgrading
+from 4.7, use [a separate SDK directory](../WEB_QUICKSTART.md#build-the-web-bundle-from-source)
+and let the script create its own versioned engine checkout.
 
 ```sh
 scripts/setup_python_build_env.sh
@@ -74,13 +84,13 @@ Use `--godot /path/to/godot` if needed. The helper creates a temporary project, 
 
 ## Build the release archives
 
-Use a separate checkout/build directory for this profile: the pinned godot-cpp generates architecture-dependent wrappers. Requirements are Git, Python 3, a C/C++ toolchain, and enough space to compile Godot. From a clean fork checkout:
+Use a separate checkout/build directory for this profile: the pinned godot-cpp generates architecture-dependent wrappers. Requirements are Git, Python 3.10 or newer, a C/C++ toolchain, and enough space to compile Godot. From a clean fork checkout:
 
 ```sh
 scripts/setup_python_build_env.sh
 scripts/bootstrap_dependencies.sh
 scripts/setup_web_toolchain.sh
-source .deps/emsdk/emsdk_env.sh
+source "${EMSDK_DIR:-.deps/emsdk}/emsdk_env.sh"
 MAX_JOBS=4 scripts/build_web_static.sh
 ```
 
@@ -91,7 +101,7 @@ bin/web/static/libgodot-box3d-static.web.template_release.wasm32.a
 bin/web/static/libgodot-cpp.web.template_release.wasm32.a
 ```
 
-Use the exact source revisions in [dependencies.lock](../dependencies.lock). Existing dependency checkouts and edits are preserved; explicitly save and update a checkout if its revision differs from the pin. These archives use the godot-cpp 4.3 API exposed by the adapter; the custom host uses the pinned Godot 4.7 engine and Emscripten 4.0.20. Keep single precision, wasm32, SIMD and thread settings consistent. Do not reuse archives from another dependency tuple.
+Use the exact source revisions in [dependencies.lock](../dependencies.lock). Existing dependency checkouts and edits are preserved; explicitly save and update a checkout if its revision differs from the pin. These archives use the godot-cpp 4.3 API exposed by the adapter; the custom host uses the pinned Godot 4.8 engine and Emscripten 6.0.12. Keep single precision, wasm32, SIMD and thread settings consistent. Do not reuse archives from another dependency tuple.
 
 ## Build the host template
 
@@ -103,8 +113,8 @@ source dependencies.lock
 git clone --filter=blob:none --no-checkout "$GODOT_ENGINE_REPOSITORY" .deps/godot-worker-main
 git -C .deps/godot-worker-main checkout --detach "$GODOT_ENGINE_REF"
 GODOT_SRC="$BOX3D_DIR/.deps/godot-worker-main"
-git -C "$GODOT_SRC" apply --check "$BOX3D_DIR/patches/godot-4.7/web-worker-readback.patch"
-git -C "$GODOT_SRC" apply "$BOX3D_DIR/patches/godot-4.7/web-worker-readback.patch"
+git -C "$GODOT_SRC" apply --check "$BOX3D_DIR/patches/godot/web-worker-readback.patch"
+git -C "$GODOT_SRC" apply "$BOX3D_DIR/patches/godot/web-worker-readback.patch"
 .venv/bin/scons -C "$GODOT_SRC" -j4 \
   platform=web target=template_release arch=wasm32 precision=single \
   threads=yes dlink_enabled=no proxy_to_pthread=yes \

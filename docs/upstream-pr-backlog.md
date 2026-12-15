@@ -134,6 +134,12 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The [terrain and static-slot work](physics-readiness.md#godot-48-and-terrain-queries)
+is downstream evidence only. Ray endpoint handling belongs to native Box3D;
+the contact budget and exact local rotations are adapter changes. Static-slot
+timings rely on downstream report reuse. Godot 4.8 host tooling and worker-main
+qualification stay downstream. Applicability upstream has not been reviewed.
+
 The [capsule ray, small-turn and compound-support work](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
 is downstream only. The ray fix belongs to the native dependency. The direct
 wake correction is independent of the static-slot timing result, which relies
