@@ -70,6 +70,14 @@ component still stops if it came from the animation. With
 `sync_to_physics = false`, the node can temporarily lead the collider during
 a capped move. Use smaller per-tick changes when exact visual alignment matters.
 
+In the [sleeping support follow-up](physics-readiness.md#sleeping-supports-and-repeated-commands),
+repeating a completed turn no longer wakes a platform's riders just to correct
+rotation round-off. New small turns still work. One-shot forces and impulses
+on a frozen platform no longer wake its riders either. A queued force or
+torque still applies if you thaw the body before the next physics step; if
+it stays frozen through that step the load expires. Impulses are immediate,
+not queued. Persistent force and torque settings are unchanged.
+
 Enabling or moving a live collision shape on a sleeping kinematic body now
 wakes the owner so it can displace a sleeping neighbor. A collision exception
 that removes a supporting contact lets the rider fall, even with contact
