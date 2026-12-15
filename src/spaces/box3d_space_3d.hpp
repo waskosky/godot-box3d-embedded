@@ -17,6 +17,7 @@ class Box3DAreaImpl3D;
 class Box3DBodyImpl3D;
 class Box3DPhysicsDirectSpaceState3D;
 class Box3DShapedObjectImpl3D;
+class Box3DShapeInstance3D;
 
 // Wraps one b3WorldId 1:1. Owns per-step event draining: b3World_Step's event arrays are
 // transient (Box3D documents them as becoming invalid once bodies/shapes are destroyed),
@@ -65,7 +66,7 @@ public:
 	void update_contact_reporting(Box3DBodyImpl3D* p_body);
 	void queue_contact_refresh(Box3DBodyImpl3D* p_body);
 	void remove_contact_refresh(Box3DBodyImpl3D* p_body);
-	void invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors = false, b3ShapeId p_shape = b3_nullShapeId);
+	void invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors = false, const Box3DShapeInstance3D* p_slot = nullptr);
 	void invalidate_joint_contact_reports(Box3DBodyImpl3D* p_a, Box3DBodyImpl3D* p_b);
 	// Conservative external-mutation epoch; no per-contact reverse graph is needed.
 	void invalidate_contact_reports() { ++contact_report_revision; }

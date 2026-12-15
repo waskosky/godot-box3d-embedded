@@ -297,6 +297,33 @@ func _small_contact_caps() -> void:
 	bodies[1].position.y += 3
 	await _ticks(2)
 	_check(remaining.get_contact_count() == 0, "teleporting the rigid reporter updates its own contacts")
+	# Append another fixture, then mutate the sole attachment of its resource
+	# while the existing rider sleeps. Removing the last slot cannot shift it.
+	var extra := CollisionShape3D.new()
+	var support := BoxShape3D.new()
+	extra.shape = support
+	extra.position = Vector3(10, -0.5, 0)
+	floor_body.add_child(extra)
+	bodies[1].position = extra.global_position + Vector3.UP
+	bodies[1].linear_velocity = Vector3.ZERO
+	await _ticks(20)
+	bodies[1].sleeping = true
+	await _ticks(2)
+	_check(remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 2,
+		"appending a static slot establishes the new pair")
+	support.size.y = 0.25
+	await _ticks(3)
+	_check(remaining.get_contact_count() == 0 and remaining.linear_velocity.y < 0,
+		"editing a single-use shape clears its old sleeping pair")
+	await _ticks(35)
+	bodies[1].sleeping = true
+	await _ticks(2)
+	_check(remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 2,
+		"the resized fixture supports the rider again")
+	extra.free()
+	await _ticks(3)
+	_check(remaining.get_contact_count() == 0 and remaining.linear_velocity.y < 0,
+		"removing the final slot releases the sleeping rider")
 	for body in bodies: body.free()
 	floor_body.free()
 

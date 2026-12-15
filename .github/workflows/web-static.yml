@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     env:
-      GODOT_ARCHIVE: Godot_v4.7-stable_linux.x86_64
-      GODOT_SHA512: b639ca9c1ddea39bb3df89bd5283a51ca6047467abe6b25e9436566f2b2082ede633025073989ecf39c7d5d3c2493d80ea13e3af6dd5e261bbf89e462d6d2214
+      GODOT_ARCHIVE: Godot_v4.8-stable_linux.x86_64
+      GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
       LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v7
@@ -44,8 +44,8 @@ jobs:
         id: engine-cache
         uses: actions/cache/restore@v5
         with:
-          path: .deps/godot-static-4.7-stable
-          key: box3d-static-engine-v1-${{ runner.os }}-${{ hashFiles('dependencies.lock', 'scripts/build_web_static_templates.sh', 'patches/godot-4.7/web-worker-readback.patch', 'examples/godot_static/box3d_static/*') }}
+          path: .deps/godot-static-4.8-stable
+          key: box3d-static-engine-v1-${{ runner.os }}-${{ hashFiles('dependencies.lock', 'scripts/build_web_static_templates.sh', 'patches/godot/web-worker-readback.patch', 'examples/godot_static/box3d_static/*') }}
 
       - name: Set up pinned build tools
         if: inputs.reuse_run_id == ''
@@ -66,7 +66,7 @@ jobs:
         if: inputs.reuse_run_id == '' && steps.engine-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: .deps/godot-static-4.7-stable
+          path: .deps/godot-static-4.8-stable
           key: ${{ steps.engine-cache.outputs.cache-primary-key }}
 
       - name: Download existing static build
@@ -99,7 +99,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
           curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" \
-            "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/${GODOT_ARCHIVE}.zip"
+            "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/${GODOT_ARCHIVE}.zip"
           printf '%s  %s\n' "$GODOT_SHA512" "$RUNNER_TEMP/godot.zip" | sha512sum --check -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/$GODOT_ARCHIVE"

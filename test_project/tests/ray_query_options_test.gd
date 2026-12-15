@@ -188,6 +188,12 @@ func _layered_mesh_hits() -> void:
 		var q := PhysicsRayQueryParameters3D.create(start, start + direction * 4)
 		q.hit_back_faces = false
 		_check(state.intersect_ray(q).get("face_index", -1) == 1 - near_face, "front-only layered ray reaches the far front face")
+		q.to = start + direction * 3
+		var endpoint := state.intersect_ray(q)
+		_check(endpoint.get("face_index", -1) == 1 - near_face and endpoint.get("position") == q.to,
+				"one-sided ray includes the exact endpoint past a backface")
+		q.to = start + direction * 2.999
+		_check(state.intersect_ray(q).is_empty(), "one-sided ray does not extend past its endpoint")
 		q.hit_back_faces = true
 		for length: float in [4.0, 1.0]:
 			q.to = start + direction * length
@@ -222,6 +228,9 @@ func _heightmap_hits() -> void:
 	_check(hit.get("face_index", -2) == -1, "heightmap hits have no concave input face index")
 	query.hit_back_faces = false
 	_check(state.intersect_ray(query).is_empty(), "heightmap backface hits honor the query flag")
+	query.from = point + Vector3.UP
+	query.to = point
+	_check(state.intersect_ray(query).get("position") == point, "front-only ray includes the heightmap endpoint")
 	terrain.queue_free()
 	await process_frame
 	await physics_frame

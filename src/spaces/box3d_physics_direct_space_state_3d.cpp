@@ -114,7 +114,9 @@ bool contact_query_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 		ctx->geometry.emplace(ctx->shape);
 	}
 	LocalVector<Box3DRecoveryContact> contacts;
-	ctx->geometry->contacts(ctx->transform, p_shape_id, ctx->margin, contacts);
+	// Rest info needs the deepest contact; collide_shape only needs the remaining pairs.
+	const uint32_t limit = ctx->rest != nullptr ? UINT32_MAX : (uint32_t)(ctx->max_results - ctx->count);
+	ctx->geometry->contacts(ctx->transform, p_shape_id, ctx->margin, contacts, limit);
 	for (const Box3DRecoveryContact& contact : contacts) {
 		// Native manifolds store the midpoint and signed surface separation.
 		const b3Vec3 query_point = b3MulAdd(contact.point, 0.5f * contact.separation, contact.normal);

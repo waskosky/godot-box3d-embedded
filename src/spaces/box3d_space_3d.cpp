@@ -196,7 +196,7 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
-void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors, b3ShapeId p_shape) {
+void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors, const Box3DShapeInstance3D* p_slot) {
 	const bool refresh = !contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision;
 	if (!refresh && !p_wake_neighbors) {
 		return; // No reporters, or a full refresh is already pending.
@@ -204,12 +204,15 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 	if (refresh && p_body->get_max_contacts_reported() > 0 && contact_reporters.has(p_body)) {
 		p_body->invalidate_contacts();
 	}
+	if (p_slot != nullptr && !p_slot->has_shape_id()) {
+		return; // Appending or enabling a static slot has no old neighbors.
+	}
 	const b3BodyId body = p_body->get_body_id();
 	const int capacity = b3Body_GetContactCapacity(body);
 	if (capacity <= 0) {
 		return;
 	}
-	if (!p_wake_neighbors && (uint32_t)capacity > contact_reporters.size()) {
+	if (p_slot == nullptr && !p_wake_neighbors && (uint32_t)capacity > contact_reporters.size()) {
 		// Avoid walking a large mover's contact list when few bodies report.
 		invalidate_contact_reports();
 		return;
@@ -220,8 +223,8 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 	neighbor_contact_pairs.resize(capacity);
 	// Both native queries use body capacity. A single-slot query still walks
 	// the list but only copies and queues contacts on the affected fixture.
-	const int count = B3_IS_NON_NULL(p_shape) ?
-			b3Shape_GetContactData(p_shape, neighbor_contact_pairs.ptr(), capacity) :
+	const int count = p_slot != nullptr ?
+			b3Shape_GetContactData(p_slot->get_shape_id(), neighbor_contact_pairs.ptr(), capacity) :
 			b3Body_GetContactData(body, neighbor_contact_pairs.ptr(), capacity);
 	for (int i = 0; i < count; ++i) {
 		const b3ContactData& pair = neighbor_contact_pairs[i];

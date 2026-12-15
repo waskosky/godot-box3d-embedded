@@ -29,15 +29,15 @@ jobs:
         include:
           - os: ubuntu-latest
             cmake-generator: Ninja
-            godot-archive: Godot_v4.7-stable_linux.x86_64.zip
-            godot-executable: Godot_v4.7-stable_linux.x86_64
+            godot-archive: Godot_v4.8-stable_linux.x86_64.zip
+            godot-executable: Godot_v4.8-stable_linux.x86_64
           - os: windows-latest
             cmake-generator: Ninja
-            godot-archive: Godot_v4.7-stable_win64.exe.zip
-            godot-executable: Godot_v4.7-stable_win64.exe
+            godot-archive: Godot_v4.8-stable_win64.exe.zip
+            godot-executable: Godot_v4.8-stable_win64.exe
           - os: macos-latest
             cmake-generator: Ninja
-            godot-archive: Godot_v4.7-stable_macos.universal.zip
+            godot-archive: Godot_v4.8-stable_macos.arm64.zip
             godot-executable: Godot.app/Contents/MacOS/Godot
 
     runs-on: ${{ matrix.os }}
@@ -79,7 +79,7 @@ jobs:
       - name: Install Godot
         shell: bash
         env:
-          GODOT_VERSION: 4.7-stable
+          GODOT_VERSION: 4.8-stable
           GODOT_ARCHIVE: ${{ matrix.godot-archive }}
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
@@ -196,7 +196,7 @@ jobs:
         run: |
           curl -L --fail --retry 3 \
             -o "$RUNNER_TEMP/godot.zip" \
-            https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_macos.universal.zip
+            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_macos.arm64.zip
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
 
       - name: Configure AddressSanitizer build
@@ -239,9 +239,9 @@ jobs:
       - name: Install Godot
         shell: bash
         env:
-          GODOT_VERSION: 4.7-stable
-          GODOT_ARCHIVE: Godot_v4.7-stable_linux.x86_64.zip
-          GODOT_EXECUTABLE: Godot_v4.7-stable_linux.x86_64
+          GODOT_VERSION: 4.8-stable
+          GODOT_ARCHIVE: Godot_v4.8-stable_linux.x86_64.zip
+          GODOT_EXECUTABLE: Godot_v4.8-stable_linux.x86_64
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
           curl -L --fail --retry 3 \
@@ -267,7 +267,7 @@ jobs:
       - name: Run headless tests with UBSan
         shell: bash
         env:
-          GODOT_BIN: ${{ runner.temp }}/godot/Godot_v4.7-stable_linux.x86_64
+          GODOT_BIN: ${{ runner.temp }}/godot/Godot_v4.8-stable_linux.x86_64
           BUILD_DIR: ${{ github.workspace }}/build-ubsan
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: scripts/run_headless_tests.sh

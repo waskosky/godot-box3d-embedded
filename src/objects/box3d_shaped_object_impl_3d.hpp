@@ -46,7 +46,7 @@ public:
 
 	// Capture contacts and detach borrowed meshes before a shared resource changes.
 	// Update each remaining convex fixture without losing the native sensor pair.
-	void shape_data_will_change(const Box3DShapeImpl3D* p_shape);
+	void shape_data_will_change(const Box3DShapeImpl3D* p_shape, bool p_single_slot);
 
 	void shape_data_changed(const Box3DShapeImpl3D* p_shape);
 
@@ -88,7 +88,7 @@ protected:
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
 	// Capture touching reporters once per edit, before any pair can be unlinked.
-	virtual void _before_contact_change(bool p_pose_changed = false, b3ShapeId p_shape = b3_nullShapeId) {}
+	virtual void _before_contact_change(bool p_pose_changed = false, const Box3DShapeInstance3D* p_slot = nullptr) {}
 
 	// Only live edits change mass/extents or wake the owner.
 	void _finish_shape_mutation(bool p_live_change);

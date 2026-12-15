@@ -35,6 +35,15 @@ func _run() -> void:
 	_check(resting_y > 3.5, "body rests on an offset trimesh, not at the body origin")
 	_check(absf(resting_y - 4.5) < 0.2, "resting height matches the offset shape surface")
 
+	# A tiny rotation is observable away from the pivot, even with no translation.
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(8, 1, 0), Vector3(8, -1, 0))
+	for angle: float in [0.000008, -0.000008, 0.0]:
+		collision.transform = Transform3D(Basis(Vector3.BACK, angle), Vector3.ZERO)
+		await physics_frame
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		_check(hit.get("collider") == floor_body and absf(hit.position.y - 8 * tan(angle)) < 0.00001,
+				"trimesh preserves small rotations at the origin")
+
 	if failures == 0:
 		print("RESULT: PASS - trimesh honors its local shape transform")
 	else:

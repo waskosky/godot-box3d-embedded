@@ -143,7 +143,7 @@ b3ShapeId sync_box3d_shape(
 
 		case PhysicsServer3D::SHAPE_CONVEX_POLYGON: {
 			auto* convex_shape = static_cast<Box3DConvexPolygonShapeImpl3D*>(shape);
-			return apply_hull(convex_shape->get_hull(), local.origin != Vector3() || !local.basis.is_equal_approx(Basis()));
+			return apply_hull(convex_shape->get_hull(), local != Transform3D());
 		}
 
 		case PhysicsServer3D::SHAPE_CONCAVE_POLYGON: {
@@ -152,7 +152,7 @@ b3ShapeId sync_box3d_shape(
 
 			// b3CreateMeshShape takes no transform, so an offset or rotated instance needs
 			// its own mesh with the local transform baked into the vertices.
-			if (local.origin == Vector3() && local.basis.is_equal_approx(Basis())) {
+			if (local == Transform3D()) {
 				const b3MeshData* mesh = mesh_shape->get_mesh();
 				if (mesh == nullptr) {
 					return b3_nullShapeId;
@@ -175,7 +175,7 @@ b3ShapeId sync_box3d_shape(
 				return b3_nullShapeId;
 			}
 			def.invokeContactCreation = true;
-			if (local.origin == Vector3() && local.basis.is_equal_approx(Basis())) {
+			if (local == Transform3D()) {
 				return b3CreateMeshShape(p_body_id, &def, mesh, b3Vec3{1.0f, 1.0f, 1.0f});
 			}
 			b3MeshData* baked = height_shape->build_mesh(local);
@@ -273,7 +273,7 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 	shapes.push_back(instance);
 
 	if (has_body_id() && !p_disabled) {
-		_before_contact_change();
+		_before_contact_change(false, &shapes[shapes.size() - 1]);
 		_sync_shape_instance(shapes[shapes.size() - 1]);
 		_finish_shape_mutation(true);
 	}
@@ -320,7 +320,7 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	const bool live_change = !instance.is_disabled();
 	// Removing even a disabled slot can renumber surviving contacts.
 	if (live_change || p_index + 1 < (int32_t)shapes.size()) {
-		_before_contact_change();
+		_before_contact_change(false, p_index + 1 == (int32_t)shapes.size() ? &instance : nullptr);
 	}
 	_destroy_shape_instance(instance);
 	if (Box3DShapeImpl3D* shape = instance.get_shape()) {
@@ -368,7 +368,7 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 		return;
 	}
 	if (!instance.is_disabled()) {
-		_before_contact_change(false, instance.get_shape_id());
+		_before_contact_change(false, &instance);
 	}
 	if ((old_shape != nullptr && uses_mesh(old_shape->get_type())) || uses_mesh(p_shape->get_type())) {
 		_destroy_shape_instance(instance);
@@ -403,12 +403,12 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 	_finish_shape_mutation(live_change);
 }
 
-void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_shape) {
+void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_shape, bool p_single_slot) {
 	bool captured = false;
 	for (auto& instance : shapes) {
 		if (instance.get_shape() == p_shape && !instance.is_disabled()) {
 			if (!captured) {
-				_before_contact_change();
+				_before_contact_change(false, p_single_slot ? &instance : nullptr);
 				captured = true;
 			}
 			if (uses_mesh(p_shape->get_type())) {
@@ -524,7 +524,7 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 			return;
 		}
 	}
-	_before_contact_change(false, instance.get_shape_id());
+	_before_contact_change(false, &instance);
 	if (uses_mesh(type)) {
 		_destroy_shape_instance(instance);
 	}
@@ -543,7 +543,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	if (instance.is_disabled() == p_disabled) {
 		return;
 	}
-	_before_contact_change(false, instance.get_shape_id());
+	_before_contact_change(false, &instance);
 	instance.set_disabled(p_disabled);
 	if (p_disabled) {
 		_destroy_shape_instance(instance);
