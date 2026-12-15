@@ -82,7 +82,7 @@ public:
 	void register_area(Box3DAreaImpl3D* p_area);
 
 	void unregister_area(Box3DAreaImpl3D* p_area);
-	void update_area_override_membership(Box3DAreaImpl3D* p_area);
+	void update_area_overrides(Box3DAreaImpl3D* p_area, bool p_membership_or_priority_changed);
 	void queue_area_monitoring(Box3DAreaImpl3D* p_area, bool p_other_is_area);
 
 	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);

@@ -48,7 +48,6 @@ public:
 	bool can_detect(const Box3DShapedObjectImpl3D* p_other) const;
 	uint64_t get_monitor_generation(bool p_other_is_area) const { return p_other_is_area ? area_monitor_generation : body_monitor_generation; }
 	void set_space(Box3DSpace3D* p_space) override;
-	void set_transform(const Transform3D& p_transform) override;
 
 	float get_priority() const { return priority; }
 
@@ -95,7 +94,6 @@ protected:
 	bool _sensor_events_enabled() const override;
 
 private:
-	void _set_override_mode(OverrideMode& r_mode, OverrideMode p_mode);
 	void _update_sensor_events();
 
 	Callable body_monitor_callback;

@@ -65,7 +65,18 @@ func _run() -> void:
 	area.position.x = -20
 	body.linear_velocity = Vector3.ZERO
 	await _ticks()
-	_check(state.linear_velocity.x < -0.2, "moving a point-gravity area invalidates its occupants' settings")
+	_check(state.linear_velocity.x < -0.2, "moving a point field changes the live acceleration")
+	body.sleeping = true
+	await _ticks(2)
+	area.position.x = 5
+	area.gravity_point_center = Vector3(0, 0, 12)
+	area.gravity = 12.0
+	await _ticks(2)
+	_check(body.sleeping, "moving and editing a point field leaves sleepers alone")
+	body.linear_velocity = Vector3.UP
+	await _ticks(1)
+	_check(state.linear_velocity.z > 0.17 and state.linear_velocity.x > 0.06,
+		"first wake uses the latest point field position, center and strength")
 	# Move the field back, make it uniform, and retain a single physical overlap.
 	area.position = Vector3.ZERO
 	area.gravity_point = false

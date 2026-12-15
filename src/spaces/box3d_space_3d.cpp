@@ -318,14 +318,19 @@ void Box3DSpace3D::unregister_area(Box3DAreaImpl3D* p_area) {
 	p_area->clear_overlaps();
 }
 
-void Box3DSpace3D::update_area_override_membership(Box3DAreaImpl3D* p_area) {
+void Box3DSpace3D::update_area_overrides(Box3DAreaImpl3D* p_area, bool p_membership_or_priority_changed) {
 	// The default area supplies world parameters; it isn't a registered sensor.
 	if (!areas.has(p_area)) {
 		return;
 	}
 	const bool enabled = p_area->has_space_override();
 	for (const KeyValue<RID, int32_t>& overlap : p_area->get_overlaps()) {
-		_set_body_override(Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key), p_area, enabled);
+		auto* body = Box3DPhysicsServer3D::get_singleton()->get_body(overlap.key);
+		if (p_membership_or_priority_changed) {
+			_set_body_override(body, p_area, enabled);
+		} else if (body != nullptr) {
+			body->mark_environment_dirty();
+		}
 	}
 }
 
