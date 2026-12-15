@@ -24,7 +24,7 @@ esac
 
 godot_source_dir="${GODOT_SOURCE_DIR:-$repo_root/.deps/godot-static-$GODOT_ENGINE_LABEL}"
 ensure_git_checkout "Godot Engine" "$GODOT_ENGINE_REPOSITORY" "$GODOT_ENGINE_REF" "$GODOT_ENGINE_LABEL" "$godot_source_dir"
-patch="$repo_root/patches/godot-4.7/web-worker-readback.patch"
+patch="$repo_root/patches/godot/web-worker-readback.patch"
 [[ -z "$(git -C "$godot_source_dir" ls-files --others --exclude-standard)" ]] || fail "Godot has untracked source files; use a separate clean checkout."
 if git -C "$godot_source_dir" diff --quiet HEAD; then
     git -C "$godot_source_dir" apply --check "$patch"
@@ -67,9 +67,9 @@ output = Path(sys.argv[1]).resolve()
 targets = sys.argv[3:]
 lock = parse_lock(REPO_ROOT / "dependencies.lock")
 module_files = [Path("examples/godot_static/box3d_static") / name for name in ("config.py", "SCsub", "register_types.h", "register_types.cpp")]
-support = [Path(name) for name in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "dependencies.lock", "patches/godot-4.7/web-worker-readback.patch")]
+support = [Path(name) for name in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "dependencies.lock", "patches/godot/web-worker-readback.patch")]
 support += module_files + [Path(path) for path in subprocess.check_output(["git", "ls-files", "docs"], cwd=REPO_ROOT, text=True).splitlines()]
-build_inputs = module_files + [Path(name) for name in ("dependencies.lock", "SConstruct", "scripts/build_web_static.sh", "scripts/build_web_static_templates.sh", "patches/godot-4.7/web-worker-readback.patch")]
+build_inputs = module_files + [Path(name) for name in ("dependencies.lock", "SConstruct", "scripts/build_web_static.sh", "scripts/build_web_static_templates.sh", "patches/godot/web-worker-readback.patch")]
 artifacts = []
 for target in targets:
     variant = target.removeprefix("template_")
