@@ -194,21 +194,12 @@ void Box3DSpace3D::remove_contact_refresh(Box3DBodyImpl3D* p_body) {
 	p_body->contact_step_index = UINT32_MAX;
 }
 
-void Box3DSpace3D::invalidate_contact_reports_if_paired(b3BodyId p_body) {
-	// Teardown and body type changes keep the conservative fallback. An isolated fixture
-	// cannot invalidate a sleeping pair. Check before destroying its contacts.
-	if (!contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision &&
-			b3Body_GetContactCapacity(p_body) > 0) {
-		invalidate_contact_reports();
-	}
-}
-
 void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool p_wake_neighbors) {
 	const bool refresh = !contact_reporters.is_empty() && refreshed_contact_revision == contact_report_revision;
 	if (!refresh && !p_wake_neighbors) {
 		return; // No reporters, or a full refresh is already pending.
 	}
-	if (refresh && p_body->get_max_contacts_reported() > 0) {
+	if (refresh && p_body->get_max_contacts_reported() > 0 && contact_reporters.has(p_body)) {
 		p_body->invalidate_contacts();
 	}
 	const b3BodyId body = p_body->get_body_id();
@@ -273,6 +264,11 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
+	// Detach, transfer and free all pass here with the old contacts intact.
+	// Refresh surviving neighbors, but never requeue the departing owner.
+	if (p_body->has_body_id()) {
+		invalidate_body_contact_reports(p_body);
+	}
 	if (p_body->contact_step_index != UINT32_MAX) {
 		remove_contact_refresh(p_body);
 	}
@@ -280,7 +276,6 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	if (surface_velocity_bodies.erase(p_body) && surface_velocity_bodies.is_empty()) {
 		b3World_SetSurfaceVelocityCallback(world_id, nullptr, nullptr);
 	}
-	// Fixture teardown invalidates surviving reports before unlinking pairs.
 	bodies_with_callbacks.erase(p_body->get_rid());
 	p_body->pending_callback_link.remove_from_list();
 	_remove_object_from_overlaps(p_body);
