@@ -120,6 +120,48 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Simultaneous contacts and late terrain hits
+
+The [matching Web builds](web-preview.md#simultaneous-contacts-and-late-terrain-hits)
+keep the previous native pins. With multiple results requested, a body
+sweep now keeps verified hits within 0.00001 units of travel of the first
+margin entry. Each candidate still has to pass the touch check. The exact
+winner sets travel. Single-result and boolean queries skip tie collection.
+
+- With one allowed slide, a capsule now stops against both faces of a
+  floor/wall corner in either creation order. Before, one velocity
+  component survived. The regression also covers both faces in one mesh.
+- In a two-shape sweep, a floor 0.05 units later than the wall no longer
+  counts as simultaneous when requested travel increases to 64 per axis.
+
+Terrain refinement skips the prefix before the moving bounds reach the
+mesh. For long diagonals it also rejects triangles whose bounds miss the
+path. Neither test shortens the motion used to verify touch. On each branch,
+1,920 direct terrain queries and 1,920 body sweeps matched the previous
+integration results, including first normals and points for body hits.
+Boolean and detailed hit decisions agreed.
+
+Integration `4327c48` → `41b4c84`, native Release, Godot 4.7, shared Intel
+macOS, one requested worker. Ranges are two per-launch medians in µs per
+GDScript query (before/after/after/before). A radius-0.25 sphere starts at
+(-55.25, 2.25, -55.25) relative to a 129×129 map and hits at about 80% of
+travel. Two warmups, 11 samples, case order reversed for the last two
+launches. The uneven map stays flat along the diagonal.
+
+| Motion and query | Before (µs) | After (µs) |
+| --- | ---: | ---: |
+| (72, −2.5, 72), flat, body with result | 1,603–1,778 | 10–16 |
+| Equal length along X, flat, body with result | 122–131 | 9–10 |
+| (104, −2.5, 104), flat, body with result | 3,260–3,771 | 11–15 |
+| Same, uneven, body with result | 1,795–1,927 | 102–112 |
+| Same, uneven, direct cast | 1,677–1,717 | 112–121 |
+| Same, uneven, boolean body query | 8–9 | 9–14 |
+
+The boolean path was already cheap and showed no gain. Short 0.052-unit
+downward body sweeps on a flat 9×9 map remained around 8–9 µs for boxes
+and 5 µs for capsules (five timed batches of 2,000 after one warmup batch).
+These are specific query costs, not solver, frame or browser speedups.
+
 ## Translated casts, bounded terrain sweeps and static support
 
 The [matched Web builds](web-preview.md#translated-casts-bounded-terrain-sweeps-and-static-support)
