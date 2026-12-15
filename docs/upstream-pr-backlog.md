@@ -134,6 +134,11 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The downstream [animated platform corrections](physics-readiness.md#animated-platform-targets-and-stops)
+cover independent velocity stops and bounded pose completion. The zero-write
+savings depend on the downstream sleeping-report cache. Applicability to
+upstream's target handling is unreviewed; no extraction while paused.
+
 The downstream [terrain cast follow-up](physics-readiness.md#direct-terrain-casts-and-rim-contacts)
 corrects initial mesh overlap, tilted capsule rim contacts and one-sided
 hits at impact. The performance change depends on the earlier direct cast

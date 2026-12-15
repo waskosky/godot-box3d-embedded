@@ -119,6 +119,35 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Animated platform targets and stops
+
+[Matching builds](web-preview.md#animated-platform-targets-and-stops) ·
+[Regression](../test_project/tests/kinematic_platform_test.gd).
+The adapter now accounts for Box3D's normalized quaternion integration over
+four substeps. It limits commanded velocities before contacts are solved
+and retains only capped destinations. The native solver and pins are unchanged.
+
+On both branches at 60 Hz, a single 12 m / 90° command previously stopped at
+6.667 m / 44.856°. With an offset box rotating about a diagonal axis, translation
+now finishes on tick two, rotation on tick three and both velocities are zero
+on tick four. A 30° turn finishes in one tick. Rays through the requested
+point 4.9 m along a 4 cm thick platform now hit with physics sync on or off.
+These are endpoint checks, not continuous collision guarantees.
+
+A zero angular-velocity write just after a 10 cm translation previously left
+the platform traveling at 6 m/s. After 30 ticks it now rests at 10 cm, not
+3 m. The same independent stop handling covers explicit nonzero overrides
+and detached pose edits.
+
+For `integration/next` (63fb0ca → af9e26f), one unchanged zero linear-velocity
+write per tick on a shared kinematic floor no longer refreshed 4,096 sleeping
+boxes' four-point reports. Median whole-tick time fell from 2.58–2.96 ms to
+0.018–0.019 ms (idle 0.017–0.018 ms). With 256 boxes the same write fell
+from 0.116–0.118 ms to 0.017–0.018 ms. Godot 4.7, shared Intel macOS, Release,
+one requested worker, fixed 60 Hz, two opposite-order runs of 100 samples per
+phase. Sleep and contact counts were checked. Reporting off stayed near idle.
+This is a stress case, not a browser benchmark or a general solver speedup.
+
 ## Continuous area overlaps during shape edits
 
 [Matching Web builds and native pins](web-preview.md#continuous-area-overlaps-during-shape-edits).
