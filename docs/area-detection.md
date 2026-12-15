@@ -1,8 +1,8 @@
 # Area detection and dormant work
 
-This advancing `integration/next` change is not part of the published preview 8
-binaries. Native Box3D, Godot, worker defaults and solver settings are unchanged.
-Upstream PR work remains paused.
+The [monitoring and field follow-up](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts)
+is on both downstream branches, not in the published preview 8 binaries.
+It does not change native Box3D, Godot, worker defaults or solver settings.
 
 ## Behavior
 
@@ -17,9 +17,12 @@ This does not extend to mesh rebuilds or removing and re-adding a slot.
   gravity/damping. The symmetric body/body contact rule is unchanged.
 - `monitorable` controls whether another area can detect the visitor, including
   live toggles. A monitoring-disabled but monitorable area remains a visitor.
-- Enabling monitoring reports existing eligible overlaps, including pairs kept
-  alive for a gravity/damping override. Callback generations discard queued work
-  from replaced subscriptions or an area's previous space attachment.
+- Enabling monitoring reports eligible overlaps after the next sensor step,
+  including pairs kept alive for gravity or damping. Restoring a mask in the
+  same tick still gives one enter. Moving a visitor outside before that step
+  no longer gives a false enter and exit. Established subscriptions still
+  receive live transitions. Callback generations discard queued work from
+  replaced subscriptions or an area's previous space attachment.
 - Every native shape pair carries its actual Godot indices. Partial shape exits
   no longer disappear. Godot retains one object-level enter/exit through its own
   pair counts. Removing an unused slot rebinds surviving indices without a false
@@ -45,7 +48,10 @@ attachment changes invalidate them. Sleepers receive configuration edits without
 being awakened. Local gravity forces are applied to the smaller relevant/awake
 population, using the current native awake set rather than stale move events.
 Mass and gravity scale stay live; point gravity is evaluated at the awake body's
-current position. Direct-state getters still resolve current settings on demand.
+current position. Point-field movement and strength edits do not rebuild
+the list of occupants. Newly entering or leaving bodies still change that
+list, and a waking body uses the latest field on its first step. Direct-state
+getters still resolve current settings on demand.
 
 Active sensors still perform native overlap queries every step. This change is
 not a sleeping-sensor broadphase cache or a general dense-pile optimization.

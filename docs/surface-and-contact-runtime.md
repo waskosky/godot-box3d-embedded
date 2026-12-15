@@ -68,7 +68,10 @@ Later builds narrow invalidation for [kinematic targets](physics-readiness.md#sa
 [poses and filters](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits),
 [surfaces, mass, identity and exclusions](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits)
 and [live fixture edits](physics-readiness.md#sleeping-contacts-and-live-fixture-edits).
-Paired teardown, body type changes and dense edits retain a full refresh fallback.
+[Body removal, transfer and mode changes](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts)
+now capture touching reporters before a pair can be broken. An unregistering
+body cannot be queued again. A full refresh remains the fallback when the
+native candidate list is larger than the reporting population.
 
 Changing a sleeping rigid body's effective local center of mass now wakes it,
 including when returning to automatic calculation. A body can tip if the new

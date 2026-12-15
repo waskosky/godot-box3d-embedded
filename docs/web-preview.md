@@ -12,6 +12,47 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Rearming triggers and refreshing sleeping contacts
+
+[Behavior and native measurements](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts).
+Development snapshots, not releases. The combined scene re-enables monitoring
+before restoring an area's mask. Both shape pairs must be reported exactly
+once, and disabling each shape must still produce the corresponding exit.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` a3da5ef](https://github.com/waskosky/godot-box3d-embedded/commit/a3da5ef0037fb82744735c95f5c91160aac20eea) / `76a45f1` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584705291) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584705604) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584707170) |
+| [`integration/next` 021c21a](https://github.com/waskosky/godot-box3d-embedded/commit/021c21ad237bb108138634b5bfb057045edb0255) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584702592) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584702425) | [Both browsers and workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584705480) |
+
+On Intel macOS, both branches passed 12 distinct focused Godot 4.7 checks
+including backend activation and all 31 non-render checks in the combined
+scene. Linux 4.7 and UBSan each passed 69 tests on main and 70 on
+integration, plus 806/806 native CCD checks per job. Windows 4.7 also
+passed on integration. Godot 4.3 passed the full suites and CCD checks
+on hosted Linux for main and local Intel macOS for integration. The
+[integration Linux 4.3 job](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49584702592/job/152685362285)
+stopped before compilation on an HTTP 403 from a package repository.
+Windows on main and both hosted macOS and ASan runs were outstanding
+at this checkpoint; see the linked jobs for updates.
+
+Ordinary Release passed 32/32 in Chromium 159.0.8154.6 on both branches.
+Fresh static worker-main Debug and Release each passed 32/32 in that
+Chromium and Firefox 159.0 (Playwright 1.65.2, software GL), with no
+browser errors. In both browsers, integration Release returned from 445
+nodes to 7 nodes and 4 resources after each of six workload cycles. Object
+counts held at 1,339 after cleanup (1,334 initially). This is not a Wasm
+memory or physical-device performance measurement.
+
+Verified each source commit, native pin, lockfile, five ordinary payloads,
+six static payloads, nine host inputs and three smoke scripts. Exported
+Wasm hashes matched the templates. The linked static runs include build
+and export receipts alongside browser reports.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `22d979546692d6945730d2c0c1d6773e6e224f5e6d4b279be3b9acc91eeeb70d` | `f39be254ed82f5b66ff9dd71ecedec8ee43a73c306293bb14d8be4bf4f2b7147` |
+| `integration/next` | `d6b450bdc334109d1761608cf30f25233e9a1bc53d366311eb759100611eed18` | `e12c51bbd614077916bd72415108b793ea4a3b772982c0831f8f488681c1b625` |
+
 ## Sleeping supports and repeated commands
 
 [Behavior and native timings](physics-readiness.md#sleeping-supports-and-repeated-commands).
