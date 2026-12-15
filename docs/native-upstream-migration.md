@@ -7,6 +7,10 @@ preserves downstream behavior corrections, including the CCD response/sensor
 regressions. Its [integration record](https://github.com/waskosky/box3d/blob/f3f34148625d0ae93af2da24be594cd094494a8a/docs/upstream-sync.md)
 details the merge and its [19-job qualification](https://github.com/waskosky/box3d/actions/runs/47653112000).
 
+The compatible branch backported the live shape centroid correction in
+[`76a45f1`](https://github.com/waskosky/box3d/commit/76a45f1947e536d669ef1291895cb4be0b1253e2).
+The integration pin already includes it; see the
+[overlap checks](physics-readiness.md#continuous-area-overlaps-during-shape-edits).
 The previous adapter runtime uses
 [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
 on `adapter/compatible-materials`. The advancing migration pins

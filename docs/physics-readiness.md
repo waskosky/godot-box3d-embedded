@@ -120,6 +120,50 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Continuous area overlaps during shape edits
+
+[Matching Web builds and native pins](web-preview.md#continuous-area-overlaps-during-shape-edits).
+Resizing a box or moving a local collision shape used to erase the last
+overlap before integration and re-add it after the solve. A body could fall
+inside an upward field even when every post-step gravity reading was correct.
+This also restarted gameplay triggers for both bodies and other areas.
+
+With a rigid box continuously inside an area, 12 alternating 0.1-unit
+size or local pose changes to either endpoint gave these results at 60 Hz.
+Both branches agreed. The updated values match the unedited Box3D control.
+
+| Check | Before | After |
+| --- | ---: | ---: |
+| Vertical velocity from rest, gravity +12 | −1.941 | +2.377 |
+| Remaining speed from 3, damping 12, no gravity | 2.941 | 0.288 |
+| Spurious enters / exits at each signal level | 12 / 12 | 0 / 0 |
+
+Gravity also held with monitoring disabled. The shared-resource regression
+checks actual velocity on both owners. A real exit fires once. Mesh-backed
+resources retain separate teardown because the native engine borrows data.
+
+Native Release integration `36d8322` → `54591c5`, same engine `0b89558`.
+Godot 4.7, shared Intel macOS, headless fixed 60 Hz, one requested worker.
+A large damping area (2.5, monitoring off, monitorable on) covered separated
+sleeping boxes. A small stationary observer detected it. We alternated
+0.125-unit shifts of the whole area or just its collision shape along the
+same world path. Each window checked sleep, damping and visibility. Ranges
+are whole-tick medians in µs from two launches per build in
+before/after/after/before order, reversing case order for the last two.
+Each window used 40 warmups and 80 samples.
+
+| Sleepers | Edit | Before | After |
+| ---: | --- | ---: | ---: |
+| 512 | Move area | 315–416 | 328–334 |
+| 512 | Move local shape | 950–1,031 | 335–389 |
+| 4,096 | Move area | 3,254–3,862 | 3,751–4,058 |
+| 4,096 | Move local shape | 10,791–10,999 | 3,952–3,966 |
+
+The local edit now costs roughly the same as moving the whole area. In
+each window the observer's 119 extra exits and re-entries fell to zero.
+The area-motion control varied under shared load; there is no demonstrated
+speedup for moving the whole area, steady sensors, the solver or browser FPS.
+
 ## Sleeping contacts and live fixture edits
 
 The [matching builds](web-preview.md#sleeping-contacts-and-live-fixture-edits)

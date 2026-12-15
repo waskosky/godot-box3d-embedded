@@ -6,6 +6,12 @@ Upstream PR work remains paused.
 
 ## Behavior
 
+The [later live geometry update](physics-readiness.md#continuous-area-overlaps-during-shape-edits)
+keeps an existing pair when a convex shape changes size or local pose but
+remains inside. Crouching no longer restarts triggers or drops a tick of
+gravity or damping. Real exits, disabling and removal still end overlaps.
+This does not extend to mesh rebuilds or removing and re-adding a slot.
+
 - Detection uses the observing area's mask against the visitor's layer. A body
   accepting the area's layer does not authorize the area to detect it or apply
   gravity/damping. The symmetric body/body contact rule is unchanged.
