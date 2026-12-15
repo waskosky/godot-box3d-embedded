@@ -61,6 +61,15 @@ rotation. If you compensated for that loss, recheck platform speeds. Damping
 settings still apply when switching back to rigid mode. Native speed limits
 are unchanged.
 
+In [current development builds](physics-readiness.md#animated-platform-targets-and-stops),
+an animated kinematic pose is a destination, not a teleport. A target above
+the native speed limits now continues over subsequent ticks instead of
+stopping short. A newer target replaces it. An explicit velocity cancels
+pending travel and takes over just that velocity component; the other
+component still stops if it came from the animation. With
+`sync_to_physics = false`, the node can temporarily lead the collider during
+a capped move. Use smaller per-tick changes when exact visual alignment matters.
+
 Enabling or moving a live collision shape on a sleeping kinematic body now
 wakes the owner so it can displace a sleeping neighbor. A collision exception
 that removes a supporting contact lets the rider fall, even with contact

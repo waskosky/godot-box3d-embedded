@@ -12,6 +12,43 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Animated platform targets and stops
+
+[Behavior and native timings](physics-readiness.md#animated-platform-targets-and-stops).
+These are development snapshots, not releases. The combined scene writes
+zero angular velocity on the linear stop tick, then requests a 90° turn
+once. It checks the final orientation, stationary platform and grounded rider.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` 0072b19](https://github.com/waskosky/godot-box3d-embedded/commit/0072b19da83bf5b390592f8cf569443eef9b2c77) / `76a45f1` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555704149) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555704099) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555720645) |
+| [`integration/next` af9e26f](https://github.com/waskosky/godot-box3d-embedded/commit/af9e26f8376185c47ad17b5c895671b481c1266c) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555703749) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555703826) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49555720559) |
+
+On Intel macOS, Godot 4.7 passed five focused checks on main and six on
+integration (including backend activation), plus all 31 non-render smoke
+checks on each. The rider stayed grounded for all 180 sampled frames.
+Ordinary Release passed 32/32 in Chromium 159.0.8154.6 on both branches.
+Fresh static worker-main Debug and Release each passed 32/32 in the same
+Chromium and Firefox 159.0 (Playwright 1.65.2, software GL), with no browser
+errors. In both browsers, integration Release returned from 445 to 7 nodes
+and 4 resources after each of six workload cycles. Objects stabilized at
+1,339 (1,334 initially). These counts are not Wasm memory or device results.
+
+Linux 4.7, minimum-version 4.3 and UBSan each passed 69 tests on main and
+70 on integration, plus 806/806 native CCD checks per job. Integration also
+passed Windows. Main's Windows and both hosted macOS builds and ASan runs
+were still outstanding at this checkpoint; see the linked jobs for updates.
+
+Verified each source commit, native pin, lockfile, five ordinary payloads,
+six static payloads, nine host inputs and three smoke scripts. Exported
+Wasm hashes matched the templates. The linked static runs retain build and
+export receipts with the browser reports.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `6fe92602dead8cdb60deb663b610def0a7f91de2908a282c8be9fc5084974be3` | `9d8cfe3242d7de167657d70b03133bbc2e2f5f1642c9d9cb70eaaff9bf9f1e3f` |
+| `integration/next` | `ee64c8abc0ea6984d3fb381e93d21ba0209182af2f7badf064298999c10280e2` | `bc64588f84bb7cd537cd98c2b84f9e3290627fc03829075a19e4137bc5f5b8fb` |
+
 ## Continuous area overlaps during shape edits
 
 [Behavior and native timings](physics-readiness.md#continuous-area-overlaps-during-shape-edits).
