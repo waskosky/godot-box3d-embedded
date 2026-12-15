@@ -12,6 +12,45 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Sleeping contacts and live fixture edits
+
+[Behavior, controls and native timings](physics-readiness.md#sleeping-contacts-and-live-fixture-edits).
+These are development snapshots. The combined scene verifies that changing
+the center of a sleeping rigid body wakes it and its reported contact points
+agree with the support's points.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` 3a83fa5](https://github.com/waskosky/godot-box3d-embedded/commit/3a83fa5d7f6bdca14bbc62da240b628f8ee50cc5) / `c10c0ac` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503425190) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503425333) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503428172) |
+| [`integration/next` a2694e7](https://github.com/waskosky/godot-box3d-embedded/commit/a2694e7dc2728c97f312591397cdddbdb8c6869c) / `0b89558` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503424937) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503425080) | [Both browsers and workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49503426739) |
+
+On Intel macOS with Godot 4.7, 11 focused tests on main and 12 on integration
+passed, including backend activation. Both passed 31 non-render smoke checks.
+Hosted Linux, Godot 4.3 compatibility and UBSan passed 69 tests on main
+and 70 on integration, plus 806/806 native CCD controls per job. Main
+ASan passed the same 69 tests and CCD controls. Both sanitizer builds
+passed. Integration Windows passed 70 tests and all 806 CCD controls.
+At this checkpoint main Windows and macOS were running; integration
+macOS and ASan were queued. See the linked jobs for final platform status.
+
+Ordinary Release passed 32/32 in Chromium 159.0.8154.6. Fresh static
+worker-main Debug and Release each passed 32/32 in that Chromium and
+Firefox 159.0 (Playwright 1.65.2, software GL for static). No browser errors.
+In both browsers, all six integration Release workload cycles returned
+from 445 to 7 nodes with 4 resources. Objects stayed at 1,339 after the
+first cleanup (1,334 initially). These counts do not measure Wasm memory
+or physical-device performance.
+
+Verified each branch's source commit, native pin, lockfile, five ordinary
+payloads, six static payloads, nine host inputs and three smoke scripts.
+Each exported Wasm matched its template, without a side module. The linked
+static runs include the build and export receipts with the browser results.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `fbe1a1a0fe1f8c9d52bdf0585d2bdf1b685570546918874caea7da0f743de752` | `5acac63680e34b8c775f8033acd7891e25dfb8ac72a10e149d8291080c5bb036` |
+| `integration/next` | `b96a980fddadda2f182cad4acbb5ee338bf59388bea386920804514a9f5cecdd` | `e69e4ed373a5b5c5767032180bd2e848b78eceab6512e84e8ea5c85670ea206f` |
+
 ## Simultaneous contacts and late terrain hits
 
 [Behavior, controls and native query timings](physics-readiness.md#simultaneous-contacts-and-late-terrain-hits).

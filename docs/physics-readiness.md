@@ -120,6 +120,46 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Sleeping contacts and live fixture edits
+
+The [matching builds](web-preview.md#sleeping-contacts-and-live-fixture-edits)
+retain both native pins. A center-of-mass edit used to combine the new
+center with old sleeping contact offsets. Moving the lower cube's center
+by 0.25 in a two-cube stack separated the reported points by about 0.25
+without moving either cube. Waking on a change to the **final** center
+reduced that gap to 0.00002 in local tests on both branches. A unit cube
+on a 0.4-wide ledge also tipped after a 0.35 shift instead of staying
+asleep for all 90 observed ticks, with reports on or off. Restoring a
+different automatic center wakes the owner too.
+
+An in-place disabled shape edit preserves ownership and the saved pose
+without rebuilding mass or contacts. Removing a slot can still renumber
+sleeping contacts. Live changes capture touching reporters before removing
+fixtures, once per owner per edit. Movement events cover new contacts.
+Paired teardown and mode changes retain the full refresh, as do edits with
+more candidate pairs than reporters.
+
+Native integration `41b4c84` → `a2694e7`, Godot 4.7 Release, shared Intel
+macOS, one requested worker, headless fixed 60 Hz. One static support had
+a sleeping rider on slot 0. We edited slot 1 away from the rider once per
+tick. Another 4,096 boxes slept on a separate floor with four or zero
+reported contacts each. Each window checked sleep and contact counts.
+Ranges are two whole-tick medians in µs per build: before/after/after/before,
+reversing case order for the last two launches, 45 warmups then 100 samples.
+
+| Edit | Reports on, before | On, after | Off, before | Off, after |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged transform | 16–19 | 16–19 | 16–20 | 16–19 |
+| Move disabled shape | 1,657–1,943 | 16–19 | 18–21 | 16–19 |
+| Replace disabled shape | 1,638–2,038 | 17–19 | 18–21 | 16–20 |
+| Move enabled shape | 1,679–2,668 | 28–33 | 28–32 | 28–33 |
+| Toggle second shape | 1,683–2,147 | 25–30 | 24–29 | 25–30 |
+
+With 512 unrelated reporting sleepers the same disabled move went from
+194–195 to 17–18 µs; the live move went from 198 to 23–24 µs. The gain is
+in avoiding unrelated report copies, not in active solving. With those
+reports disabled the difference was small. These are not browser timings.
+
 ## Simultaneous contacts and late terrain hits
 
 The [matching Web builds](web-preview.md#simultaneous-contacts-and-late-terrain-hits)

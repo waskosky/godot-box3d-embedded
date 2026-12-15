@@ -65,9 +65,16 @@ graph or world-wide overlap cache is added. Removing or freeing the other
 endpoint must never leave a stale collider RID or shape index. This reduces
 reporting work, not collision detection, solver iterations or physics accuracy.
 Later builds narrow invalidation for [kinematic targets](physics-readiness.md#same-space-assignments-and-scoped-kinematic-contact-refresh),
-[poses and filters](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits)
-and [surfaces, mass, identity and exclusions](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits).
-Paired structural edits retain the shared revision fallback.
+[poses and filters](physics-readiness.md#kinematic-motion-boundary-normals-and-local-edits),
+[surfaces, mass, identity and exclusions](physics-readiness.md#shape-casts-sleeping-fixtures-and-contact-edits)
+and [live fixture edits](physics-readiness.md#sleeping-contacts-and-live-fixture-edits).
+Paired teardown, body type changes and dense edits retain a full refresh fallback.
+
+Changing a sleeping rigid body's effective local center of mass now wakes it,
+including when returning to automatic calculation. A body can tip if the new
+center lies beyond its support. A mass-only edit that leaves the final center
+unchanged does not trigger this wake. No explicit wake is needed after a
+center change, even when contact reporting is off.
 
 Persistent-load list membership remains unchanged. Sleeping loads omit redundant
 non-waking native force calls, but the measurement below shows **no improvement**
