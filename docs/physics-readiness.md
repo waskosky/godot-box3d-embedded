@@ -119,6 +119,50 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Rearming triggers and refreshing sleeping contacts
+
+[Matching builds](web-preview.md#rearming-triggers-and-refreshing-sleeping-contacts).
+The [trigger regression](../test_project/tests/area_detection_contract_test.gd)
+switches monitoring off and on in one tick with a body or area visitor.
+Previously a temporarily cleared mask could hide a retained overlap until
+the visitor left and came back. A visitor moved outside could instead cause
+an enter and exit together. Initial reports now use the pairs present after
+the next sensor step. Established subscriptions retain their regular events.
+
+The [contact regression](../test_project/tests/contact_report_cache_test.gd)
+checks both reporting endpoints on a mode change and the surviving endpoint
+after deletion. Detach, transfer and removal now use the old neighbor list
+instead of invalidating every sleeper. Dense lists keep the full fallback.
+
+Integration 878f52c → 021c21a, same native pin. Local Godot 4.7 Release on
+shared Intel macOS, fixed 60 Hz headless, one requested worker. One support
+with one rider changed per tick. On another floor, 4,096 boxes slept with
+four reported contacts each. Median whole-tick times in µs, two runs with
+reversed case order, 100 samples per case:
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Idle | 17–18 | 27 |
+| Detach and reattach an empty support | 30–32 | 43–49 |
+| Toggle occupied support between static and kinematic | 2,189–2,315 | 58–59 |
+| Detach and reattach occupied support | 2,299–2,348 | 60–64 |
+| Free and replace occupied support | 2,138–2,302 | 71 |
+| Same replacement, unrelated reports off | 45–48 | 75–76 |
+
+The [field regression](../test_project/tests/area_environment_cache_test.gd)
+checks the latest point position, center and strength on the first wake step.
+Only membership or priority changes reorder occupants' fields. Repeated
+scalar writes compare at stored precision, and inactive damping values are
+saved without refreshing occupants.
+
+In a separate 4,096-sleeper field (80 samples per case), repeating 9.81 via
+the server took 516–539 µs inside the setter before and 9 µs after. Moving
+a point field cost 2.68–2.88 ms above the stationary median in the same run
+before, 0.28–0.30 ms above it after. The stationary control itself went from
+3.10–3.37 ms to 6.06–6.22 ms on the busier host. These observations isolate
+avoidable work; they do not establish a whole-frame field speedup. Active
+sensors still run native overlap queries. These are not browser timings.
+
 ## Sleeping supports and repeated commands
 
 [Matching builds](web-preview.md#sleeping-supports-and-repeated-commands).
@@ -236,8 +280,9 @@ An in-place disabled shape edit preserves ownership and the saved pose
 without rebuilding mass or contacts. Removing a slot can still renumber
 sleeping contacts. Live changes capture touching reporters before removing
 fixtures, once per owner per edit. Movement events cover new contacts.
-Paired teardown and mode changes retain the full refresh, as do edits with
-more candidate pairs than reporters.
+At that checkpoint paired teardown and mode changes retained a full refresh.
+The [later change](#rearming-triggers-and-refreshing-sleeping-contacts) keeps
+the fallback for edits with more candidate pairs than reporters.
 
 Native integration `41b4c84` → `a2694e7`, Godot 4.7 Release, shared Intel
 macOS, one requested worker, headless fixed 60 Hz. One static support had

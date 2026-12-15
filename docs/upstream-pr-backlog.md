@@ -134,6 +134,11 @@ queries are not cached. See [scope and validation](area-detection.md).
 
 ## Already covered or deliberately excluded
 
+The [trigger and sleeping-contact follow-up](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts)
+covers same-tick monitoring changes and live point fields for candidates 5–6.
+The separate body-removal savings depend on downstream contact reuse. No
+native sensor cache or upstream extraction is included.
+
 The [sleeping support follow-up](physics-readiness.md#sleeping-supports-and-repeated-commands)
 separates ineffective transient loads from repeated rotations. The contact
 timings depend on downstream report caching. No upstream applicability review
