@@ -14,6 +14,7 @@ func _run() -> void:
 		await _test_same_space_preserves_overlaps(endpoint)
 	await _test_detach_body_clears_override()
 	await _test_shape_disable_clears_override()
+	await _test_edited_overlap_field()
 	await _test_free_body_during_area_callback()
 	await _test_free_area_during_area_callback()
 	await _test_shared_fixture_pairs()
@@ -103,6 +104,34 @@ func _test_shape_disable_clears_override() -> void:
 
 	body.queue_free()
 	area.queue_free()
+	await physics_frame
+
+
+func _test_edited_overlap_field() -> void:
+	var area := _make_area(Vector3.ZERO)
+	area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.gravity_direction = Vector3.UP
+	area.gravity = 12.0
+	area.linear_damp_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	area.linear_damp = 12.0
+	var body := _make_body(Vector3.ZERO)
+	var other := _make_body(Vector3(1, 0, 0))
+	var sphere := body.get_child(0).shape as SphereShape3D
+	other.get_child(0).shape = sphere
+	for frame in 5: await physics_frame
+	# Sample actual motion: a lost field can already look correct again after the step.
+	for monitoring in [true, false]:
+		area.monitoring = monitoring
+		for rider in [body, other]: rider.linear_velocity = Vector3.RIGHT * 3
+		for frame in 8:
+			sphere.radius = 0.35 if frame % 2 == 0 else 0.3
+			area.get_child(0).position.y = 0.1 if frame % 2 == 0 else 0.0
+			await physics_frame
+		for rider in [body, other]:
+			_check(rider.linear_velocity.y > 0.5 and rider.linear_velocity.x < 1.0,
+					"shared sphere and area pose edits retain gravity and damping (monitoring=%s)" % monitoring)
+	for node in [body, other, area]: node.queue_free()
+	await process_frame
 	await physics_frame
 
 

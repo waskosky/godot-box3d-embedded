@@ -7,7 +7,8 @@ class Box3DCylinderShapeImpl3D final : public Box3DShapeImpl3D {
 public:
 	static constexpr int HULL_SIDES = 24;
 	~Box3DCylinderShapeImpl3D() override;
-	b3ShapeId create_fixture(b3BodyId p_body, const b3ShapeDef& p_def, b3Transform p_local);
+	b3HullData* acquire_fixture_hull();
+	void release_fixture_hull(b3HullData* p_hull) const;
 
 	ShapeType get_type() const override { return PhysicsServer3D::SHAPE_CYLINDER; }
 

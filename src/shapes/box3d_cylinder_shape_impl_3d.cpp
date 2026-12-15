@@ -12,11 +12,11 @@ void Box3DCylinderShapeImpl3D::_clear_fixture_hull() {
 	}
 }
 
-b3ShapeId Box3DCylinderShapeImpl3D::create_fixture(b3BodyId p_body, const b3ShapeDef& p_def, b3Transform p_local) {
+b3HullData* Box3DCylinderShapeImpl3D::acquire_fixture_hull() {
 	b3HullData* hull = fixture_hull;
 	if (hull == nullptr) {
 		hull = b3CreateCylinder((float)height, (float)radius, -0.5f * (float)height, HULL_SIDES);
-		ERR_FAIL_NULL_V(hull, b3_nullShapeId);
+		ERR_FAIL_NULL_V(hull, nullptr);
 		// Keep an extra source hull only for an actually shared RID. Reattaching
 		// a lone fixture is not sharing; repeated slots on one owner are.
 		const uint32_t owners = owner_ref_counts.size();
@@ -24,11 +24,13 @@ b3ShapeId Box3DCylinderShapeImpl3D::create_fixture(b3BodyId p_body, const b3Shap
 			fixture_hull = hull;
 		}
 	}
-	const b3ShapeId id = b3CreateTransformedHullShape(p_body, &p_def, hull, p_local, b3Vec3{1.0f, 1.0f, 1.0f});
-	if (hull != fixture_hull) {
-		b3DestroyHull(hull);
+	return hull;
+}
+
+void Box3DCylinderShapeImpl3D::release_fixture_hull(b3HullData* p_hull) const {
+	if (p_hull != nullptr && p_hull != fixture_hull) {
+		b3DestroyHull(p_hull);
 	}
-	return id;
 }
 
 Variant Box3DCylinderShapeImpl3D::get_data() const {

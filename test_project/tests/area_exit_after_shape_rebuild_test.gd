@@ -8,7 +8,8 @@ var hull: CollisionShape3D
 var frames: int = 0
 var enters: int = 0
 var exits: int = 0
-var exits_before_move: int = 0
+var shape_enters: int = 0
+var shape_exits: int = 0
 
 
 func _initialize() -> void:
@@ -20,6 +21,8 @@ func _initialize() -> void:
 	area.add_child(area_shape)
 	area.body_entered.connect(func(_b: Node3D) -> void: enters += 1)
 	area.body_exited.connect(func(_b: Node3D) -> void: exits += 1)
+	area.body_shape_entered.connect(func(_rid, _body, _other, _local): shape_enters += 1)
+	area.body_shape_exited.connect(func(_rid, _body, _other, _local): shape_exits += 1)
 	root.add_child(area)
 
 	body = CharacterBody3D.new()
@@ -44,16 +47,19 @@ func _physics_process(_delta: float) -> bool:
 			print("RESULT: FAIL - rewriting unchanged shape data or transforms changed the overlap: ", enters, "/", exits)
 			quit(1)
 			return true
-		# A genuine edit still rebuilds the shape, like a crouch inside an area.
+		# Crouching changes the actual geometry, not the overlap.
 		(hull.shape as BoxShape3D).size.y = 1.4
 		hull.position.y = 0.7
 	elif frames == SETTLE_FRAMES * 3:
-		exits_before_move = exits
-		body.global_position = Vector3(0.0, 20.0, 0.0)
+		if [enters, exits, shape_enters, shape_exits] != [1, 0, 1, 0] or not area.overlaps_body(body):
+			print("RESULT: FAIL - crouching inside an area restarted an existing overlap")
+			quit(1)
+			return true
+		hull.position.y = 20.0
 	elif frames == SETTLE_FRAMES * 4:
 		var inside: bool = area.get_overlapping_bodies().has(body)
-		if exits == exits_before_move + 1 and not inside:
-			print("RESULT: PASS - unchanged transforms preserve overlaps and a real exit after a rebuild is reported")
+		if [enters, exits, shape_enters, shape_exits] == [1, 1, 1, 1] and not inside:
+			print("RESULT: PASS - crouching preserves the pair and moving the shape outside reports one exit")
 			quit(0)
 		else:
 			print("RESULT: FAIL - area kept a body whose shape was rebuilt")

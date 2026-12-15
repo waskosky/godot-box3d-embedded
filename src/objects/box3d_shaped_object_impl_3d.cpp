@@ -19,11 +19,13 @@
 
 namespace {
 
-// Builds and attaches a live b3ShapeId for the given shape instance, dispatching by
-// concrete Box3DShapeImpl3D subtype. p_is_sensor marks every shape on an area body as a
-// sensor (per the plan's area-bridging design). Returns b3_nullShapeId if the shape has no
-// buildable geometry yet (e.g. a convex hull with fewer than 4 points).
-b3ShapeId create_box3d_shape(
+bool uses_mesh(PhysicsServer3D::ShapeType p_type) {
+	return p_type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || p_type == PhysicsServer3D::SHAPE_HEIGHTMAP;
+}
+
+// Preserve a live convex fixture's ID. Sensors compare IDs across steps; recreating
+// the fixture also drops the current area override before the next integration.
+b3ShapeId sync_box3d_shape(
 		b3BodyId p_body_id,
 		Box3DShapeInstance3D& p_instance,
 		uint32_t p_layer,
@@ -38,7 +40,7 @@ b3ShapeId create_box3d_shape(
 	}
 
 	const PhysicsServer3D::ShapeType type = shape->get_type();
-	const bool is_concave = (type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || type == PhysicsServer3D::SHAPE_HEIGHTMAP);
+	const b3ShapeId current = p_instance.get_shape_id();
 
 	b3ShapeDef def = b3DefaultShapeDef();
 	// Attachment changes are synchronous; finalize once at the Godot operation boundary.
@@ -48,7 +50,7 @@ b3ShapeId create_box3d_shape(
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
-	def.enableSensorEvents = p_is_sensor ? p_sensor_events : !is_concave;
+	def.enableSensorEvents = p_is_sensor ? p_sensor_events : !uses_mesh(type);
 	def.enableCustomFiltering = p_is_sensor;
 	// Godot contact monitoring reads touching manifolds directly. It doesn't consume
 	// Box3D's separate begin/end event stream; leave that opt-in stream disabled.
@@ -57,6 +59,29 @@ b3ShapeId create_box3d_shape(
 
 	const Transform3D& local = p_instance.get_transform();
 	box3d_warn_if_scaled(local.basis);
+
+	const auto apply_hull = [&](const b3HullData* p_hull, bool p_bake_transform = false) -> b3ShapeId {
+		if (p_hull == nullptr) {
+			return b3_nullShapeId;
+		}
+		if (!p_instance.has_shape_id()) {
+			if (p_bake_transform) {
+				return b3CreateTransformedHullShape(p_body_id, &def, p_hull, godot_to_b3_transform(local), b3Vec3_one);
+			}
+			return b3CreateHullShape(p_body_id, &def, p_hull);
+		}
+		if (p_bake_transform) {
+			b3HullData* baked = b3CloneAndTransformHull(p_hull, godot_to_b3_transform(local), b3Vec3_one);
+			if (baked == nullptr) {
+				return b3_nullShapeId;
+			}
+			b3Shape_SetHull(current, baked);
+			b3DestroyHull(baked);
+		} else {
+			b3Shape_SetHull(current, p_hull);
+		}
+		return current;
+	};
 
 	switch (type) {
 		case PhysicsServer3D::SHAPE_SEPARATION_RAY:
@@ -69,6 +94,10 @@ b3ShapeId create_box3d_shape(
 			b3Sphere sphere;
 			sphere.center = godot_to_b3(local.origin);
 			sphere.radius = (float)sphere_shape->get_radius();
+			if (p_instance.has_shape_id()) {
+				b3Shape_SetSphere(current, &sphere);
+				return current;
+			}
 			return b3CreateSphereShape(p_body_id, &def, &sphere);
 		}
 
@@ -83,6 +112,16 @@ b3ShapeId create_box3d_shape(
 			capsule.center1 = godot_to_b3(local_c1);
 			capsule.center2 = godot_to_b3(local_c2);
 			capsule.radius = radius;
+			if (p_instance.has_shape_id()) {
+				// Match b3CreateCapsuleShape's near-zero segment conversion.
+				if (b3DistanceSquared(capsule.center1, capsule.center2) <= B3_LINEAR_SLOP * B3_LINEAR_SLOP) {
+					const b3Sphere sphere{b3Lerp(capsule.center1, capsule.center2, 0.5f), radius};
+					b3Shape_SetSphere(current, &sphere);
+				} else {
+					b3Shape_SetCapsule(current, &capsule);
+				}
+				return current;
+			}
 			return b3CreateCapsuleShape(p_body_id, &def, &capsule);
 		}
 
@@ -91,25 +130,20 @@ b3ShapeId create_box3d_shape(
 			const Vector3 half = box_shape->get_half_extents();
 			const b3Transform box_transform = godot_to_b3_transform(local);
 			b3BoxHull box_hull = b3MakeTransformedBoxHull((float)half.x, (float)half.y, (float)half.z, box_transform);
-			return b3CreateHullShape(p_body_id, &def, &box_hull.base);
+			return apply_hull(&box_hull.base);
 		}
 
 		case PhysicsServer3D::SHAPE_CYLINDER: {
 			auto* cylinder_shape = static_cast<Box3DCylinderShapeImpl3D*>(shape);
-			return cylinder_shape->create_fixture(p_body_id, def, godot_to_b3_transform(local));
+			b3HullData* hull = cylinder_shape->acquire_fixture_hull();
+			const b3ShapeId id = apply_hull(hull, true);
+			cylinder_shape->release_fixture_hull(hull);
+			return id;
 		}
 
 		case PhysicsServer3D::SHAPE_CONVEX_POLYGON: {
 			auto* convex_shape = static_cast<Box3DConvexPolygonShapeImpl3D*>(shape);
-			const b3HullData* hull = convex_shape->get_hull();
-			if (hull == nullptr) {
-				return b3_nullShapeId;
-			}
-			if (local.origin == Vector3() && local.basis.is_equal_approx(Basis())) {
-				return b3CreateHullShape(p_body_id, &def, hull);
-			}
-			const b3Transform hull_transform = godot_to_b3_transform(local);
-			return b3CreateTransformedHullShape(p_body_id, &def, hull, hull_transform, b3Vec3{1.0f, 1.0f, 1.0f});
+			return apply_hull(convex_shape->get_hull(), local.origin != Vector3() || !local.basis.is_equal_approx(Basis()));
 		}
 
 		case PhysicsServer3D::SHAPE_CONCAVE_POLYGON: {
@@ -177,7 +211,7 @@ b3ShapeId create_box3d_shape(
 					Box3DWorldBoundaryShapeImpl3D::PLATE_HALF_THICKNESS,
 					Box3DWorldBoundaryShapeImpl3D::PLATE_HALF_EXTENT,
 					box_transform);
-			return b3CreateHullShape(p_body_id, &def, &box_hull.base);
+			return apply_hull(&box_hull.base);
 		}
 
 		default: {
@@ -232,7 +266,7 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 
 	if (has_body_id() && !p_disabled) {
 		_before_contact_change();
-		_create_shape_instance(shapes[shapes.size() - 1]);
+		_sync_shape_instance(shapes[shapes.size() - 1]);
 		_finish_shape_mutation(true);
 	}
 }
@@ -328,14 +362,16 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 	if (!instance.is_disabled()) {
 		_before_contact_change();
 	}
-	_destroy_shape_instance(instance);
+	if ((old_shape != nullptr && uses_mesh(old_shape->get_type())) || uses_mesh(p_shape->get_type())) {
+		_destroy_shape_instance(instance);
+	}
 	if (old_shape != nullptr) {
 		old_shape->remove_owner(this);
 	}
 	p_shape->add_owner(this);
 	instance.set_shape(p_shape);
 	if (has_body_id() && !instance.is_disabled()) {
-		_create_shape_instance(instance);
+		_sync_shape_instance(instance);
 	}
 	_finish_shape_mutation(!instance.is_disabled());
 }
@@ -367,7 +403,9 @@ void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_s
 				_before_contact_change();
 				captured = true;
 			}
-			_destroy_shape_instance(instance);
+			if (uses_mesh(p_shape->get_type())) {
+				_destroy_shape_instance(instance);
+			}
 		}
 	}
 }
@@ -379,7 +417,7 @@ void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape
 			continue;
 		}
 		if (has_body_id()) {
-			_create_shape_instance(instance);
+			_sync_shape_instance(instance);
 		}
 		live_change = true;
 	}
@@ -462,10 +500,10 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 		return;
 	}
 	_before_contact_change();
-	if (instance.has_shape_id()) {
+	if (uses_mesh(instance.get_shape()->get_type())) {
 		_destroy_shape_instance(instance);
-		_create_shape_instance(instance);
 	}
+	_sync_shape_instance(instance);
 	_finish_shape_mutation(true);
 }
 
@@ -485,7 +523,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	if (p_disabled) {
 		_destroy_shape_instance(instance);
 	} else if (has_body_id()) {
-		_create_shape_instance(instance);
+		_sync_shape_instance(instance);
 	}
 	_finish_shape_mutation(true);
 }
@@ -516,8 +554,8 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 		return;
 	}
 	for (auto& instance : shapes) {
-		if (!instance.is_disabled()) {
-			_create_shape_instance(instance);
+		if (!instance.is_disabled() && !instance.has_shape_id()) {
+			_sync_shape_instance(instance);
 		}
 	}
 	// Attachment still needs the complete mass, including explicit overrides.
@@ -550,11 +588,18 @@ void Box3DShapedObjectImpl3D::_destroy_body_id() {
 	}
 }
 
-void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_instance) {
-	if (p_instance.has_shape_id() || !has_body_id()) {
+void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_instance) {
+	if (!has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = sync_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
+	if (p_instance.has_shape_id()) {
+		if (B3_IS_NULL(shape_id)) {
+			// An empty hull or a query-only replacement really removed the fixture.
+			_destroy_shape_instance(p_instance);
+		}
+		return; // In-place updates retain the existing slot mapping.
+	}
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
 		if (shape_slots) {

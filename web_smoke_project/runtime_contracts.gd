@@ -221,8 +221,14 @@ func _area_detection_contract() -> void:
 	var space := get_world_3d().space
 	PhysicsServer3D.body_set_space(body.get_rid(), space)
 	PhysicsServer3D.area_set_space(area.get_rid(), space)
-	for tick in 2: await get_tree().physics_frame
+	# Editing the local shape while still inside must not restart the pairs
+	# or lose even one tick of upward gravity.
+	body.linear_velocity = Vector3.ZERO
+	for tick in 2:
+		area.get_child(1).position.y = 0.1 * (tick + 1)
+		await get_tree().physics_frame
 	var body_state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	ok = ok and body_state.linear_velocity.y > 0.3
 	ok = ok and area.overlaps_body(body) and enters.size() == 2 and exits.is_empty() and body_state.total_gravity.is_equal_approx(Vector3.UP * 12)
 	body.gravity_scale = 0
 	body.linear_velocity = Vector3.ZERO

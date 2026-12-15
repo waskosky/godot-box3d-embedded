@@ -45,8 +45,8 @@ public:
 	void remove_self();
 
 protected:
-	// Validate and compare the canonical shape data first. Live fixtures may borrow
-	// its hull or mesh, so detach them before changing geometry and reattach afterwards.
+	// Release borrowed mesh buffers before mutation. Native convex fixtures own
+	// their geometry and can be updated in place after the new data is ready.
 	template <typename F>
 	void change_geometry(F p_change) {
 		notify_owners_shape_data_will_change();
