@@ -17,6 +17,12 @@ does not guarantee escape from impossible overlaps.
 
 Motion casts report a hit when shapes would touch, rather than merely approach within Box3D's linear slop. Near-surface movement still detects the floor, and coplanar seams do not snag a sliding character.
 
+For a corner, set `PhysicsTestMotionParameters3D.max_collisions` above one
+and inspect all returned normals. The [downstream sweep change](physics-readiness.md#simultaneous-contacts-and-late-terrain-hits)
+can report both blocking faces even when they share one mesh. The first
+face in a tie can depend on traversal order. Increasing the requested
+travel does not widen the tie allowance in world space.
+
 For live fixtures the native search allows one extra linear slop to find
 candidates, then checks the original shapes within the requested travel.
 This catches short capsule and sphere landings on the crossing tick without
