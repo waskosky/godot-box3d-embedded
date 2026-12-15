@@ -244,9 +244,20 @@ Transform3D Box3DShapedObjectImpl3D::get_transform() const {
 	return cached_transform;
 }
 
+bool Box3DShapedObjectImpl3D::_matches_transform(const Transform3D& p_current, const Transform3D& p_requested) const {
+	if (p_current.origin != p_requested.origin) {
+		return false;
+	}
+	// A native quaternion (of either sign) reads back as a reconstructed
+	// basis. Match that exact round trip, not a tolerance on authored moves.
+	return p_current.basis == p_requested.basis ||
+			(has_body_id() && p_current.basis.is_equal_approx(p_requested.basis) && p_requested.basis.is_rotation() &&
+					p_current.basis == Basis(p_requested.basis.get_rotation_quaternion()));
+}
+
 void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	const Transform3D previous = get_transform();
-	if (previous == p_transform) {
+	if (_matches_transform(previous, p_transform)) {
 		return;
 	}
 	cached_transform = p_transform;

@@ -173,6 +173,10 @@ func _surface_contact_contract() -> void:
 	body.sleeping = true
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and state.sleeping and state.get_contact_count() > 0 and state.get_contact_collider(0) == floor_rid
+	PhysicsServer3D.body_apply_central_force(floor_rid, Vector3.ZERO)
+	PhysicsServer3D.body_apply_central_impulse(floor_rid, Vector3.UP)
+	await get_tree().physics_frame
+	ok = ok and state.sleeping and state.get_contact_count() > 0
 	var floor_pose: Transform3D = PhysicsServer3D.body_get_state(floor_rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
 	var moved_pose := floor_pose.translated(Vector3.RIGHT * 40)
 	PhysicsServer3D.body_set_state(floor_rid, PhysicsServer3D.BODY_STATE_TRANSFORM, moved_pose)

@@ -167,6 +167,21 @@ func _check_target_accuracy() -> void:
 	root.add_child(platform)
 	for tick in 2: await physics_frame
 	var state := PhysicsServer3D.body_get_direct_state(platform.get_rid())
+	var settled := Transform3D(Basis(Vector3.UP, PI / 4), platform.position)
+	platform.transform = settled
+	for tick in 60: await physics_frame
+	if not state.sleeping:
+		_fail("a completed turn must settle before the repeat check")
+	PhysicsServer3D.body_set_state(platform.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, settled)
+	await physics_frame
+	if not state.sleeping or state.angular_velocity != Vector3.ZERO:
+		_fail("repeating an authored rotation woke the platform")
+	# Smaller than a typical approximate-equality tolerance, but a different command.
+	platform.transform = Transform3D(Basis(Vector3.UP, PI / 4 + 0.000002), settled.origin)
+	await physics_frame
+	if state.sleeping or state.angular_velocity.y < 0.00005:
+		_fail("a genuine small turn was treated as a repeated target")
+
 	# A sub-limit rotation used to miss the last few centimeters of a thin platform.
 	var turn := Transform3D(Basis(Vector3.UP, PI / 6), platform.position)
 	platform.transform = turn

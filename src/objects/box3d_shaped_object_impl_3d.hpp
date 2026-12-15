@@ -77,6 +77,8 @@ public:
 	void rebuild_shapes();
 
 protected:
+	bool _matches_transform(const Transform3D& p_current, const Transform3D& p_requested) const;
+
 	// Creates the underlying b3BodyId in the given world using the cached construction
 	// state (transform, velocities, ...). Subclasses fill in body-type-specific fields.
 	virtual b3BodyId _create_body_id(b3WorldId p_world_id) = 0;
