@@ -13,6 +13,17 @@ from importlib.metadata import version
 from pathlib import Path
 
 
+# A frame submission can still be followed by a black canvas. Listen in the
+# capture phase (the event does not bubble) and ignore temporary probe canvases.
+WATCH_WEBGL_CONTEXT = """
+window.addEventListener("webglcontextlost", event => {
+    if (event.target === document.getElementById("canvas")) {
+        console.error("ERROR: Godot canvas lost its WebGL context");
+    }
+}, true);
+"""
+
+
 class SmokeHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self) -> None:
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
@@ -120,6 +131,7 @@ def main() -> int:
             browser = getattr(playwright, args.browser).launch(**launch_options)
             browser_version = browser.version
             page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page.add_init_script(WATCH_WEBGL_CONTEXT)
 
             def handle_console(message: object) -> None:
                 nonlocal physics_pass_at, result_frame_at
