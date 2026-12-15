@@ -212,8 +212,11 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 	if (capacity <= 0) {
 		return;
 	}
-	if (p_slot == nullptr && !p_wake_neighbors && (uint32_t)capacity > contact_reporters.size()) {
-		// Avoid walking a large mover's contact list when few bodies report.
+	// A compound slot scan skips unrelated pairs without materializing their
+	// reports. Budget more cheap edge visits per reporter, but keep the
+	// global fallback for sparse reporting and edits of the entire support.
+	const uint32_t edges_per_report = p_slot != nullptr && p_body->get_shape_count() > 1 ? 64 : 1;
+	if (!p_wake_neighbors && (uint32_t)capacity / edges_per_report > contact_reporters.size()) {
 		invalidate_contact_reports();
 		return;
 	}
