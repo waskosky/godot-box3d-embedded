@@ -38,7 +38,19 @@ private:
 void box3d_recovery_contacts(b3ShapeId p_query, b3Transform p_query_transform,
 		b3ShapeId p_target, float p_margin, godot::LocalVector<Box3DRecoveryContact>& r_contacts);
 
+struct Box3DCastContact {
+	float fraction = -1.0f;
+	b3Vec3 normal{};
+	b3Vec3 point{};
+};
+
+// A single mesh fixture can supply more than one entering surface.
+struct Box3DCastTies {
+	float tolerance;
+	godot::LocalVector<Box3DCastContact> contacts;
+};
+
 // Fraction where the gap reaches p_margin on a motion that touches the target, or -1 if it never touches.
 // Without a contact result any verified hit suffices.
 float box3d_cast_to_contact(b3ShapeId p_query, b3Transform p_query_transform, b3Vec3 p_motion,
-		b3ShapeId p_target, float p_margin, int p_triangle, Box3DRecoveryContact* r_contact);
+		b3ShapeId p_target, float p_margin, int p_triangle, Box3DRecoveryContact* r_contact, Box3DCastTies* r_ties);

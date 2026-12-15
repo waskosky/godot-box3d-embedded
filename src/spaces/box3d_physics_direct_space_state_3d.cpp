@@ -410,6 +410,7 @@ public:
 struct MotionCastContext {
 	const Box3DQueryFilter3D* filter = nullptr;
 	MotionCollisions* collisions = nullptr;
+	float tie_tolerance = 0.0f;
 	bool override_normal = false;
 	Vector3 normal_override;
 	b3ShapeId query_shape = b3_nullShapeId;
@@ -445,12 +446,13 @@ float motion_cast_result_fcn(
 	float fraction = p_fraction;
 	b3Vec3 normal = p_normal;
 	b3Pos point = p_point;
+	Box3DCastTies ties{ctx->tie_tolerance, {}};
 	if (B3_IS_NON_NULL(ctx->query_shape)) {
 		// Box3D casts hit anything within linear slop, which snags coplanar seams; Godot hits on touch.
 		Box3DRecoveryContact contact{};
 		fraction = box3d_cast_to_contact(
 				ctx->query_shape, ctx->query_transform, ctx->motion, p_shape_id, ctx->margin, p_triangle,
-				ctx->collisions ? &contact : nullptr);
+				ctx->collisions ? &contact : nullptr, ctx->tie_tolerance > 0.0f ? &ties : nullptr);
 		if (fraction < 0.0f) {
 			return -1.0f;
 		}
@@ -467,25 +469,33 @@ float motion_cast_result_fcn(
 	}
 
 	const int32_t collider_shape = object->find_shape_index(p_shape_id);
-	MotionCollisionData collision;
-	collision.object = object;
-	collision.position = b3_to_godot(point);
-	collision.normal = ctx->override_normal ? ctx->normal_override : b3_to_godot(normal);
-	collision.fraction = fraction;
-	collision.local_shape = ctx->local_shape;
-	collision.collider_shape = collider_shape;
-	ctx->collisions->append(collision);
-
-	if (ctx->has_hit && fraction >= ctx->fraction) {
-		return ctx->fraction;
+	if (ctx->tie_tolerance > 0.0f) {
+		MotionCollisionData collision;
+		collision.object = object;
+		collision.position = b3_to_godot(point);
+		collision.normal = ctx->override_normal ? ctx->normal_override : b3_to_godot(normal);
+		collision.fraction = fraction;
+		collision.local_shape = ctx->local_shape;
+		collision.collider_shape = collider_shape;
+		ctx->collisions->append(collision);
+		for (const Box3DCastContact& hit : ties.contacts) {
+			collision.normal = b3_to_godot(hit.normal);
+			collision.position = b3_to_godot(hit.point);
+			collision.fraction = hit.fraction;
+			ctx->collisions->append(collision);
+		}
 	}
-	ctx->has_hit = true;
-	ctx->object = object;
-	ctx->point = point;
-	ctx->normal = ctx->override_normal ? godot_to_b3(ctx->normal_override) : normal;
-	ctx->fraction = fraction;
-	ctx->collider_shape = collider_shape;
-	return fraction;
+	if (!ctx->has_hit || fraction < ctx->fraction) {
+		ctx->has_hit = true;
+		ctx->object = object;
+		ctx->point = point;
+		ctx->normal = ctx->override_normal ? godot_to_b3(ctx->normal_override) : normal;
+		ctx->fraction = fraction;
+		ctx->collider_shape = collider_shape;
+	}
+	// Native casts exclude their upper bound. Keep ties visible without
+	// changing the exact winning fraction used for travel.
+	return ctx->tie_tolerance > 0.0f ? MIN(1.0f, ctx->fraction + MAX(FLT_EPSILON, ctx->tie_tolerance)) : ctx->fraction;
 }
 
 struct RecoveryPlane {
@@ -976,6 +986,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	MotionCastContext best_context;
 	best_context.filter = &filter;
 	MotionCollisions cast_collisions;
+	const float motion_length = p_result ? (float)p_motion.length() : 0.0f;
+	// A fixed fraction admits progressively later contacts on longer sweeps.
+	const float tie_tolerance = p_max_collisions > 1 && motion_length > CMP_EPSILON ?
+			CMP_EPSILON / motion_length : 0.0f;
 
 	for (int32_t i = 0; i < p_body.get_shape_count(); i++) {
 		if (p_body.is_shape_disabled(i)) {
@@ -1005,6 +1019,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		MotionCastContext context;
 		context.filter = &filter;
 		context.collisions = p_result != nullptr ? &cast_collisions : nullptr;
+		context.tie_tolerance = tie_tolerance;
 		context.query_shape = p_body.get_shape_id(i);
 		context.query_transform = godot_to_b3_transform(recovered_transform);
 		context.motion = godot_to_b3(p_motion);
@@ -1050,7 +1065,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	}
 	if (found_collision) {
 		for (const MotionCollisionData& collision : cast_collisions.values) {
-			if (collision.fraction <= unsafe_fraction + 0.001f) {
+			if (collision.fraction <= unsafe_fraction + tie_tolerance) {
 				reported.append(collision);
 			}
 		}
@@ -1099,7 +1114,6 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	}
 
 	const Vector3 recovery = recovered_transform.origin - p_transform.origin;
-	const float motion_length = (float)p_motion.length();
 	const float safe_backoff_fraction = found_collision && motion_length > CMP_EPSILON ?
 			MIN(1.0f, MAX((float)margin, B3_LINEAR_SLOP) / motion_length) :
 			0.0f;

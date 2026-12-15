@@ -120,9 +120,86 @@ func _run() -> void:
 	if not prefer_left.get_travel().is_finite() or not prefer_right.get_travel().is_finite() or prefer_left.get_travel().length() > 0.11 or prefer_right.get_travel().length() > 0.11:
 		_fail("impossible opposing contacts caused unbounded recovery")
 	_test_crowded_recovery()
+	_test_corner_sweep()
+	_test_staggered_sweep()
 	if failures == 0:
 		print("RESULT: PASS - compound floor/wall recovery, read-only queries and bounded priority-aware opposing contacts")
 	quit(1 if failures else 0)
+
+
+func _test_corner_sweep() -> void:
+	var mover := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_collision_layer(mover, 0)
+	PhysicsServer3D.body_set_collision_mask(mover, 16)
+	var capsule := CapsuleShape3D.new()
+	PhysicsServer3D.body_add_shape(mover, capsule.get_rid())
+	PhysicsServer3D.body_set_space(mover, root.world_3d.space)
+	var p := PhysicsTestMotionParameters3D.new()
+	p.from.origin = Vector3(0.45, 0.05, 0)
+	p.motion = Vector3(0.1, -0.1, 0)
+	p.margin = 0.001
+	p.max_collisions = 4
+	var wall := PackedVector3Array([Vector3(1, -4, -4), Vector3(1, 4, -4), Vector3(1, 0, 4)])
+	var floor_faces := PackedVector3Array([Vector3(-4, -1, -4), Vector3(4, -1, -4), Vector3(0, -1, 4)])
+	for parts in [[wall, floor_faces], [floor_faces, wall], [wall + floor_faces]]:
+		var bodies := []
+		var shapes := []
+		for faces in parts:
+			var mesh := ConcavePolygonShape3D.new()
+			mesh.set_faces(faces)
+			shapes.append(mesh)
+			var target := PhysicsServer3D.body_create()
+			PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+			PhysicsServer3D.body_set_collision_layer(target, 16)
+			PhysicsServer3D.body_add_shape(target, mesh.get_rid())
+			PhysicsServer3D.body_set_space(target, root.world_3d.space)
+			bodies.append(target)
+		var result := PhysicsTestMotionResult3D.new()
+		PhysicsServer3D.body_test_motion(mover, p, result)
+		if result.get_collision_count() != 2 or (result.get_collision_normal(0) + result.get_collision_normal(1)).distance_to(Vector3.LEFT + Vector3.UP) > 0.001:
+			_fail("a simultaneous capsule sweep must report both faces (body count: %d)" % bodies.size())
+		p.max_collisions = 1
+		var single := PhysicsTestMotionResult3D.new()
+		if not PhysicsServer3D.body_test_motion(mover, p, single) or single.get_collision_count() != 1 or not single.get_travel().is_equal_approx(result.get_travel()) or single.get_collision_normal() != result.get_collision_normal():
+			_fail("reporting both faces changed the first hit or travel")
+		p.max_collisions = 4
+		for target in bodies:
+			PhysicsServer3D.free_rid(target)
+	PhysicsServer3D.free_rid(mover)
+
+
+func _test_staggered_sweep() -> void:
+	# Each local shape meets only one obstacle. The floor is 0.05 beyond
+	# the wall, even when the requested motion is much longer than the gap.
+	var target := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_collision_layer(target, 16)
+	var wall := BoxShape3D.new()
+	wall.size = Vector3(1, 8, 1)
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(8, 1, 1)
+	PhysicsServer3D.body_add_shape(target, wall.get_rid(), Transform3D(Basis(), Vector3(1.5, 0, -1)))
+	PhysicsServer3D.body_add_shape(target, floor_shape.get_rid(), Transform3D(Basis(), Vector3(0, -1.55, 1)))
+	PhysicsServer3D.body_set_space(target, root.world_3d.space)
+	var mover := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_collision_layer(mover, 0)
+	PhysicsServer3D.body_set_collision_mask(mover, 16)
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.25
+	for z in [-1, 1]:
+		PhysicsServer3D.body_add_shape(mover, sphere.get_rid(), Transform3D(Basis(), Vector3(0, 0, z)))
+	PhysicsServer3D.body_set_space(mover, root.world_3d.space)
+	var p := PhysicsTestMotionParameters3D.new()
+	p.max_collisions = 4
+	for length in [1, 64]:
+		p.motion = Vector3(length, -length, 0)
+		var result := PhysicsTestMotionResult3D.new()
+		if not PhysicsServer3D.body_test_motion(mover, p, result) or result.get_collision_count() != 1 or result.get_collision_local_shape() != 0 or result.get_collider_shape() != 0:
+			_fail("a later floor was reported at the wall for motion length %d" % length)
+	PhysicsServer3D.free_rid(mover)
+	PhysicsServer3D.free_rid(target)
 
 
 func _test_crowded_recovery() -> void:

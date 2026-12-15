@@ -366,6 +366,19 @@ func _check_terrain_edge_queries() -> bool:
     var fractions := state.cast_motion(cap)
     cap.transform.origin += cap.motion * fractions[1]
     ok = ok and absf(fractions[1] - 0.52307) < 0.001 and state.get_rest_info(cap).get("rid") == target
+    # A single concave shape can block both axes of one capsule sweep.
+    var corner := ConcavePolygonShape3D.new()
+    corner.set_faces(PackedVector3Array([Vector3(1, -4, -4), Vector3(1, 4, -4), Vector3(1, 0, 4),
+        Vector3(-4, -1, -4), Vector3(4, -1, -4), Vector3(0, -1, 4)]))
+    PhysicsServer3D.body_set_shape(target, 0, corner.get_rid())
+    PhysicsServer3D.body_set_shape(mover, 0, cap.shape.get_rid())
+    var sweep := PhysicsTestMotionParameters3D.new()
+    sweep.from = frame * Transform3D(Basis(), Vector3(0.25, 0.25, 0))
+    sweep.motion = frame.basis * Vector3(0.5, -0.5, 0)
+    sweep.max_collisions = 2
+    var pair := PhysicsTestMotionResult3D.new()
+    ok = ok and PhysicsServer3D.body_test_motion(mover, sweep, pair) and pair.get_collision_count() == 2
+    ok = ok and (pair.get_collision_normal(0) + pair.get_collision_normal(1)).distance_to(frame.basis * (Vector3.LEFT + Vector3.UP)) < 0.001
     PhysicsServer3D.free_rid(mover)
     PhysicsServer3D.free_rid(target)
     return ok
