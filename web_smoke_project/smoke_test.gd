@@ -294,6 +294,11 @@ func _check_direct_queries() -> bool:
     ray.hit_back_faces = true
     var hit := state.intersect_ray(ray)
     ok = ok and hit.get("face_index", -1) >= 0 and hit.get("normal", Vector3.ZERO).distance_to(Vector3.LEFT) < 0.01
+    ray.hit_back_faces = false
+    ray.from = Vector3(42, 0.125, -0.25)
+    ray.to = Vector3(40.5, 0.125, -0.25)
+    hit = state.intersect_ray(ray)
+    ok = ok and hit.get("face_index", -1) >= 0 and hit.get("position") == ray.to
     # Approach from below so the capsule stays clear of the upward sphere cast.
     ray.from = Vector3(30.5 + 1.0 / 1024, -4, 0)
     ray.to = Vector3(30.5 - 1.0 / 1024, 0, 0)
