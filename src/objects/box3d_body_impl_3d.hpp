@@ -179,7 +179,7 @@ public:
 
 	void set_constant_torque(const Vector3& p_torque);
 
-	// One-shot forces and kinematic targets; true schedules a target's stop tick.
+	// One-shot forces and kinematic targets; true retains a capped move or its stop tick.
 	bool pre_step();
 	void mark_environment_dirty();
 
@@ -225,6 +225,8 @@ protected:
 
 private:
 	void _queue_pre_step();
+	void _drive_kinematic_target(float p_step);
+	bool _has_target_work() const { return kinematic_target_pending || stop_target_linear || stop_target_angular; }
 	void _update_constant_load();
 	bool _has_constant_load() const;
 	void _apply_forces();
@@ -251,7 +253,9 @@ private:
 	BodyMode mode = PhysicsServer3D::BODY_MODE_RIGID;
 	Transform3D kinematic_target;
 	bool kinematic_target_pending = false;
-	bool target_driven = false;
+	// A velocity command can take over one component before the target's stop tick.
+	bool stop_target_linear = false;
+	bool stop_target_angular = false;
 	bool kinematic_transform_initialized = false;
 
 	real_t collision_priority = 1.0;

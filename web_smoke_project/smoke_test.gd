@@ -13,8 +13,14 @@ class MovingPlatform extends AnimatableBody3D:
             var target := transform
             target.origin.x += 0.6 * delta
             transform = target
+        elif frames == 120:
+            # This write must not cancel the target-driven linear stop.
+            PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
         elif frames == 122:
             stopped_position = position
+        elif frames == 130:
+            # A single request over the rotation cap must finish on later ticks.
+            transform = Transform3D(Basis(Vector3.UP, PI / 2), position)
         frames += 1
 
 var _body: RigidBody3D
@@ -680,6 +686,7 @@ func _run_checks() -> void:
         absf(_platform.position.x - 1.2) < 0.04
         and absf(_platform_rider.position.x - _platform.position.x) < 0.05
         and _platform.position.distance_to(_platform.stopped_position) < 0.001
+        and _platform.basis.x.distance_to(Vector3.FORWARD) < 0.001
         and _platform_rider.get_platform_velocity().length() < 0.03
         and _platform_grounded >= 170
     )
