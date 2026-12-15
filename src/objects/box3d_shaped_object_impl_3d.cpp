@@ -257,7 +257,9 @@ void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	}
 	cached_transform = p_transform;
 	if (has_body_id()) {
-		_before_contact_change(previous.origin != p_transform.origin || !previous.basis.is_equal_approx(p_transform.basis));
+		// _matches_transform already rejected exact repeats and native round trips.
+		// A series of individually tiny turns can still move a support appreciably.
+		_before_contact_change(true);
 		const b3Transform t = godot_to_b3_transform(p_transform);
 		b3Body_SetTransform(body_id, t.p, t.q);
 	}

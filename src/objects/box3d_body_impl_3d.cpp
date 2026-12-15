@@ -224,17 +224,7 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	kinematic_target_pending = false;
 	kinematic_target_applied = false;
 
-	// A direct pose write moves the proxies but does not wake the native island.
-	// Compare native poses so rotation round-off alone cannot wake a sleeper.
-	const bool sleeping_mover = has_body_id() && mode != PhysicsServer3D::BODY_MODE_STATIC && is_sleeping();
-	const Transform3D previous_pose = sleeping_mover ? get_transform() : Transform3D();
 	Box3DShapedObjectImpl3D::set_transform(p_transform);
-	if (sleeping_mover) {
-		const Transform3D pose = get_transform();
-		if (pose.origin != previous_pose.origin || !pose.basis.is_equal_approx(previous_pose.basis)) {
-			_on_geometry_change();
-		}
-	}
 	kinematic_transform_initialized = mode == PhysicsServer3D::BODY_MODE_KINEMATIC;
 }
 
@@ -254,6 +244,10 @@ void Box3DBodyImpl3D::_before_contact_change(bool p_pose_changed) {
 	// Static bodies have no awake island of their own. Wake their old
 	// touching neighbors before relocating the proxies, even without reports.
 	get_space()->invalidate_body_contact_reports(this, p_pose_changed && mode == PhysicsServer3D::BODY_MODE_STATIC);
+	// Direct pose writes update proxies without waking the moving island.
+	if (p_pose_changed && mode != PhysicsServer3D::BODY_MODE_STATIC && is_sleeping()) {
+		_on_geometry_change();
+	}
 }
 
 void Box3DBodyImpl3D::set_mass(real_t p_mass) {
