@@ -59,6 +59,9 @@ func _run() -> void:
 	PhysicsServer3D.body_set_param(floor_body.get_rid(), PhysicsServer3D.BODY_PARAM_FRICTION, 0.8)
 	await _ticks()
 	_check(state.get_contact_count() == count and body.sleeping, "mass and material edits preserve dormant contacts")
+	await _center_edit(body.get_rid(), floor_body.get_rid())
+	body.sleeping = true
+	await _ticks()
 	var area := Area3D.new()
 	area.position = Vector3(100, 100, 100)
 	area.monitoring = false
@@ -138,6 +141,31 @@ func _run() -> void:
 	await _reporter_work_lifecycle()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - full friction impulse and sleeping contact-report lifecycle")
 	quit(1 if failures else 0)
+
+
+func _center_edit(body: RID, floor_rid: RID) -> void:
+	var state := PhysicsServer3D.body_get_direct_state(body)
+	var floor_state := PhysicsServer3D.body_get_direct_state(floor_rid)
+	PhysicsServer3D.body_set_max_contacts_reported(floor_rid, 8)
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.ZERO)
+	_check(state.sleeping, "selecting the existing automatic center must not wake the body")
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.RIGHT * 0.25)
+	_check(not state.sleeping, "a new center must wake the sleeping contact pair")
+	await _ticks()
+	for endpoint in [state, floor_state]:
+		_check(endpoint.get_contact_count() > 0, "moving the center did not move the fixture")
+		for index in endpoint.get_contact_count():
+			_check(endpoint.get_contact_local_position(index).distance_to(endpoint.get_contact_collider_position(index)) < 0.01,
+				"both reports must use anchors relative to the new center")
+	state.sleeping = true
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 1.0)
+	_check(state.sleeping, "mass recalculation preserves a custom center without waking")
+	PhysicsServer3D.body_set_max_contacts_reported(body, 0)
+	PhysicsServer3D.body_set_max_contacts_reported(floor_rid, 0)
+	PhysicsServer3D.body_reset_mass_properties(body)
+	_check(not state.sleeping, "restoring a different automatic center wakes even without reports")
+	await _ticks()
+	PhysicsServer3D.body_set_max_contacts_reported(body, 8)
 
 
 func _small_contact_caps() -> void:
