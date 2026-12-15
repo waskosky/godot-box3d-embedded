@@ -53,7 +53,7 @@ void Box3DShapeImpl3D::remove_owner(Box3DShapedObjectImpl3D* p_owner) {
 void Box3DShapeImpl3D::notify_owners_shape_data_will_change() {
 	_clear_contact_query_hull();
 	for (const KeyValue<Box3DShapedObjectImpl3D*, int32_t>& entry : owner_ref_counts) {
-		entry.key->shape_data_will_change(this);
+		entry.key->shape_data_will_change(this, entry.value == 1);
 	}
 }
 

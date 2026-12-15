@@ -237,7 +237,7 @@ void Box3DBodyImpl3D::_on_geometry_change() {
 	}
 }
 
-void Box3DBodyImpl3D::_before_contact_change(bool p_pose_changed, b3ShapeId p_shape) {
+void Box3DBodyImpl3D::_before_contact_change(bool p_pose_changed, const Box3DShapeInstance3D* p_slot) {
 	if (!has_body_id()) {
 		return;
 	}
@@ -245,7 +245,7 @@ void Box3DBodyImpl3D::_before_contact_change(bool p_pose_changed, b3ShapeId p_sh
 	// touching neighbors before relocating the proxies, even without reports.
 	// Only a stable static slot is local: moving bodies can change mass and center.
 	const bool stationary = mode == PhysicsServer3D::BODY_MODE_STATIC;
-	get_space()->invalidate_body_contact_reports(this, p_pose_changed && stationary, stationary ? p_shape : b3_nullShapeId);
+	get_space()->invalidate_body_contact_reports(this, p_pose_changed && stationary, stationary ? p_slot : nullptr);
 	// Direct pose writes update proxies without waking the moving island.
 	if (p_pose_changed && !stationary && is_sleeping()) {
 		_on_geometry_change();
