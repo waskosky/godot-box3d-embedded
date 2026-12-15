@@ -189,6 +189,11 @@ b3ShapeId create_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
+	// The owner has unregistered. Refresh surviving reporters without
+	// queueing this object again during teardown.
+	if (has_body_id()) {
+		space->invalidate_contact_reports_if_paired(body_id);
+	}
 	for (auto& instance : shapes) {
 		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
@@ -212,7 +217,7 @@ void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	}
 	cached_transform = p_transform;
 	if (has_body_id()) {
-		_before_pose_or_filter_change(previous.origin != p_transform.origin || !previous.basis.is_equal_approx(p_transform.basis));
+		_before_contact_change(previous.origin != p_transform.origin || !previous.basis.is_equal_approx(p_transform.basis));
 		const b3Transform t = godot_to_b3_transform(p_transform);
 		b3Body_SetTransform(body_id, t.p, t.q);
 	}
@@ -225,9 +230,10 @@ void Box3DShapedObjectImpl3D::add_shape(Box3DShapeImpl3D* p_shape, const Transfo
 	instance.set_attachment_order(shapes.is_empty() ? 0 : shapes[shapes.size() - 1].get_attachment_order() + 1);
 	shapes.push_back(instance);
 
-	if (has_body_id()) {
+	if (has_body_id() && !p_disabled) {
+		_before_contact_change();
 		_create_shape_instance(shapes[shapes.size() - 1]);
-		_finish_shape_mutation(!p_disabled);
+		_finish_shape_mutation(true);
 	}
 }
 
@@ -238,6 +244,9 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 	bool live_change = false;
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		if (shapes[i].get_shape() == p_shape) {
+			if (first == shapes.size()) {
+				_before_contact_change();
+			}
 			live_change |= !shapes[i].is_disabled();
 			_destroy_shape_instance(shapes[i]);
 			shapes[i].get_shape()->remove_owner(this);
@@ -267,6 +276,10 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	ERR_FAIL_INDEX(p_index, (int32_t)shapes.size());
 	Box3DShapeInstance3D& instance = shapes[p_index];
 	const bool live_change = !instance.is_disabled();
+	// Removing even a disabled slot can renumber surviving contacts.
+	if (live_change || p_index + 1 < (int32_t)shapes.size()) {
+		_before_contact_change();
+	}
 	_destroy_shape_instance(instance);
 	if (Box3DShapeImpl3D* shape = instance.get_shape()) {
 		shape->remove_owner(this);
@@ -301,7 +314,7 @@ void Box3DShapedObjectImpl3D::_update_shape_filters() {
 	if (!has_body_id()) {
 		return;
 	}
-	_before_pose_or_filter_change(false);
+	_before_contact_change();
 	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, collision_mask));
 }
 
@@ -312,13 +325,16 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 	if (old_shape == p_shape) {
 		return;
 	}
+	if (!instance.is_disabled()) {
+		_before_contact_change();
+	}
 	_destroy_shape_instance(instance);
 	if (old_shape != nullptr) {
 		old_shape->remove_owner(this);
 	}
 	p_shape->add_owner(this);
 	instance.set_shape(p_shape);
-	if (has_body_id()) {
+	if (has_body_id() && !instance.is_disabled()) {
 		_create_shape_instance(instance);
 	}
 	_finish_shape_mutation(!instance.is_disabled());
@@ -328,6 +344,7 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 	if (shapes.is_empty()) {
 		return;
 	}
+	_before_contact_change();
 	bool live_change = false;
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		Box3DShapeInstance3D& instance = shapes[i];
@@ -343,29 +360,30 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 }
 
 void Box3DShapedObjectImpl3D::shape_data_will_change(const Box3DShapeImpl3D* p_shape) {
+	bool captured = false;
 	for (auto& instance : shapes) {
-		if (instance.get_shape() == p_shape) {
+		if (instance.get_shape() == p_shape && !instance.is_disabled()) {
+			if (!captured) {
+				_before_contact_change();
+				captured = true;
+			}
 			_destroy_shape_instance(instance);
 		}
 	}
 }
 
 void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape) {
-	bool changed = false;
 	bool live_change = false;
 	for (auto& instance : shapes) {
-		if (instance.get_shape() != p_shape) {
+		if (instance.get_shape() != p_shape || instance.is_disabled()) {
 			continue;
 		}
-		if (has_body_id() && !instance.is_disabled()) {
+		if (has_body_id()) {
 			_create_shape_instance(instance);
 		}
-		changed = true;
-		live_change |= !instance.is_disabled();
+		live_change = true;
 	}
-	if (changed) {
-		_finish_shape_mutation(live_change);
-	}
+	_finish_shape_mutation(live_change);
 }
 
 Box3DShapeImpl3D* Box3DShapedObjectImpl3D::get_shape(int32_t p_index) const {
@@ -440,11 +458,15 @@ void Box3DShapedObjectImpl3D::set_shape_transform(int32_t p_index, const Transfo
 		return; // Preserve live contacts and sensor overlaps for an unchanged attachment.
 	}
 	instance.set_transform(p_transform);
+	if (instance.is_disabled()) {
+		return;
+	}
+	_before_contact_change();
 	if (instance.has_shape_id()) {
 		_destroy_shape_instance(instance);
 		_create_shape_instance(instance);
 	}
-	_finish_shape_mutation(!instance.is_disabled());
+	_finish_shape_mutation(true);
 }
 
 bool Box3DShapedObjectImpl3D::is_shape_disabled(int32_t p_index) const {
@@ -458,6 +480,7 @@ void Box3DShapedObjectImpl3D::set_shape_disabled(int32_t p_index, bool p_disable
 	if (instance.is_disabled() == p_disabled) {
 		return;
 	}
+	_before_contact_change();
 	instance.set_disabled(p_disabled);
 	if (p_disabled) {
 		_destroy_shape_instance(instance);
@@ -473,6 +496,7 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	if (space != nullptr) {
 		cached_transform = get_transform();
+		space->invalidate_contact_reports_if_paired(body_id);
 		for (auto& instance : shapes) {
 			_destroy_shape_instance(instance);
 		}
@@ -496,21 +520,16 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 			_create_shape_instance(instance);
 		}
 	}
-	_finish_shape_mutation();
+	// Attachment still needs the complete mass, including explicit overrides.
+	_apply_shape_mass();
 }
 
-void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_shape_edit) {
-	if (!has_body_id()) {
+void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_live_change) {
+	if (!p_live_change || !has_body_id()) {
 		return;
 	}
-	// Surviving contacts can have different indices or mass-relative anchors.
-	if (!_is_sensor_body()) {
-		space->invalidate_contact_reports_if_paired(body_id);
-	}
 	_apply_shape_mass();
-	if (p_shape_edit) {
-		_on_geometry_change();
-	}
+	_on_geometry_change();
 }
 
 void Box3DShapedObjectImpl3D::_apply_shape_mass() {
@@ -554,9 +573,6 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
 		if (space != nullptr) {
-			// Includes detach and destruction. The last pair is gone after
-			// b3DestroyShape, even when its other endpoint is still asleep.
-			space->invalidate_contact_reports_if_paired(body_id);
 			space->remove_shape_overlaps(p_instance.get_shape_id());
 		}
 		if (shape_slots) {

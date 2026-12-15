@@ -240,7 +240,10 @@ void Box3DBodyImpl3D::_on_geometry_change() {
 	}
 }
 
-void Box3DBodyImpl3D::_before_pose_or_filter_change(bool p_pose_changed) {
+void Box3DBodyImpl3D::_before_contact_change(bool p_pose_changed) {
+	if (!has_body_id()) {
+		return;
+	}
 	// Static bodies have no awake island of their own. Wake their old
 	// touching neighbors before relocating the proxies, even without reports.
 	get_space()->invalidate_body_contact_reports(this, p_pose_changed && mode == PhysicsServer3D::BODY_MODE_STATIC);
@@ -300,7 +303,13 @@ void Box3DBodyImpl3D::_refresh_mass_data() {
 	if (has_body_id() && (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR)) {
 		// Unlike fixture removal, a mass-only edit preserves the neighbor list.
 		get_space()->invalidate_body_contact_reports(this);
+		const b3Vec3 previous_center = b3Body_GetLocalCenter(body_id);
 		_apply_shape_mass();
+		// Contact anchors are relative to the center. Re-solve the sleeping
+		// island only when the final center (including overrides) changed.
+		if (b3LengthSquared(b3Sub(b3Body_GetLocalCenter(body_id), previous_center)) != 0.0f && is_sleeping()) {
+			set_sleeping(false);
+		}
 	}
 }
 

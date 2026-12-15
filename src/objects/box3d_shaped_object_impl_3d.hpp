@@ -85,11 +85,11 @@ protected:
 	// shape (see Box3DAreaImpl3D); regular bodies return false.
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
-	virtual void _before_pose_or_filter_change(bool p_pose_changed) {}
+	// Capture touching reporters once per edit, before any pair can be unlinked.
+	virtual void _before_contact_change(bool p_pose_changed = false) {}
 
-	// Refresh mass/extents once. Explicit live geometry edits also notify the owner;
-	// internal reconstruction and mass-only updates preserve their sleep contract.
-	void _finish_shape_mutation(bool p_shape_edit = false);
+	// Only live edits change mass/extents or wake the owner.
+	void _finish_shape_mutation(bool p_live_change);
 	void _apply_shape_mass();
 	virtual void _on_geometry_change() {}
 	virtual void _apply_mass_overrides() {}
