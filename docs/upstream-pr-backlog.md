@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-05. PR work is paused by user request.
 This is a short decision log, not an implementation queue or a promise to submit.
-Downstream evidence updated 2026-12-14; upstream state has not been rechecked.
+Downstream evidence updated 2026-12-15; upstream state has not been rechecked.
 
 ## Submission policy and current state
 
@@ -133,6 +133,11 @@ queries are not cached. See [scope and validation](area-detection.md).
   indiscriminately. Evidence is in the same local review directory as candidate 5.
 
 ## Already covered or deliberately excluded
+
+The [capsule ray, small-turn and compound-support work](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
+is downstream only. The ray fix belongs to the native dependency. The direct
+wake correction is independent of the static-slot timing result, which relies
+on downstream contact reuse. Upstream applicability is unreviewed.
 
 The [trigger and sleeping-contact follow-up](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts)
 covers same-tick monitoring changes and live point fields for candidates 5–6.

@@ -1,5 +1,12 @@
 # Native upstream integration and the adapter pin
 
+The [capsule ray correction](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
+advances the compatible native pin to
+[`add9db3`](https://github.com/waskosky/box3d/commit/add9db3903dbbcc520ac2a558a0254bcd83811f3)
+and the new-API integration pin to
+[`9926366`](https://github.com/waskosky/box3d/commit/9926366e2450144857c60eb7e032f9da6de89871).
+It changes the ray calculation and regression cases only, not the API boundary.
+
 The maintained native fork has integrated `erincatto/box3d` main through
 `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`, preserving the downstream corrections.
 The validated native source is
@@ -11,7 +18,7 @@ unchanged Windows sanitizer retry after an initial time limit. The source was
 then promoted to native `main`; subsequent note updates do not change that runtime.
 
 This adapter deliberately remains on the pre-migration native API. The
-[live geometry pin](https://github.com/waskosky/box3d/commit/76a45f1947e536d669ef1291895cb4be0b1253e2)
+[previous live geometry pin](https://github.com/waskosky/box3d/commit/76a45f1947e536d669ef1291895cb4be0b1253e2)
 refreshes cached shape centers for CCD and wind after in-place edits.
 The newer integration API already does this. See the
 [overlap checks](physics-readiness.md#continuous-area-overlaps-during-shape-edits).

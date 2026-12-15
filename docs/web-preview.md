@@ -12,6 +12,52 @@ their immutable evidence are retained below for comparison and rollback.
 Documentation and regression-only follow-ups do not change the tested physics
 source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
 
+## Capsule rays, small turns and compound supports
+
+[Reproductions and local measurements](physics-readiness.md#capsule-rays-small-turns-and-compound-supports).
+Development snapshots, not releases. A nearly axial ray has to hit the
+capsule side before the box behind it in the combined scene.
+
+| Runtime / native pin | Native jobs | Ordinary Release | Fresh static Debug and Release |
+| --- | --- | --- | --- |
+| [`main` 9f8e35d](https://github.com/waskosky/godot-box3d-embedded/commit/9f8e35dc72c959b004cfa5770564364942f07ab3) / `add9db3` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651649) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651596) | [Both browsers](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651728) |
+| [`integration/next` a96b4f8](https://github.com/waskosky/godot-box3d-embedded/commit/a96b4f8ee55d4855ffc7aa6fa89acb9a06c04c58) / `9926366` | [Jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651923) | [Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651815) | [Both browsers and workload](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591650859) |
+
+Intel macOS, Godot 4.7: both native Box3D suites passed, as did 806/806 CCD
+controls per branch. The focused headless checks passed (9 on main, 10 on
+integration, including activation). Both combined scenes passed 31/31
+non-render checks.
+
+Linux (Godot 4.3 and 4.7), Windows (4.7) and Linux UBSan each passed the
+full suite on both branches: 69 tests on main, 70 on integration, plus
+806/806 CCD controls in every job. The [integration macOS ASan job](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651923/job/152722776180)
+passed all 70 tests and CCD controls on retry.
+Hosted macOS arm64 capacity prevented the [main universal](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651649/job/152723658127),
+[integration universal](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651923/job/152722777463)
+and [main ASan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49591651649/job/152723657140)
+jobs from starting, including one capacity retry. Those results are unverified.
+
+Ordinary Web Release passed 32/32 on both branches in Chromium 159.0.8154.6
+(Playwright 1.65.2) with no browser errors. Verified each archive checksum,
+source, native pin, lockfile and all five payloads.
+
+Fresh static worker-main Debug and Release passed 32/32 in both Chromium
+159.0.8154.6 and Firefox 159.0 on each branch (Playwright 1.65.2, software
+GL, no browser errors). Verified the static archive checksums, commits, native
+pins, lockfiles, six payloads, nine build inputs and three scene scripts.
+Each export's Wasm matched the corresponding template. The static runs
+link the build and export manifests with the browser reports.
+
+In both browsers integration Release cleaned up from 445 nodes to 7 nodes
+and 4 resources in each of six cycles. Object counts rose from 1,334 at
+startup to 1,339 after the first cleanup and stayed there. These counts
+do not measure Wasm memory, visual quality or physical-device performance.
+
+| Branch | Ordinary archive SHA-256 | Static archive SHA-256 |
+| --- | --- | --- |
+| `main` | `7e42f7b4389d1f9baed832c895c0ea521411e4319c1fa4e126fdf71190334717` | `04035303de078fe9a515b7d7b57e8b9129d9032a480d3893543479be5123e0b8` |
+| `integration/next` | `1756c808a22f3bf5d8f53b59d0b6b88ef679f67fb2a69a2d50ce7affe416ba76` | `daf9d8a150881a5ebf5ae168bf97dd72a15dd26a6101bd5408dc3c63f92c06a7` |
+
 ## Rearming triggers and refreshing sleeping contacts
 
 [Behavior and native measurements](physics-readiness.md#rearming-triggers-and-refreshing-sleeping-contacts).
