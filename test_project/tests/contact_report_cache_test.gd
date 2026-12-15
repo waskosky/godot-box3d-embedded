@@ -308,6 +308,18 @@ func _kinematic_contact_updates() -> void:
 	_check(previous.sleeping and PhysicsServer3D.body_get_state(platform, PhysicsServer3D.BODY_STATE_SLEEPING),
 			"rewriting the current pose leaves the sleeping island alone")
 
+	# Transient loads cannot move a kinematic support. None should wake its island.
+	PhysicsServer3D.body_apply_central_force(platform, Vector3.ZERO)
+	PhysicsServer3D.body_apply_force(platform, Vector3.UP, Vector3.RIGHT)
+	PhysicsServer3D.body_apply_torque(platform, Vector3.UP)
+	PhysicsServer3D.body_apply_central_impulse(platform, Vector3.UP)
+	PhysicsServer3D.body_apply_impulse(platform, Vector3.UP, Vector3.RIGHT)
+	PhysicsServer3D.body_apply_torque_impulse(platform, Vector3.UP)
+	await _ticks(2)
+	_check(previous.sleeping and previous.get_contact_count() > 0 and
+			PhysicsServer3D.body_get_state(platform, PhysicsServer3D.BODY_STATE_SLEEPING),
+			"ineffective forces and impulses on the support leave the rider asleep")
+
 	# Both ends must update on the pose change alone, before any velocity command.
 	var destination := start.translated(Vector3.RIGHT * 8)
 	PhysicsServer3D.body_set_state(platform, PhysicsServer3D.BODY_STATE_TRANSFORM, destination)

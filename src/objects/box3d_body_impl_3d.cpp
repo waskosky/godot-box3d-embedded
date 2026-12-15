@@ -173,6 +173,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 		cached_angular_velocity = Vector3();
 	}
 	kinematic_target_pending = false;
+	kinematic_target_applied = false;
 	stop_target_linear = stop_target_angular = false;
 	kinematic_transform_initialized = false;
 	if (has_body_id()) {
@@ -196,16 +197,23 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 			if (kinematic_target == p_transform) {
 				return;
 			}
-		} else if (get_transform() == p_transform && get_linear_velocity() == Vector3() && get_angular_velocity() == Vector3()) {
-			// A stationary no-op must not invalidate unrelated sleeping contact reports.
-			// The velocity check preserves explicit stops of velocity-driven platforms.
-			return;
+		} else {
+			const Transform3D current = get_transform();
+			// Integration can leave a few ulps of rotation error. Accept that
+			// only for the exact command just completed, never a new small turn.
+			const bool repeated = kinematic_target_applied && kinematic_target == p_transform &&
+					current.origin == p_transform.origin && current.basis.is_equal_approx(p_transform.basis);
+			if ((repeated || _matches_transform(current, p_transform)) &&
+					get_linear_velocity() == Vector3() && get_angular_velocity() == Vector3()) {
+				return; // A moving platform still needs its explicit stop.
+			}
 		}
 		// Transform-driven kinematic bodies need a velocity during the next
 		// simulation step. Teleporting them loses platform carry and can race
 		// their state-sync callback. Multiple writes keep the last target.
 		kinematic_target = p_transform;
 		kinematic_target_pending = true;
+		kinematic_target_applied = false;
 		_queue_pre_step();
 		return;
 	}
@@ -214,6 +222,7 @@ void Box3DBodyImpl3D::set_transform(const Transform3D& p_transform) {
 	// A direct pose cancels the destination, not the stop for velocities left
 	// by the last step (including a detached body's cached motion).
 	kinematic_target_pending = false;
+	kinematic_target_applied = false;
 
 	// A direct pose write moves the proxies but does not wake the native island.
 	// Compare native poses so rotation round-off alone cannot wake a sleeper.
@@ -526,6 +535,7 @@ void Box3DBodyImpl3D::set_angular_velocity(const Vector3& p_velocity) {
 	kinematic_target_pending = false;
 	cached_angular_velocity = p_velocity;
 	if (p_velocity != Vector3()) {
+		kinematic_target_applied = false;
 		cached_sleeping = false;
 	}
 	if (has_body_id()) {
@@ -674,13 +684,13 @@ void Box3DBodyImpl3D::_update_motion_locks() {
 }
 
 void Box3DBodyImpl3D::apply_central_impulse(const Vector3& p_impulse) {
-	if (has_body_id()) {
+	if (has_body_id() && _is_dynamic()) {
 		b3Body_ApplyLinearImpulseToCenter(body_id, godot_to_b3(p_impulse), true);
 	}
 }
 
 void Box3DBodyImpl3D::apply_impulse(const Vector3& p_impulse, const Vector3& p_position) {
-	if (has_body_id()) {
+	if (has_body_id() && _is_dynamic()) {
 		// p_position is an offset from the body origin in global coordinates, not a local point.
 		const Vector3 world_point = get_transform().origin + p_position;
 		b3Body_ApplyLinearImpulse(body_id, godot_to_b3(p_impulse), godot_to_b3(world_point), true);
@@ -688,7 +698,7 @@ void Box3DBodyImpl3D::apply_impulse(const Vector3& p_impulse, const Vector3& p_p
 }
 
 void Box3DBodyImpl3D::apply_torque_impulse(const Vector3& p_impulse) {
-	if (has_body_id()) {
+	if (has_body_id() && _is_dynamic()) {
 		b3Body_ApplyAngularImpulse(body_id, godot_to_b3(p_impulse), true);
 	}
 }
@@ -696,8 +706,7 @@ void Box3DBodyImpl3D::apply_torque_impulse(const Vector3& p_impulse) {
 void Box3DBodyImpl3D::apply_central_force(const Vector3& p_force) {
 	if (has_body_id()) {
 		applied_force += p_force;
-		_queue_pre_step();
-		b3Body_SetAwake(body_id, true);
+		_queue_applied_load();
 	}
 }
 
@@ -705,16 +714,14 @@ void Box3DBodyImpl3D::apply_force(const Vector3& p_force, const Vector3& p_posit
 	if (has_body_id()) {
 		applied_force += p_force;
 		applied_torque += (p_position - get_transform().basis.xform(get_center_of_mass())).cross(p_force);
-		_queue_pre_step();
-		b3Body_SetAwake(body_id, true);
+		_queue_applied_load();
 	}
 }
 
 void Box3DBodyImpl3D::apply_torque(const Vector3& p_torque) {
 	if (has_body_id()) {
 		applied_torque += p_torque;
-		_queue_pre_step();
-		b3Body_SetAwake(body_id, true);
+		_queue_applied_load();
 	}
 }
 
@@ -899,6 +906,17 @@ void Box3DBodyImpl3D::_queue_pre_step() {
 	}
 }
 
+void Box3DBodyImpl3D::_queue_applied_load() {
+	if (_is_dynamic()) {
+		b3Body_SetAwake(body_id, true);
+	} else if (applied_force == Vector3() && applied_torque == Vector3()) {
+		return;
+	}
+	// A frozen body can thaw before the next step. Consume its one-shot
+	// load on that step without waking an immovable support and its riders.
+	_queue_pre_step();
+}
+
 void Box3DBodyImpl3D::_update_constant_load() {
 	if (get_space() != nullptr) {
 		get_space()->update_constant_load(this);
@@ -906,12 +924,11 @@ void Box3DBodyImpl3D::_update_constant_load() {
 }
 
 bool Box3DBodyImpl3D::_has_constant_load() const {
-	return (mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR) &&
-			!omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
+	return _is_dynamic() && !omit_force_integration && (constant_force != Vector3() || constant_torque != Vector3());
 }
 
 void Box3DBodyImpl3D::_apply_forces() {
-	if (omit_force_integration || is_sleeping()) {
+	if (!_is_dynamic() || omit_force_integration || is_sleeping()) {
 		return;
 	}
 	const Vector3 total_force = applied_force + constant_force;
@@ -931,7 +948,8 @@ void Box3DBodyImpl3D::_drive_kinematic_target(float p_step) {
 	const b3Transform to = godot_to_b3_transform(kinematic_target);
 	const float inv_step = 1.0f / p_step;
 	Vector3 linear = b3_to_godot(b3Sub(to.p, from.p)) * inv_step;
-	Vector3 angular = target_rotation_step(from.q, to.q) * inv_step;
+	const Vector3 requested_angular = target_rotation_step(from.q, to.q) * inv_step;
+	Vector3 angular = requested_angular;
 	if (axis_lock_linear_x) {
 		linear.x = 0;
 	}
@@ -956,6 +974,7 @@ void Box3DBodyImpl3D::_drive_kinematic_target(float p_step) {
 	const bool linear_capped = limit_target_velocity(linear, b3World_GetMaximumLinearSpeed(get_space()->get_world_id()));
 	const bool angular_capped = limit_target_velocity(angular, B3_MAX_ROTATION * inv_step);
 	kinematic_target_pending = linear_capped || angular_capped;
+	kinematic_target_applied = !kinematic_target_pending && angular == requested_angular;
 	b3Body_SetLinearVelocity(body_id, godot_to_b3(linear));
 	b3Body_SetAngularVelocity(body_id, godot_to_b3(angular));
 	stop_target_linear = linear != Vector3();

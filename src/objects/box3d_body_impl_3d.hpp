@@ -225,6 +225,8 @@ protected:
 
 private:
 	void _queue_pre_step();
+	bool _is_dynamic() const { return mode == PhysicsServer3D::BODY_MODE_RIGID || mode == PhysicsServer3D::BODY_MODE_RIGID_LINEAR; }
+	void _queue_applied_load();
 	void _drive_kinematic_target(float p_step);
 	bool _has_target_work() const { return kinematic_target_pending || stop_target_linear || stop_target_angular; }
 	void _update_constant_load();
@@ -249,6 +251,7 @@ private:
 	BodyMode mode = PhysicsServer3D::BODY_MODE_RIGID;
 	Transform3D kinematic_target;
 	bool kinematic_target_pending = false;
+	bool kinematic_target_applied = false;
 	// A velocity command can take over one component before the target's stop tick.
 	bool stop_target_linear = false;
 	bool stop_target_angular = false;
