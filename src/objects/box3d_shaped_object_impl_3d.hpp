@@ -44,8 +44,8 @@ public:
 
 	void clear_shapes();
 
-	// Shared Shape3D resources own geometry buffers that Box3D fixtures may reference. Drop
-	// those fixtures before the data changes, then recreate every matching attachment.
+	// Capture contacts and detach borrowed meshes before a shared resource changes.
+	// Update each remaining convex fixture without losing the native sensor pair.
 	void shape_data_will_change(const Box3DShapeImpl3D* p_shape);
 
 	void shape_data_changed(const Box3DShapeImpl3D* p_shape);
@@ -107,7 +107,7 @@ protected:
 private:
 	void _update_shape_filters();
 
-	void _create_shape_instance(Box3DShapeInstance3D& p_instance);
+	void _sync_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
