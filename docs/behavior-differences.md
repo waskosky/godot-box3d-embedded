@@ -87,6 +87,12 @@ pose does not wake it. This does not sweep a teleport or guarantee a wake
 at the destination. Use a moving platform for continuous motion. Filter-only
 edits do not get this additional wake.
 
+[Direct support turns](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
+use the same pose comparison for movement and waking. Repeated authored
+orientations and exact native round trips stay quiet. A local sphere spin
+or capsule twist that keeps the center and endpoints unchanged is still
+stored for later shape changes, but does not wake the body on its own.
+
 ## Separation rays are query-only
 
 `SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`. It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.

@@ -120,6 +120,55 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Capsule rays, small turns and compound supports
+
+[Matching builds and native pins](web-preview.md#capsule-rays-small-turns-and-compound-supports).
+Both native API lines now intersect a ray with the capsule's transverse circle
+instead of subtracting nearly equal values to estimate the angle between the
+two axes. A ray from (0.5009765625, 2, 0) to (0.4990234375, −2, 0) crosses a
+centered Y capsule (radius 0.5, height 2) at (0.5, 0, 0). It used to miss
+and pick the floor behind it. The [native cases](https://github.com/waskosky/box3d/blob/add9db3903dbbcc520ac2a558a0254bcd83811f3/test/test_shape.c)
+cover endpoint order and clipping; the [Godot test](../test_project/tests/ray_query_options_test.gd)
+checks position and normal. The combined Web scene casts upward past the
+capsule toward a box and requires the nearer shape.
+
+In a local integration sweep, 13 transverse offsets (0.0002 to 1) at
+each ray length (4, 20 and 200) gave 39/39 side hits, up from 30/39.
+The largest absolute axial error among returned hits fell from 0.46938
+to 0.00509 units. The remaining worst case was the 200-unit ray with
+the smallest offset; this is still a single-precision calculation.
+
+The [support regression](../test_project/tests/contact_report_cache_test.gd)
+distinguishes repeated direct poses from real small turns. In the local replay,
+a rider 40 units from the pivot of a 100-unit support followed a 0.00192 radian
+tilt in 240 increments. Its previous gap of about 0.077 fell below 0.001 on
+both static and direct kinematic supports, with contact reporting on or off.
+The same bound held for 120 increments and a single write.
+
+The [attachment test](../test_project/tests/shape_lifecycle_test.gd) checks
+that a spin preserving the geometry of a sphere or capsule retains the authored
+basis for later replacement. In a separate 72-frame spin replay, neither shape
+woke or lost a contact. The box control still woke on 70 frames.
+
+Local integration comparison (7f3ff2b → a96b4f8), Intel macOS, Godot 4.7
+Release, fixed 60 Hz headless, one requested physics worker. One static
+compound supported 4,096 sleeping bodies with four reported points each.
+Only a spare shape above the floor was edited once per tick. Median whole-tick
+interval in µs, 100 samples per case in each of two opposite orders:
+
+| Edit | Before | After |
+| --- | ---: | ---: |
+| Unchanged transform | 19–20 | 19–20 |
+| Spin sphere | 2,403–2,438 | 20 |
+| Twist capsule about its axis | 2,384–2,425 | 20 |
+| Translate spare box | 2,428–2,437 | 116 |
+
+All riders retained their sleep and contact counts at window boundaries.
+With reports disabled, the box edit took 71–73 µs before and 75 µs after.
+The native shape query still walks the contact list; the saving comes from
+avoiding unrelated report copies and refreshes. These are shared-host
+measurements of this workload, not a solver or Web speedup estimate.
+
 ## Rearming triggers and refreshing sleeping contacts
 
 [Matching builds](web-preview.md#rearming-triggers-and-refreshing-sleeping-contacts).

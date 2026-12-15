@@ -1,5 +1,12 @@
 # Native upstream integration and the adapter pin
 
+The [capsule ray correction](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
+advances the compatible native pin to
+[`add9db3`](https://github.com/waskosky/box3d/commit/add9db3903dbbcc520ac2a558a0254bcd83811f3)
+and the new-API integration pin to
+[`9926366`](https://github.com/waskosky/box3d/commit/9926366e2450144857c60eb7e032f9da6de89871).
+It changes the ray calculation and regression cases only, not the API boundary.
+
 The maintained native fork integrated `erincatto/box3d` main through
 `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`. The
 [qualified merge](https://github.com/waskosky/box3d/commit/f3f34148625d0ae93af2da24be594cd094494a8a)
@@ -13,7 +20,7 @@ The integration pin already includes it; see the
 [overlap checks](physics-readiness.md#continuous-area-overlaps-during-shape-edits).
 The previous adapter runtime uses
 [`c10c0ac`](https://github.com/waskosky/box3d/commit/c10c0ac0a38882d29df4416831ff5a97a4b32445)
-on `adapter/compatible-materials`. The advancing migration pins
+on `adapter/compatible-materials`. The migration previously pinned
 [`0b89558`](https://github.com/waskosky/box3d/commit/0b8955820a119bad9b1577bb4a634c54d161b2e4)
 on `adapter/native-api-next` in the same maintained fork. This keeps the material
 and filter batches and joint-removal contact rediscovery, based on the new task
