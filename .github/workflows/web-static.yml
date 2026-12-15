@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 6a4cf08b38b17cbdd636afafeb4a4dcffed56db8
+          ref: b3c139432cc8ff1a3fdd809656cd1a582110261c
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -29,9 +29,9 @@ jobs:
           sudo apt-get install -y -qq unzip xvfb libgl1-mesa-dri libglx-mesa0
           python -m pip install playwright==1.65.2
           python -m playwright install --with-deps chromium firefox
-          gh run download 49651196516 --repo "$GITHUB_REPOSITORY" \
+          gh run download 49651196506 --repo "$GITHUB_REPOSITORY" \
             --name godot-box3d-web-release --dir downloaded
-          echo '7b15c83e8e92b024d8a65b1ba2367902f98fae75ee1cae051b6653d1b1cbb59b  downloaded/godot-box3d-web-release.zip' | sha256sum -c -
+          echo 'df4047cfb9ece13f1725c4873bef5be5a65024a9151110f5f5f93f1ca498a563  downloaded/godot-box3d-web-release.zip' | sha256sum -c -
           unzip -q downloaded/godot-box3d-web-release.zip -d bundle
           mkdir -p bin/web
           cp bundle/godot-box3d-web/addons/godot-box3d/bin/web/*.wasm bin/web/
@@ -68,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 6a4cf08b38b17cbdd636afafeb4a4dcffed56db8
+          ref: b3c139432cc8ff1a3fdd809656cd1a582110261c
           submodules: true
       - name: Build the universal editor extension
         run: |
