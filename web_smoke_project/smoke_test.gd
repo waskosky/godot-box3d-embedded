@@ -347,8 +347,16 @@ func _check_terrain_edge_queries() -> bool:
     PhysicsServer3D.body_set_mode(target, PhysicsServer3D.BODY_MODE_STATIC)
     PhysicsServer3D.body_set_collision_layer(target, 32)
     PhysicsServer3D.body_add_shape(target, mesh.get_rid())
-    PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, frame)
     PhysicsServer3D.body_set_space(target, get_world_3d().space)
+    # Cross the shared diagonal from below before turning this sheet into a wall.
+    var state := get_world_3d().direct_space_state
+    var seam := PhysicsRayQueryParameters3D.create(Vector3(-0.45, -0.1, -3.7), Vector3(0.95, 0.1, 2.7), 32)
+    var ok := state.intersect_ray(seam).is_empty()
+    mesh.backface_collision = true
+    var seam_hit := state.intersect_ray(seam)
+    ok = ok and seam_hit.get("rid") == target and seam_hit.position.distance_to(Vector3(0.25, 0, -0.5)) < 0.0001
+    mesh.backface_collision = false
+    PhysicsServer3D.body_set_state(target, PhysicsServer3D.BODY_STATE_TRANSFORM, frame)
     var shape := BoxShape3D.new()
     var mover := PhysicsServer3D.body_create()
     PhysicsServer3D.body_set_mode(mover, PhysicsServer3D.BODY_MODE_KINEMATIC)
@@ -356,8 +364,6 @@ func _check_terrain_edge_queries() -> bool:
     PhysicsServer3D.body_set_collision_mask(mover, 32)
     PhysicsServer3D.body_add_shape(mover, shape.get_rid())
     PhysicsServer3D.body_set_space(mover, get_world_3d().space)
-    var state := get_world_3d().direct_space_state
-    var ok := true
     for flipped in [false, true]:
         var rotation := Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1)) if flipped else Basis()
         for height in [0.125, -0.125]:
