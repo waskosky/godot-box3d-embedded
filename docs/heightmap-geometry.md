@@ -65,6 +65,51 @@ The results support measuring real terrain sizes before choosing chunking,
 background construction or a native-heightfield path. No terrain representation
 or scheduling behavior is changed by this diagnostic.
 
+### Place a shared tile without building a second mesh
+
+For a tile on its own `StaticBody3D`, put the translation and rotation on
+the **body** and leave the child `CollisionShape3D` at identity. Reuse the
+same `HeightMapShape3D` resource. A nonidentity **shape** transform requires
+a separate mesh. Moving the parent changes every child: do not apply this
+shortcut to a compound body with independently placed shapes.
+
+Preview 9 baseline, Godot 4.8 Release on a shared Intel Mac, headless, one
+worker. Two static owners, the same heights, one placed a quarter unit
+higher and rotated 0.2 radians around Y. We moved this transform between
+the body and its child. Three off-center rays agreed within 0.000001 units
+before editing; both owners reported the expected heights after editing.
+Medians across three construction/edit/removal cycles per launch:
+
+| Grid | Add second owner: child → body (ms) | Shared edit: child → body (ms) | Extra rotated mesh (MiB) |
+| --- | ---: | ---: | ---: |
+| 129² | 26.64 → 0.018 | 49.68 → 14.39 | 1.39 |
+| 257² | 78–85 → 0.020–0.022 | 141–153 → 71–73 | 5.52 |
+| 513² | 389 → 0.030 | 674 → 333 | 22.05 |
+
+Only 257² used two launches per placement in opposite orders. That case
+had a peak process RSS of 150–151 MiB with the child transform versus
+142 MiB with the body transform. Peak memory footprint was about 86–87
+MiB for both. The last column comes from a separate native indexed-grid
+probe with edge identification: live Box3D bytes for the additional
+mesh only, not process, temporary construction or Web memory. The native
+counter returned to its initial value after both meshes were destroyed.
+
+There is also a cost **before** attachment. In a separate 257² test, setting
+depth after width built the intermediate grid in 63–70 ms, then assigning
+the intended samples took another 63–64 ms. Build and attach large tiles
+off the gameplay path. The [qualification bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-qualification.zip)
+includes the probes and measurements. These timings are not frame budgets.
+
+If you **already manage terrain with server RIDs**, create a heightmap
+with `PhysicsServer3D.heightmap_shape_create()` and submit the finished
+grid once via `shape_set_data(rid, {"width": w, "depth": d, "heights": samples})`.
+Use a row-major `PackedFloat32Array` and release owned RIDs when done.
+Do not mutate a node's shape RID behind its resource. In the separate
+`one_call.gd` control, the two 257² builds took 65–66 ms versus 136–149 ms
+with successive resource setters. The first body attachment stayed under
+0.1 ms in both cases. This avoids an intermediate build, not the cost of
+constructing the final surface.
+
 ### Updating terrain at runtime
 
 Assigning a collision attachment its exact existing transform is a no-op: it

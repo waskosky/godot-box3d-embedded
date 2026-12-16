@@ -10,15 +10,12 @@ The purpose is to run the application main loop in a worker while the browser ow
 
 ## Use the prebuilt preview
 
-For **Godot 4.8** use the [current snapshot record](web-preview.md#godot-48-and-terrain-queries)
-to match a desktop library with its row's `godot-box3d-embedded-static-web`
-artifact. The workflow download contains the bundle in `dist/web-static-templates/`.
-Install the [desktop addon](installation.md), select **Box3D Physics** and
-the Compatibility renderer, then follow steps 2–3 below.
-Upgrading a 4.7 project requires both new host templates and a fresh export.
-Do not replace only the archives, the editor, or the exported PCK.
-
-[Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8) contains matching artifacts for Godot 4.7:
+For **Godot 4.8** download the [preview 9 editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-native-editor.zip)
+and the [static Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-static-web.zip).
+See the [migration notes](behavior-differences.md#upgrading-to-preview-9).
+Upgrading from 4.7 requires both new host templates and a fresh export.
+For **Godot 4.7**, use [preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8)
+instead. Do not mix releases.
 
 1. Install `godot-box3d-embedded-native-editor.zip` by copying its `addons/godot-box3d/` into your project. Select **Box3D Physics** and the Compatibility renderer.
 2. Extract `godot-box3d-embedded-static-web.zip`. Set the Web preset's custom Debug and Release template paths to the ZIPs in its `templates/` directory.

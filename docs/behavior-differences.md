@@ -8,6 +8,22 @@ Places where the underlying engine or current adapter behaves differently from G
 
 How `CharacterBody3D` recovers from overlaps is covered separately in [Character motion recovery]({{ '/character-motion/' | relative_url }}).
 
+## Upgrading to preview 9
+
+- Export with **Godot 4.8**. Replace the desktop addon and both Web profiles
+  you use, then regenerate the export together. The older preview 8 is for
+  4.7. Do not combine an older PCK or Wasm side module with a new host.
+- A front-facing terrain ray can now hit exactly at the end of its segment.
+  Near-axis capsule rays can hit the side before a farther collider. Recheck
+  code that compensated for misses by extending its rays.
+- Small rotations on convex, mesh and heightmap attachments now affect the
+  actual geometry even with zero translation. Large surfaces magnify this.
+- Live axis-lock changes wake affected sleepers. This preview retains the
+  baseline native locks, not the experimental constraint implementation.
+  See the [branch comparison](benchmarks.md#preview-9-axis-lock-comparison).
+- Godot 4.8's [reusable results](#reusing-results-in-godot-48) are optional;
+  existing direct queries remain supported.
+
 ## Upgrading to preview 8
 
 Replace the native addon and Web templates/side modules together; preview 7's

@@ -22,6 +22,7 @@ your-project/
       libgodot-box3d.dylib   (macOS)
 ```
 
+For Godot 4.8, download the [preview 9 native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-native-editor.zip).
 For a [4.8 development snapshot](web-preview.md#godot-48-and-terrain-queries),
 copy [the addon descriptor](../test_project/addons/godot-box3d/godot-box3d.gdextension)
 from that checkout into the layout above. Download `godot-box3d-Linux` or

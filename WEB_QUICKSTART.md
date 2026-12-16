@@ -9,11 +9,12 @@ copying a newer archive beside it.
 
 ## Fastest route: use a prebuilt Web bundle
 
-For **Godot 4.8**, choose a [validated snapshot](docs/web-preview.md#godot-48-and-terrain-queries).
-Install its [desktop addon](docs/installation.md) first. Download the
-`godot-box3d-web-release` artifact from the matching Web run, extract the
-Actions download, verify the included checksum, then open the inner ZIP.
-For worker-main builds, use [the static instructions](docs/static-embedding.md)
+For **Godot 4.8**, install the [preview 9 native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-native-editor.zip)
+first. Download the [ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-web-release.zip)
+and verify its [checksum](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-web-release.zip.sha256).
+Read the [migration notes](docs/behavior-differences.md#upgrading-to-preview-9)
+and [qualification limits](docs/web-preview.md#web-preview-9).
+For worker-main builds, use the [static instructions](docs/static-embedding.md)
 instead. Do not use the 4.7 preview files with the 4.8 editor.
 
 For **Godot 4.7** only, install the [preview 8 native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-native-editor.zip). Download its matching [Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip) and [SHA-256 checksum](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip.sha256). See the [qualification and limits](docs/web-preview.md#web-preview-8) and [preview 8 migration notes](docs/behavior-differences.md#upgrading-to-preview-8) before deployment. When upgrading from preview 2, read the [material](docs/behavior-differences.md#physics-materials) and [motor retuning](docs/behavior-differences.md#hinge-motor-impulse-budget) notes.
