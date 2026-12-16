@@ -1,13 +1,19 @@
 # Native upstream integration and the adapter pin
 
-The current integration pin is [`8fb27c3`](https://github.com/waskosky/box3d/commit/8fb27c36d1afb31ef7c6941efcd3c78f51a7e0c9).
+The integration pin is [`3532041`](https://github.com/waskosky/box3d/commit/35320414d23eee8836de2dcbfbfded708165adbc).
+Resetting an empty body with a custom center now restores its world center
+as well as the local one. A spinning rigid body keeps the velocity of its
+origin, and switching to kinematic before the first fixture no longer gives
+that origin a spurious velocity. See [compound setup and force timing](behavior-differences.md#building-compounds-and-applying-forces).
+
+## Rays at shared edges
+
+The preceding ray snapshot pinned [`8fb27c3`](https://github.com/waskosky/box3d/commit/8fb27c36d1afb31ef7c6941efcd3c78f51a7e0c9).
 See the [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/dd5360e325cb56a90e6fce79ce676f55fe27dd1a)
 and its [desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619),
 [ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575) and
 [embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741231734)
 runs. These results apply to `dd5360e`, not to Preview 9, which is unchanged.
-
-## Rays at shared edges
 
 An oblique ray from below could miss both triangles of a continuous sheet
 and select a farther object. Both native API lines now test the same signed

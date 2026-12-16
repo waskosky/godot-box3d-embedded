@@ -485,12 +485,18 @@ func _area_gravity_contract() -> void:
 	var shape := PhysicsServer3D.box_shape_create()
 	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.25)
 	var kinematic := PhysicsServer3D.body_create()
-	PhysicsServer3D.body_set_mode(kinematic, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_param(kinematic, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.RIGHT)
 	PhysicsServer3D.body_set_collision_mask(kinematic, 0)
-	PhysicsServer3D.body_add_shape(kinematic, shape)
 	var initial := global_position + Vector3(0, 6, 60)
 	PhysicsServer3D.body_set_state(kinematic, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), initial))
 	PhysicsServer3D.body_set_space(kinematic, get_viewport().world_3d.space)
+	PhysicsServer3D.body_set_mode(kinematic, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_add_shape(kinematic, shape)
+	# Before the first step the old rigid center must no longer affect point velocities.
+	var platform_state := PhysicsServer3D.body_get_direct_state(kinematic)
+	platform_state.angular_velocity = Vector3.UP
+	var origin_velocity := platform_state.get_velocity_at_local_position(Vector3.ZERO)
+	platform_state.angular_velocity = Vector3.ZERO
 	var falling_area := Area3D.new()
 	falling_area.position = Vector3(10, 0, 80)
 	falling_area.add_child(_box(Vector3(8, 100, 8)))
@@ -525,7 +531,7 @@ func _area_gravity_contract() -> void:
 		ok = ok and sleeper.sleeping
 	ok = ok and sleeper.syncs == 0
 	var pose: Transform3D = PhysicsServer3D.body_get_state(kinematic, PhysicsServer3D.BODY_STATE_TRANSFORM)
-	ok = ok and pose.origin.distance_to(initial) < 0.00001
+	ok = ok and origin_velocity.is_zero_approx() and pose.origin.distance_to(initial) < 0.00001
 	area.gravity_direction = Vector3.UP
 	sleeper.apply_central_impulse(Vector3.UP)
 	for tick in 6: await get_tree().physics_frame

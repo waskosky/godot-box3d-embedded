@@ -192,13 +192,16 @@ func _test_live_kinematic_edits() -> void:
 	_check(state.inverse_mass == 0.25, "a mode change applies explicit mass immediately")
 
 	var arm := PhysicsServer3D.body_create()
-	PhysicsServer3D.body_set_mode(arm, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_param(arm, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.RIGHT * 2)
 	PhysicsServer3D.body_set_space(arm, root.world_3d.space)
+	PhysicsServer3D.body_set_mode(arm, PhysicsServer3D.BODY_MODE_KINEMATIC)
 	PhysicsServer3D.body_add_shape(arm, box.get_rid())
 	PhysicsServer3D.body_add_shape(arm, box.get_rid(), Transform3D(Basis(), Vector3.RIGHT * 20))
 	_check_ray_height(20, 0.5, "a live kinematic append is queryable before stepping")
 	# The shaft turns slowly enough to sleep, but its new tip moves at 0.2 m/s.
 	PhysicsServer3D.body_set_state(arm, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.UP * 0.01)
+	var origin_velocity := PhysicsServer3D.body_get_direct_state(arm).get_velocity_at_local_position(Vector3.ZERO)
+	_check(origin_velocity.is_zero_approx(), "an empty body switched to kinematic rotates around its origin immediately")
 	for tick in 60: await physics_frame
 	_check(state.inverse_mass == 0.25, "pending kinematic edits did not overwrite rigid mass")
 	_check(not PhysicsServer3D.body_get_direct_state(arm).sleeping, "sleep uses the new extent of the rotating arm")
