@@ -198,8 +198,8 @@ func _area_detection_contract() -> void:
 	var unused := _box(Vector3.ONE)
 	unused.position.x = 50
 	area.add_child(unused)
-	area.add_child(_box(Vector3.ONE * 4))
 	add_child(area)
+	area.add_child(_box(Vector3.ONE * 4)) # Live append; the sensor must see both visitors.
 	var body := RigidBody3D.new()
 	body.position = area.position
 	body.collision_layer = 4096
@@ -328,6 +328,11 @@ func _body_space_state_contract() -> void:
 	remove_child(body)
 	add_child(body)
 	ok = ok and state.sleeping and state.linear_velocity == Vector3.ZERO and state.angular_velocity == Vector3.ZERO
+	body.lock_rotation = true
+	ok = ok and not state.sleeping
+	body.sleeping = true
+	body.lock_rotation = false
+	ok = ok and not state.sleeping
 	body.free()
 	PhysicsServer3D.free_rid(other)
 	body = _state_contract_body()
@@ -591,7 +596,7 @@ func _mass_overrides_contract() -> void:
 	var expected := impulse / Vector3(2.0 * 0.3125 / 3 + 2, 2.0 * 1.0625 / 3, 2.0 * 1.25 / 3 + 2)
 	mass_overrides_ok = mass_overrides_ok and spin.distance_to(expected) < 0.0002
 	PhysicsServer3D.body_reset_mass_properties(body)
-	# Same stored values after reset must reactivate custom modes.
+	# Reapplying the same values after reset must reactivate custom modes.
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.UP)
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(1, 0, 0))
 	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
@@ -643,6 +648,11 @@ func _mass_overrides_contract() -> void:
 		await get_tree().physics_frame
 	# Repeated unrelated edits must not turn finite Y-lock compliance into drift.
 	mass_overrides_ok = mass_overrides_ok and absf((state.transform.origin + state.center_of_mass).y - anchor.y) < 0.0002
+	PhysicsServer3D.body_set_space(body, RID())
+	PhysicsServer3D.body_reset_mass_properties(body)
+	PhysicsServer3D.body_add_constant_force(body, Vector3.RIGHT, Vector3.ZERO)
+	mass_overrides_ok = mass_overrides_ok and PhysicsServer3D.body_get_constant_torque(body) == Vector3.ZERO
+	mass_overrides_ok = mass_overrides_ok and PhysicsServer3D.body_get_param(body, PhysicsServer3D.BODY_PARAM_INERTIA) == Vector3.ZERO
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
 

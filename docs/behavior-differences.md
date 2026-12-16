@@ -56,6 +56,29 @@ for exact scope. These fixes do not promise identical trajectories to another so
 
 ## Advancing integration behavior
 
+### Building compounds and applying forces
+
+For a new compound, add the `CollisionShape3D` children **before** adding
+their parent to the scene tree. With `PhysicsServer3D`, add the shapes before
+`body_set_space()` or `area_set_space()`. The adapter then builds the fixtures
+and computes mass or extents once. This matters most for large rigid bodies:
+each live edit must update the center and inertia before the next impulse.
+Do not detach an existing body just to batch edits; this tears down contacts.
+
+On `integration/next` after preview 9, consecutive live edits to the same
+kinematic body or area share one solver extent calculation. Geometry is
+queryable immediately. Group edits by owner when possible.
+
+Changing `RigidBody3D.lock_rotation` now wakes a settled body when the
+effective rotation constraint changes. Repeating the same mode does not.
+`body_reset_mass_properties()` also clears detached inertia and center
+overrides, without changing the specified mass or previously accumulated
+loads. A detached automatic center is **not** calculated from the shapes
+yet. For an offset compound, apply a positioned constant force after tree
+or space entry. Use `add_constant_central_force()` if no torque is intended.
+
+### Other integration behavior
+
 The newer partial-inertia correction decouples each explicitly overridden axis
 from the automatic tensor, following Godot's Jolt backend. Untouched axes retain
 their automatic sub-block; fully automatic inertia is unchanged. This prevents
