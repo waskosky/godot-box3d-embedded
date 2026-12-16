@@ -6,6 +6,39 @@ as well as the local one. A spinning rigid body keeps the velocity of its
 origin, and switching to kinematic before the first fixture no longer gives
 that origin a spurious velocity. See [compound setup and force timing](behavior-differences.md#building-compounds-and-applying-forces).
 
+## Live compounds, rotation locks and detached forces
+
+[`ca31a95`](https://github.com/waskosky/godot-box3d-embedded/commit/ca31a956508c7781b6b3881e3abcce6a1303c41f) is an integration snapshot, not preview 9.
+The [native suite](https://github.com/waskosky/box3d/blob/35320414d23eee8836de2dcbfbfded708165adbc/test/test_body.c),
+six focused headless checks (including backend activation), 806 CCD controls
+and the combined physics scene passed locally. The scene covers switching an
+empty rigid body to kinematic, adding a live sensor shape, changing rotation
+lock during sleep and applying a force while detached after a mass reset.
+
+On Intel macOS, Godot 4.8 Release, fixed 60 Hz, one requested worker:
+parenting 1,024 existing collision nodes sharing one box, including tree
+entry and the first physics step, in ms. Two launches per build in ABBA order.
+
+| Parent | Live before (`ac75c21`) | Live after | Preassembled on `ca31a95` |
+| --- | ---: | ---: | ---: |
+| AnimatableBody3D | 40.2–40.5 | 5.7–5.9 | 4.0–4.5 |
+| Area3D | 41.6–43.7 | 7.0–7.3 | 5.2–5.4 |
+| RigidBody3D | 97.5–103.4 | 106.6–113.4 | 4.4–5.0 |
+| StaticBody3D | 5.96–6.02 | 6.82–6.86 | 3.95–4.46 |
+
+Only consecutive edits to the same kinematic body or area share the extent
+scan. For these two, the time from finishing setup to the next physics
+frame was under 0.53 ms in all live samples, already included above.
+The rigid and static controls were slower in this small shared-host sample;
+these numbers do not measure steady-state or Web performance.
+
+The [ordinary Web export](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49901017384/job/153790836258)
+passed 32/32 checks in Chromium 159.0.8154.6 with no browser errors.
+See the [desktop jobs](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49901017254)
+and [fresh static host build and browser reports](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49901019573)
+for their separate results. The earlier `b35f3f6` builds do not contain the
+native center correction.
+
 ## Rays at shared edges
 
 The preceding ray snapshot pinned [`8fb27c3`](https://github.com/waskosky/box3d/commit/8fb27c36d1afb31ef7c6941efcd3c78f51a7e0c9).
