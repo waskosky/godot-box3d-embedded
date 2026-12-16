@@ -1,12 +1,33 @@
 # Native upstream integration and the adapter pin
 
 The current integration pin is [`8755764`](https://github.com/waskosky/box3d/commit/87557640fc045705671cbff5767698274b3a34f0).
-The [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/a2f1e1954d47de0acfd4af0c631d97c199a3b8a2)
-also changes [heightmap construction](heightmap-geometry.md#grid-construction-on-integrationnext).
-Preview 9 is unchanged. See the [desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706531025),
-[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706531044) and
-[embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706532491) runs for this candidate.
-Earlier Web results do not qualify these binaries.
+The [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/b32f8825addfa07ff3dcc1e411b0b427959626f3)
+includes [heightmap construction](heightmap-geometry.md#grid-construction-on-integrationnext)
+and the lock and ray changes below. Preview 9 is unchanged. Check the
+[desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735438119),
+[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735438183) and
+[embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735455041)
+runs for this candidate. The embedded run pairs the new template receipt
+with the actual browser results. Earlier Web results do not qualify these binaries.
+
+## Live center and mesh edits
+
+An angular-only joint now follows the local center of mass, even before
+its first linear lock. Changing the center explicitly or moving a fixture,
+then locking X, produced no unforced displacement or spin after 12 ticks.
+Changing only a concave mesh's backface flag now updates rays without
+replacing contacts or waking sleepers. On a 32,768-triangle grid the three
+flag changes took 0.275–0.278 ms each, down from 37.6–38.8 ms.
+
+Spaces without live concave or heightmap fixtures skip the backface pass.
+With 4,096 static boxes, 4,096 default rays grazing just above the boxes
+took a median 33.3 ms vs 46.7 ms before (four batches per build, ABBA launch
+order). All missed as expected. Other timings overlapped. These are local
+Godot 4.8 Release probes on a shared Intel Mac, one physics worker, against
+`437a7c7`, not a general frame or Web speedup. All nine focused checks
+(including backend activation) passed locally, as did the combined physics scene.
+
+## Native pins and compatibility
 
 The [terrain endpoint fix](physics-readiness.md#godot-48-and-terrain-queries)
 uses [`e248625`](https://github.com/waskosky/box3d/commit/e2486251d63005a0dda84a49170d4dc773d9acf7)
