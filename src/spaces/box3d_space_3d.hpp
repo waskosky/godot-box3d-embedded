@@ -94,11 +94,10 @@ public:
 	void remove_shape_overlaps(b3ShapeId p_shape_id);
 	void refresh_shape_indices(Box3DShapedObjectImpl3D* p_object);
 
-	// Count live concave and heightmap fixtures, including sensors. A resource's
-	// ray backface flag can change without replacing its fixtures.
-	void register_mesh_fixture() { ++mesh_fixture_count; }
-	void unregister_mesh_fixture() { --mesh_fixture_count; }
-	bool has_mesh_fixtures() const { return mesh_fixture_count != 0; }
+	// Only live heightmaps and backface-enabled concave fixtures need a second ray pass.
+	void register_backface_fixture() { ++backface_fixture_count; }
+	void unregister_backface_fixture() { --backface_fixture_count; }
+	bool has_backface_fixtures() const { return backface_fixture_count != 0; }
 
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then consumes the transient body and sensor events used by the adapter.
@@ -210,7 +209,7 @@ private:
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;
 	b3BodyId world_anchor_body = b3_nullBodyId;
-	uint32_t mesh_fixture_count = 0;
+	uint32_t backface_fixture_count = 0;
 	Box3DPhysicsDirectSpaceState3D* direct_state = nullptr;
 	Box3DAreaImpl3D* default_area = nullptr;
 

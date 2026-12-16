@@ -432,6 +432,22 @@ void Box3DShapedObjectImpl3D::shape_data_changed(const Box3DShapeImpl3D* p_shape
 	_finish_shape_mutation(live_change);
 }
 
+void Box3DShapedObjectImpl3D::shape_backfaces_changed(const Box3DShapeImpl3D* p_shape, bool p_enabled) {
+	if (space == nullptr) {
+		return;
+	}
+	// A shared resource may occupy multiple slots, including disabled or empty ones.
+	for (const auto& instance : shapes) {
+		if (instance.get_shape() == p_shape && instance.has_shape_id()) {
+			if (p_enabled) {
+				space->register_backface_fixture();
+			} else {
+				space->unregister_backface_fixture();
+			}
+		}
+	}
+}
+
 Box3DShapeImpl3D* Box3DShapedObjectImpl3D::get_shape(int32_t p_index) const {
 	ERR_FAIL_INDEX_V(p_index, (int32_t)shapes.size(), nullptr);
 	return shapes[p_index].get_shape();
@@ -626,8 +642,8 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	}
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
-		if (uses_mesh(p_instance.get_shape()->get_type())) {
-			space->register_mesh_fixture();
+		if (p_instance.get_shape()->is_backface_collision_enabled()) {
+			space->register_backface_fixture();
 		}
 		if (shape_slots) {
 			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_attachment_order());
@@ -646,8 +662,8 @@ void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_in
 	if (p_instance.has_shape_id()) {
 		if (space != nullptr) {
 			space->remove_shape_overlaps(p_instance.get_shape_id());
-			if (uses_mesh(p_instance.get_shape()->get_type())) {
-				space->unregister_mesh_fixture();
+			if (p_instance.get_shape()->is_backface_collision_enabled()) {
+				space->unregister_backface_fixture();
 			}
 		}
 		if (shape_slots) {

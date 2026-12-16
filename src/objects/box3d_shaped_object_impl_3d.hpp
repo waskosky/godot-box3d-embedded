@@ -50,6 +50,8 @@ public:
 
 	void shape_data_changed(const Box3DShapeImpl3D* p_shape);
 
+	void shape_backfaces_changed(const Box3DShapeImpl3D* p_shape, bool p_enabled);
+
 	int32_t get_shape_count() const { return (int32_t)shapes.size(); }
 
 	Box3DShapeImpl3D* get_shape(int32_t p_index) const;

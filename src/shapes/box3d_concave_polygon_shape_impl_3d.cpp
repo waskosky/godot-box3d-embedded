@@ -1,6 +1,7 @@
 #include "box3d_concave_polygon_shape_impl_3d.hpp"
 
 #include "../misc/type_conversions.hpp"
+#include "../objects/box3d_shaped_object_impl_3d.hpp"
 
 #include <box3d/collision.h>
 #include <godot_cpp/templates/hash_map.hpp>
@@ -33,13 +34,19 @@ void Box3DConcavePolygonShapeImpl3D::set_data(const Variant& p_data) {
 		ERR_FAIL_COND(p_data.get_type() != Variant::PACKED_VECTOR3_ARRAY);
 		new_faces = p_data;
 	}
-	// Rays read this flag directly. Changing it does not change the physical mesh.
-	backface_collision = new_backface_collision;
 	if (faces != new_faces) {
+		// Detach under the old flag and reattach under the new one.
 		change_geometry([&] {
 			faces = new_faces;
+			backface_collision = new_backface_collision;
 			_rebuild_mesh();
 		});
+	} else if (backface_collision != new_backface_collision) {
+		// Only the ray pass changes. Preserve fixtures, contacts and sleep.
+		backface_collision = new_backface_collision;
+		for (const auto& entry : owner_ref_counts) {
+			entry.key->shape_backfaces_changed(this, backface_collision);
+		}
 	}
 }
 

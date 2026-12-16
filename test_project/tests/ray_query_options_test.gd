@@ -118,10 +118,17 @@ func _mesh_hits() -> void:
 	var area := PhysicsServer3D.area_create()
 	var other := PhysicsServer3D.space_create()
 	PhysicsServer3D.area_add_shape(area, mesh.get_rid(), transform)
+	PhysicsServer3D.area_add_shape(area, mesh.get_rid(), transform)
 	PhysicsServer3D.area_set_space(area, root.world_3d.space)
 	back.collide_with_areas = true
 	mesh.backface_collision = true
-	_check(state.intersect_ray(back).get("rid") == area, "re-enabling backfaces updates an attached mesh sensor")
+	PhysicsServer3D.area_set_shape_disabled(area, 0, true)
+	_check(state.intersect_ray(back).get("shape") == 1, "a flag edit enables every live slot sharing the mesh")
+	mesh.backface_collision = false
+	_check(state.intersect_ray(back).is_empty(), "a shared mesh stops reporting backfaces immediately")
+	PhysicsServer3D.area_remove_shape(area, 0)
+	mesh.backface_collision = true
+	_check(state.intersect_ray(back).get("rid") == area, "re-enabling backfaces updates the remaining mesh sensor")
 	PhysicsServer3D.area_set_space(area, other)
 	var other_state := PhysicsServer3D.space_get_direct_state(other)
 	_check(state.intersect_ray(back).is_empty() and other_state.intersect_ray(back).get("rid") == area,

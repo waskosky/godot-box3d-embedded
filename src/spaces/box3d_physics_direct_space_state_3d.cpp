@@ -8,7 +8,6 @@
 #include "../objects/box3d_body_impl_3d.hpp"
 #include "../objects/box3d_shaped_object_impl_3d.hpp"
 #include "../servers/box3d_physics_server_3d.hpp"
-#include "../shapes/box3d_concave_polygon_shape_impl_3d.hpp"
 #include "../shapes/box3d_separation_ray_shape_impl_3d.hpp"
 #include "../shapes/box3d_shape_impl_3d.hpp"
 #include "box3d_query_filter_3d.hpp"
@@ -290,12 +289,7 @@ bool backface_ray_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 	if (slot < 0) {
 		return true;
 	}
-	const auto* shape = object->get_shape(slot);
-	if (shape->get_type() == PhysicsServer3D::SHAPE_CONCAVE_POLYGON) {
-		if (!static_cast<const Box3DConcavePolygonShapeImpl3D*>(shape)->is_backface_collision_enabled()) {
-			return true;
-		}
-	} else if (shape->get_type() != PhysicsServer3D::SHAPE_HEIGHTMAP) {
+	if (!object->get_shape(slot)->is_backface_collision_enabled()) {
 		return true;
 	}
 	const b3Transform transform = b3Body_GetTransform(body);
@@ -633,7 +627,7 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	context.translation = translation;
 
 	b3World_CastRay(space->get_world_id(), origin, translation, filter.filter, cast_result_fcn, &context);
-	if (p_hit_back_faces && space->has_mesh_fixtures()) {
+	if (p_hit_back_faces && space->has_backface_fixtures()) {
 		b3World_OverlapRay(space->get_world_id(), origin, b3MulSV(context.fraction, translation),
 				filter.filter, backface_ray_result_fcn, &context);
 	}

@@ -28,6 +28,8 @@ public:
 
 	virtual ShapeType get_type() const = 0;
 
+	virtual bool is_backface_collision_enabled() const { return false; }
+
 	virtual Variant get_data() const = 0;
 
 	virtual void set_data(const Variant& p_data) = 0;

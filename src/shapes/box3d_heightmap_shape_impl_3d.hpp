@@ -15,6 +15,8 @@ public:
 
 	ShapeType get_type() const override { return PhysicsServer3D::SHAPE_HEIGHTMAP; }
 
+	bool is_backface_collision_enabled() const override { return true; }
+
 	Variant get_data() const override;
 
 	void set_data(const Variant& p_data) override;
