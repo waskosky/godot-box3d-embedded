@@ -1,16 +1,47 @@
 # Native upstream integration and the adapter pin
 
-The current integration pin is [`8755764`](https://github.com/waskosky/box3d/commit/87557640fc045705671cbff5767698274b3a34f0).
-The [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/b32f8825addfa07ff3dcc1e411b0b427959626f3)
-includes [heightmap construction](heightmap-geometry.md#grid-construction-on-integrationnext)
-and the lock and ray changes below. Preview 9 is unchanged. Check the
-[desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735438119),
-[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735438183) and
-[embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49735455041)
-runs for this candidate. The embedded run pairs the new template receipt
-with the actual browser results. Earlier Web results do not qualify these binaries.
+The current integration pin is [`8fb27c3`](https://github.com/waskosky/box3d/commit/8fb27c36d1afb31ef7c6941efcd3c78f51a7e0c9).
+See the [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/dd5360e325cb56a90e6fce79ce676f55fe27dd1a)
+and its [desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619),
+[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575) and
+[embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741231734)
+runs. Check the new templates' receipt and actual browser results together.
+Earlier Web results do not qualify these binaries. Preview 9 is unchanged.
+
+## Rays at shared edges
+
+An oblique ray from below could miss both triangles of a continuous sheet
+and select a farther object. Both native API lines now test the same signed
+edge volumes for either winding. No triangle is enlarged. Two-sided rays
+still include the start point; front-only rays still require positive travel.
+The [compatible fix](https://github.com/waskosky/box3d/commit/df5b8a23fb62949c694a63fa0c5bda3b02889380)
+does not change the pin on downstream `main`.
+
+The native suites passed on the integration (SIMD) and compatible (scalar)
+builds. In Godot 4.8 on integration, 4,096 rays aimed at a shared diagonal
+from below went from 97 misses to zero on a square mesh and from 132 to zero
+on a heightmap. These deliberately targeted rays do not estimate a general
+miss rate. The [Web scene](../web_smoke_project/smoke_test.gd) also checks
+an oblique ray while changing the mesh flag. It failed locally with the old
+binary and passed with the new one, as did eight focused headless checks.
+[Ordinary Web in Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575/job/153231846753)
+passed the updated scene. [Linux UBSan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619/job/153230155164)
+passed all 70 tests and 806 native CCD controls. Neither checks the static hosts.
+
+The extra ray pass now needs at least one live heightmap or backface-enabled
+mesh, including sensors. With 4,096 static boxes and one distant one-sided
+triangle, median time for 4,096 default `intersect_ray_into` queries changed
+from 5.01 to 3.86 ms for short hits, 1.81 to 1.45 ms for clear gaps and 42.86
+to 31.65 ms for grazing misses. Hit counts matched. Shared Intel Mac, Godot
+4.8 Release, one physics worker, eight batches per build in ABBA launch order
+against `be628ee`. When the pass was required (4,096 upward hits on a flat
+heightmap), timings overlapped: 4.72 vs 4.91 ms. These are local query costs,
+not Web or frame-rate gains.
 
 ## Live center and mesh edits
+
+The [preceding candidate](https://github.com/waskosky/godot-box3d-embedded/commit/b32f8825addfa07ff3dcc1e411b0b427959626f3)
+also includes the [heightmap construction change](heightmap-geometry.md#grid-construction-on-integrationnext).
 
 An angular-only joint now follows the local center of mass, even before
 its first linear lock. Changing the center explicitly or moving a fixture,
