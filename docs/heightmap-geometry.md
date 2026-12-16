@@ -110,6 +110,25 @@ with successive resource setters. The first body attachment stayed under
 0.1 ms in both cases. This avoids an intermediate build, not the cost of
 constructing the final surface.
 
+### Grid construction on integration/next
+
+The [integration candidate](native-upstream-migration.md#centered-world-lock-comparison)
+uses median splits for a complete, untransformed grid whose highest
+and lowest samples differ by less than one cell width. The centers of
+the two triangle bounds coincide in X/Z within a cell. At this relief
+the longest split axis follows the grid. Holes, greater relief and
+baked transforms retain the general surface-area builder. Applying
+median splits unconditionally increased node count and slowed rays on
+a rough grid. Edge detection, winding and eager preparation are unchanged.
+
+On the same 257² two-owner setup above (one baked), resource creation
+fell from 115–125 to 76–82 ms and shared edits from 116–126 to 100–102 ms.
+First identity attachment stayed below 0.1 ms. Two launches per build
+in opposite order, medians of three cycles, Godot 4.8 headless Release
+on a shared Intel Mac. Peak RSS was about 150–151 MiB on both. Local
+vertical rays and sphere queries checked both rolling and rough surfaces;
+no query speedup is claimed. These changes are not in preview 9.
+
 ### Updating terrain at runtime
 
 Assigning a collision attachment its exact existing transform is a no-op: it

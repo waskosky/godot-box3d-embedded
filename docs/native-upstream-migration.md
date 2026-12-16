@@ -1,5 +1,13 @@
 # Native upstream integration and the adapter pin
 
+The current integration pin is [`8755764`](https://github.com/waskosky/box3d/commit/87557640fc045705671cbff5767698274b3a34f0).
+The [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/commit/a2f1e1954d47de0acfd4af0c631d97c199a3b8a2)
+also changes [heightmap construction](heightmap-geometry.md#grid-construction-on-integrationnext).
+Preview 9 is unchanged. See the [desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706531025),
+[ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706531044) and
+[embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49706532491) runs for this candidate.
+Earlier Web results do not qualify these binaries.
+
 The [terrain endpoint fix](physics-readiness.md#godot-48-and-terrain-queries)
 uses [`e248625`](https://github.com/waskosky/box3d/commit/e2486251d63005a0dda84a49170d4dc773d9acf7)
 for the baseline and [`3acc5f6`](https://github.com/waskosky/box3d/commit/3acc5f639d4366771ffdf81d1e1921c9ed716b67)
@@ -71,6 +79,32 @@ Real flag changes also wake sleepers, while no-op writes and space-transfer
 cleanup remain quiet. That separate correction is shared with the reviewed
 baseline; it does not require the new native API. In-place edits avoid native
 joint/island bookkeeping, but no general solver-step or Web speedup is claimed.
+
+### Centered world-lock comparison
+
+Against a static, world-aligned anchor, the linear and angular rows at a
+dynamic body's center of mass are independent. The solver now skips the
+frame and lever-arm math in that case. It keeps joint softness, accumulated
+impulses and the angular inertia tensor. Offset, moving, rotated-frame and
+orientation locks retain the general solve. A native regression compares
+positions, spin, force and torque with a stationary kinematic anchor under
+load, with warm starts both on and off.
+
+Same [preview 9 comparison](benchmarks.md#preview-9-axis-lock-comparison),
+rerun on a shared Intel Mac, Godot 4.8 Release. Whole-tick medians in µs
+for 1,024 awake noncolliding bodies, two launches in opposite order:
+
+| Locks | Workers | Preview 9 physics | Previous integration | Optimized integration |
+| --- | ---: | ---: | ---: | ---: |
+| Z translation | 1 | 263–266 | 1,021–1,030 | 482–531 |
+| Z translation + X/Y rotation | 1 | 261–271 | 1,453–1,462 | 593–832 |
+| Z translation | 4 | 163–210 | 426–430 | 264–266 |
+| Z translation + X/Y rotation | 4 | 163–215 | 564–606 | 273–274 |
+
+No measured Z drift. Native determinism and 806 CCD controls passed, as
+did the focused Godot checks including all 64 masks and the combined
+physics scene locally. The joint-backed path still costs more than preview
+9 here. These are not browser timings or a general frame-rate prediction.
 
 ## Task ownership and artifacts
 
