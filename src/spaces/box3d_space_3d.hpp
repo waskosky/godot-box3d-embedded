@@ -76,6 +76,7 @@ public:
 	void update_body_callbacks(Box3DBodyImpl3D* p_body);
 	void queue_pre_step(Box3DBodyImpl3D* p_body);
 	void remove_pre_step(Box3DBodyImpl3D* p_body);
+	void queue_kinematic_extents(b3BodyId p_body);
 	void queue_environment(SelfList<Box3DBodyImpl3D>* p_link) { environment_bodies.add_last(p_link); }
 
 	int32_t get_active_body_count() const;
@@ -185,6 +186,7 @@ private:
 	void _apply_area_overrides();
 	void _apply_constant_loads();
 	void _apply_body_environment(Box3DBodyImpl3D* p_body);
+	void _flush_kinematic_extents();
 	void _apply_area_gravity(Box3DBodyImpl3D* p_body);
 	AreaOverrides _compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const;
 
@@ -209,6 +211,7 @@ private:
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;
 	b3BodyId world_anchor_body = b3_nullBodyId;
+	b3BodyId pending_kinematic_extents = b3_nullBodyId;
 	uint32_t backface_fixture_count = 0;
 	Box3DPhysicsDirectSpaceState3D* direct_state = nullptr;
 	Box3DAreaImpl3D* default_area = nullptr;

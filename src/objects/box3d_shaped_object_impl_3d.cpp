@@ -43,7 +43,7 @@ b3ShapeId sync_box3d_shape(
 	const b3ShapeId current = p_instance.get_shape_id();
 
 	b3ShapeDef def = b3DefaultShapeDef();
-	// Attachment changes are synchronous; finalize once at the Godot operation boundary.
+	// Publish geometry now; let the owner finalize mass and solver extents.
 	def.updateBodyMass = false;
 	// The body stores the Godot object. The fixture's userData is the space's
 	// sensor-overlap list head; it stays null unless this fixture overlaps a sensor.
@@ -606,13 +606,18 @@ void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_live_change) {
 	if (!p_live_change || !has_body_id()) {
 		return;
 	}
-	_apply_shape_mass();
+	// A kinematic (including an area) always has zero mass and local center.
+	// Queries already see its updated fixtures; only the solver needs extents.
+	if (b3Body_GetType(body_id) == b3_kinematicBody) {
+		space->queue_kinematic_extents(body_id);
+	} else {
+		_apply_shape_mass();
+	}
 	_on_geometry_change();
 }
 
 void Box3DShapedObjectImpl3D::_apply_shape_mass() {
-	// Kinematic/sensor extents are shape-derived too. Both they and rigid body
-	// mass properties must be current before the next Godot query, not next tick.
+	// Rigid bodies need the final center and inertia even for same-tick impulses.
 	b3Body_ApplyMassFromShapes(body_id);
 	_apply_mass_overrides();
 }

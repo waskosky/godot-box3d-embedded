@@ -519,8 +519,29 @@ void Box3DSpace3D::_update_hinge_motor_limits(float p_step) {
 	}
 }
 
+void Box3DSpace3D::queue_kinematic_extents(b3BodyId p_body) {
+	// Coalesce consecutive edits without allocating a queue or retaining owners.
+	if (!B3_ID_EQUALS(pending_kinematic_extents, p_body)) {
+		_flush_kinematic_extents();
+		pending_kinematic_extents = p_body;
+	}
+}
+
+void Box3DSpace3D::_flush_kinematic_extents() {
+	if (B3_IS_NULL(pending_kinematic_extents)) {
+		return;
+	}
+	// Detach/transfer destroys the ID. Changing mode recomputes mass itself;
+	// never overwrite a subsequent rigid body's explicit mass or inertia.
+	if (b3Body_IsValid(pending_kinematic_extents) && b3Body_GetType(pending_kinematic_extents) == b3_kinematicBody) {
+		b3Body_ApplyMassFromShapes(pending_kinematic_extents);
+	}
+	pending_kinematic_extents = b3_nullBodyId;
+}
+
 void Box3DSpace3D::step(float p_step) {
 	last_step = p_step;
+	_flush_kinematic_extents();
 
 	if (default_area != nullptr) {
 		b3World_SetGravity(world_id, godot_to_b3(get_uniform_gravity()));

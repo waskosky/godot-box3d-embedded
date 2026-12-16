@@ -14,6 +14,7 @@ func _run() -> void:
 	await _test_live_heightmap_update()
 	await _test_shape_attachment_mutations()
 	_test_compound_mass_before_step()
+	await _test_live_kinematic_edits()
 	await _test_free_attached_shape_rid()
 	await _test_live_shape_wake()
 	_test_symmetric_shape_edits()
@@ -169,6 +170,40 @@ func _test_compound_mass_before_step() -> void:
 	_check(state.center_of_mass_local.is_equal_approx(Vector3(4, 0, 0)), "disabling a fixture immediately moves the center")
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(shape)
+
+
+func _test_live_kinematic_edits() -> void:
+	var box := BoxShape3D.new()
+	var area := PhysicsServer3D.area_create()
+	PhysicsServer3D.area_set_space(area, root.world_3d.space)
+	PhysicsServer3D.area_add_shape(area, box.get_rid(), Transform3D(Basis(), Vector3.LEFT * 4))
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(-4, 2, 0), Vector3(-4, -2, 0))
+	ray.collide_with_areas = true
+	_check(root.world_3d.direct_space_state.intersect_ray(ray).get("rid") == area, "a live area append is queryable immediately")
+	PhysicsServer3D.free_rid(area)
+
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_space(body, root.world_3d.space)
+	PhysicsServer3D.body_add_shape(body, box.get_rid(), Transform3D(Basis(), Vector3.LEFT * 4))
+	PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 4.0)
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_RIGID)
+	var state := PhysicsServer3D.body_get_direct_state(body)
+	_check(state.inverse_mass == 0.25, "a mode change applies explicit mass immediately")
+
+	var arm := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(arm, PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_space(arm, root.world_3d.space)
+	PhysicsServer3D.body_add_shape(arm, box.get_rid())
+	PhysicsServer3D.body_add_shape(arm, box.get_rid(), Transform3D(Basis(), Vector3.RIGHT * 20))
+	_check_ray_height(20, 0.5, "a live kinematic append is queryable before stepping")
+	# The shaft turns slowly enough to sleep, but its new tip moves at 0.2 m/s.
+	PhysicsServer3D.body_set_state(arm, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.UP * 0.01)
+	for tick in 60: await physics_frame
+	_check(state.inverse_mass == 0.25, "pending kinematic edits did not overwrite rigid mass")
+	_check(not PhysicsServer3D.body_get_direct_state(arm).sleeping, "sleep uses the new extent of the rotating arm")
+	PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(arm)
 
 
 func _test_free_attached_shape_rid() -> void:
