@@ -396,10 +396,18 @@ void Box3DBodyImpl3D::_apply_mass_overrides() {
 		mass_data.center = godot_to_b3(center_of_mass_custom);
 	}
 	b3Body_SetMassData(body_id, mass_data);
-	if (B3_IS_NON_NULL(motion_lock_joint) && (axis_locks & LOCK_ALL_AXES) != 0 &&
-			b3LengthSquared(b3Sub(b3Joint_GetLocalFrameB(motion_lock_joint).p, mass_data.center)) != 0) {
-		// An offset anchor would couple translation to spin after a mass edit.
-		_rebuild_motion_lock_joint();
+	if (B3_IS_NON_NULL(motion_lock_joint)) {
+		b3Transform frame = b3Joint_GetLocalFrameB(motion_lock_joint);
+		if (b3LengthSquared(b3Sub(frame.p, mass_data.center)) != 0) {
+			if ((axis_locks & LOCK_ALL_AXES) != 0) {
+				_rebuild_motion_lock_joint(); // Recapture the locked world coordinates too.
+			} else {
+				// An angular-only joint is reused when the first linear lock is enabled.
+				// Keep its anchor centered so translation cannot couple to spin.
+				frame.p = mass_data.center;
+				b3Joint_SetLocalFrameB(motion_lock_joint, frame);
+			}
+		}
 	}
 }
 

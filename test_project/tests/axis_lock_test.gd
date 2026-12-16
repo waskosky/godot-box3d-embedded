@@ -169,6 +169,24 @@ func _check_linear_anchors(space: RID) -> void:
 	for body in bodies: PhysicsServer3D.free_rid(body)
 
 
+func _check_center_before_linear_lock(space: RID) -> void:
+	const OFFSET := Vector3(0.5, 0.25, 0)
+	for automatic in [false, true]:
+		var body := _make_body(PhysicsServer3D.BODY_AXIS_ANGULAR_Y, Vector3.ZERO)
+		PhysicsServer3D.body_set_space(body, space)
+		if automatic:
+			PhysicsServer3D.body_reset_mass_properties(body)
+			PhysicsServer3D.body_set_shape_transform(body, 0, Transform3D(Basis(), OFFSET))
+		else:
+			PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, OFFSET)
+		var start := _center(body, OFFSET)
+		PhysicsServer3D.body_set_axis_lock(body, PhysicsServer3D.BODY_AXIS_LINEAR_X, true)
+		for tick in 12: await physics_frame
+		_check(_center(body, OFFSET).distance_to(start) < 0.0002 and _angular(body).length() < 0.0002,
+				"first linear lock after center edit must not move or spin a resting body (automatic=%s)" % automatic)
+		PhysicsServer3D.free_rid(body)
+
+
 func _run() -> void:
 	await physics_frame
 	shape = PhysicsServer3D.box_shape_create()
@@ -176,6 +194,7 @@ func _run() -> void:
 	await _check_masks(root.world_3d.space)
 	await _check_edits(root.world_3d.space)
 	await _check_linear_anchors(root.world_3d.space)
+	await _check_center_before_linear_lock(root.world_3d.space)
 	PhysicsServer3D.free_rid(shape)
 	print("Axis-lock migration: ", "PASS" if failures == 0 else "FAIL")
 	quit(int(failures > 0))
