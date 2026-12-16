@@ -5,8 +5,7 @@ See the [adapter candidate](https://github.com/waskosky/godot-box3d-embedded/com
 and its [desktop](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619),
 [ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575) and
 [embedded Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741231734)
-runs. Check the new templates' receipt and actual browser results together.
-Earlier Web results do not qualify these binaries. Preview 9 is unchanged.
+runs. These results apply to `dd5360e`, not to Preview 9, which is unchanged.
 
 ## Rays at shared edges
 
@@ -24,9 +23,19 @@ on a heightmap. These deliberately targeted rays do not estimate a general
 miss rate. The [Web scene](../web_smoke_project/smoke_test.gd) also checks
 an oblique ray while changing the mesh flag. It failed locally with the old
 binary and passed with the new one, as did eight focused headless checks.
-[Ordinary Web in Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575/job/153231846753)
-passed the updated scene. [Linux UBSan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619/job/153230155164)
-passed all 70 tests and 806 native CCD controls. Neither checks the static hosts.
+
+- [Ordinary Web in Chromium](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228575/job/153231846753)
+  passed the updated scene. The fresh [static build receipt and browser results](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741231734/artifacts/16974274756)
+  show 32/32 checks passing on both Debug and Release in Chromium 159 and
+  Firefox 159. All six packaged files matched the receipt, and both exported
+  Wasm hashes matched their templates. Each browser's six Release workload
+  cycles settled at 7 nodes, 4 resources and 1,339 objects after cleanup.
+  These hosted software-GL checks do not establish device performance.
+- [Linux 4.8, Linux 4.3, Windows 4.8 and Linux UBSan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619/attempts/1)
+  each passed 70 headless tests and 806 native CCD controls. Neither macOS
+  job acquired an ARM64 runner on the first attempt. See the
+  [targeted retry](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49741228619/attempts/2)
+  for the universal build and AddressSanitizer checks.
 
 The extra ray pass now needs at least one live heightmap or backface-enabled
 mesh, including sensors. With 4,096 static boxes and one distant one-sided
