@@ -142,6 +142,13 @@ b3MeshData* Box3DHeightMapShapeImpl3D::build_mesh(const Transform3D& p_transform
 	def.vertexCount = (int)vertices.size();
 	def.indices = indices.ptr();
 	def.triangleCount = (int)(indices.size() / 3);
+	// Both triangles in a cell have the same X/Z bounds center. With less
+	// than one cell of relief, median splits stay on the horizontal grid.
+	// Keep the general tree for holes, steeper terrain and baked transforms.
+	if (p_transform == Transform3D() && indices.size() == 6 * cells) {
+		const auto range = std::minmax_element(values, values + samples);
+		def.useMedianSplit = *range.second - *range.first < 1.0f;
+	}
 	def.identifyEdges = true;
 	return b3CreateMesh(&def, nullptr, 0);
 }
