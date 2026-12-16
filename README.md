@@ -19,25 +19,23 @@ and still affected. Do not combine an old static template with a new addon.
 
 ## Start with Godot 4.8
 
-Use [Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/) and
-the matching desktop addon and Web artifacts from [one row of the build record](docs/web-preview.md#godot-48-and-terrain-queries).
-For a standard project, follow the [Web quick start](WEB_QUICKSTART.md).
-For a threaded application loop, use the [embedded templates](docs/static-embedding.md).
-The desktop extension still targets the Godot 4.3 API. That is a compatibility
-floor, not a reason to use a 4.3 editor to export a 4.8 template.
+Use [Web preview 9](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.9) with
+[Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/).
+Copy `addons/godot-box3d/` from the [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-native-editor.zip)
+into your project, select **Box3D Physics** and the Compatibility renderer,
+then restart the editor. Choose one Web package:
 
-## Try the prebuilt Web preview
+| Download | Export settings |
+| --- | --- |
+| [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-web-release.zip) | Merge the addon's `bin/web/` files, enable **Extensions Support** and disable **Thread Support**. [Quick start](WEB_QUICKSTART.md) |
+| [Static worker-main](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-static-web.zip) | Use both custom templates, enable **Thread Support**, disable **Extensions Support** and exclude the dynamic addon. [Hosting and setup](docs/static-embedding.md#use-the-prebuilt-preview) |
 
-The published preview below is the older **4.7** option. Keep it separate
-from 4.8 projects, including when upgrading an existing export.
-
-Use **Godot 4.7** with [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8). Install its [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-native-editor.zip) by copying `addons/godot-box3d/` into your project, then select **Box3D Physics** and the Compatibility renderer.
-
-For worker-main execution, download the [static Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-embedded-static-web.zip) and follow [static embedding](docs/static-embedding.md#use-the-prebuilt-preview) to select its Debug/Release templates. For an ordinary extension export, use the [ordinary Web bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.8/godot-box3d-web-release.zip) and [Web quick start](WEB_QUICKSTART.md). Keep the files from the same release together and verify the accompanying checksums.
-
-Preview 8 preserves motion and sleep across body pooling/space changes, corrects persistent-load waking, sleeping callbacks and mass/inertia reporting, and reduces redundant fixture, terrain, query and per-step work. Read the [migration notes](docs/behavior-differences.md#upgrading-to-preview-8) if gameplay relied on the old lifecycle behavior. Each package records the exact runtime source and native engine pin; refreshed documentation does not relabel older binaries as newly compiled.
-
-The [qualification record](docs/web-preview.md#web-preview-8) includes native/sanitizer coverage and Chromium/Firefox functional results. These do not certify pixel correctness, app-specific performance budgets, WebKit/Safari, or physical mobile devices. [Preview 7](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.7) remains available for rollback.
+Verify the [checksums](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/SHA256SUMS) and use one release throughout.
+Read the [migration notes](docs/behavior-differences.md#upgrading-to-preview-9)
+and [test limits](docs/web-preview.md#web-preview-9). For **Godot 4.7**,
+keep [preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8)
+as a complete set. The desktop extension still targets the Godot 4.3 API;
+Web editors and templates must match.
 
 When upgrading from preview 2, revisit [material tuning](docs/behavior-differences.md#physics-materials)
 and [hinge motor limits](docs/behavior-differences.md#hinge-motor-impulse-budget).

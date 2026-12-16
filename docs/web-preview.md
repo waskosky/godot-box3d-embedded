@@ -4,14 +4,48 @@ title: Web preview qualification
 
 # Web preview qualification
 
-For Godot 4.8 use the development snapshots below. For Godot 4.7 download
-the matching native editor addon, static bundle or ordinary Web package
-from [Web preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8).
-This is an experimental development milestone, not production, rendered-frame,
-hardware performance or physical-device certification. Earlier releases and
-their immutable evidence are retained below for comparison and rollback.
-Documentation and regression-only follow-ups do not change the tested physics
-source or replace its artifact identity. Ordinary Web CI does not qualify static embedding.
+## Web preview 9
+
+[Download preview 9 for Godot 4.8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.9) ·
+[Checksums](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/SHA256SUMS) ·
+[Receipts](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/QUALIFICATION.json) ·
+[Evidence](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-qualification.zip)
+
+The preview uses the **main** row below, not `integration/next`. The native
+pin is [`e248625`](https://github.com/waskosky/box3d/commit/e2486251d63005a0dda84a49170d4dc773d9acf7).
+The [axis-lock comparison](benchmarks.md#preview-9-axis-lock-comparison)
+found higher costs with many active partial locks on the newer API.
+[Migration notes](behavior-differences.md#upgrading-to-preview-9) and
+[terrain setup](heightmap-geometry.md#place-a-shared-tile-without-building-a-second-mesh)
+describe changes and limits.
+
+- Linux and Windows use `72a2bb8`; the Web binaries and templates use
+  `dbb2f7a`. The replays ran the stricter context-loss check at `b3c1394`
+  with those same binaries. The public ZIPs refresh documentation, retain
+  the original Web build manifests and record the refresh separately.
+- [Ordinary Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49672658273/job/153000662904)
+  passed all 32 checks in Chromium and Firefox. [Embedded Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49672606905)
+  passed all 32 checks in both browsers. Each embedded Release cleanup
+  returned to 7 nodes and 4 resources for six cycles. Object counts
+  stabilized at 1,339. The exported Wasm files match the packaged inputs.
+- The [desktop workflow](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49650220645)
+  passed on Linux and Windows, including the separate Linux 4.3 and
+  UBSan runs. Its original macOS ARM jobs were cancelled before testing.
+  A **local Intel macOS AddressSanitizer** build at `b3c1394` passed all
+  69 headless tests and 806 native CCD controls. The adapter and Box3D
+  were instrumented, not the Godot editor. Leak detection was off.
+  No instrumented library is distributed.
+- The universal Mac addon was built locally at `b3c1394` with Apple Clang 17
+  and SCons 4.8.1 (`platform=macos arch=universal target=template_release
+  macos_deployment_target=11.0`). The shipped binary passed 69/69 tests
+  on Intel. The ARM64 slice is compile/link checked only.
+
+These are experimental desktop results on Linux software GL (Chromium
+159.0.8154.6, Firefox 159.0, Playwright 1.65.2), not visual certification
+or a startup, memory or frame budget. [Local macOS Firefox](web-capture-diagnosis.md#godot-48-local-firefox-control),
+WebKit/Safari, physical phones and background/resume remain unqualified.
+For Godot 4.7 use the complete [preview 8](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.8)
+set. Earlier snapshots and their original limitations are preserved below.
 
 ## Godot 4.8 and terrain queries
 

@@ -116,6 +116,38 @@ had large scheduling tails on the shared machine; no stable mixed-workload or
 active-pile speedup percentage is claimed. Solver settings were unchanged.
 These are native headless observations, not Web, rendered FPS or device budgets.
 
+## Preview 9 axis-lock comparison
+
+Preview 9 stays on the compatible native API. In the newer integration API,
+linear and partial angular locks use a world joint per constrained body.
+Full rotation lock uses fixed rotation and ordinary bodies need no joint.
+We compared the two pinned adapters before choosing the preview build.
+
+Whole-tick medians in µs, two launches per build in opposite orders.
+Intel macOS, shared host, Godot 4.8 headless at 60 fixed ticks/s, Release
+builds: baseline `b3c1394` / `e248625` and integration `6a4cf08` / `3acc5f6`.
+
+| Workload | Baseline 1 worker | Integration 1 | Baseline 4 | Integration 4 |
+| --- | ---: | ---: | ---: | ---: |
+| 4,096 asleep | 12–13 | 14–16 | 13–15 | 13–14 |
+| 1,024 free | 282–299 | 289–314 | 208–239 | 198–200 |
+| Full rotation lock | 308–313 | 271–347 | 199–222 | 189–221 |
+| Z translation locked | 286 | 1,052–1,124 | 193–219 | 504–549 |
+| Z translation + X/Y rotation locked | 289–297 | 1,490–1,578 | 197–206 | 607–636 |
+| 256 stacks four boxes high | 883–1,193 | 686–1,092 | 424–540 | 423–557 |
+
+All awake cases used 1,024 bodies. Only the stacks collide. Each launch
+ran 50 warm-up ticks per case, then 180 samples (600 for sleepers).
+Sleep distribution, finite positions, support and constrained-axis drift
+were checked separately from timing. See the comparison script and raw
+samples in the [evidence bundle](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-qualification.zip).
+The extra cost repeated on the joint-backed cases, not across all scenes.
+These are not browser timings or a prediction for a project with few locks.
+Both builds also passed independent local Intel macOS AddressSanitizer
+checks (69 tests on the baseline, 70 on integration, 806 CCD controls each).
+Revisit this migration after narrowing the solver cost, retaining all 64
+mask combinations and live edits without accumulating drift.
+
 ## Fair memory comparisons
 
 Use the same Godot build, architecture, optimization mode, renderer, assets,
