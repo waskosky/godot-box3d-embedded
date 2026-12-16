@@ -35,6 +35,16 @@ func _run() -> void:
 	_check(resting_y > 3.5, "body rests on an offset trimesh, not at the body origin")
 	_check(absf(resting_y - 4.5) < 0.2, "resting height matches the offset shape surface")
 
+	var mesh := collision.shape as ConcavePolygonShape3D
+	var underside := PhysicsRayQueryParameters3D.create(Vector3(8, 3, 0), Vector3(8, 5, 0))
+	_check(PhysicsServer3D.body_get_state(ball.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING), "ball is asleep on the mesh")
+	for enabled in [true, false]:
+		mesh.backface_collision = enabled
+		_check(root.world_3d.direct_space_state.intersect_ray(underside).is_empty() != enabled,
+				"underside ray immediately follows the mesh backface setting")
+		_check(PhysicsServer3D.body_get_state(ball.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING),
+				"changing only the ray setting leaves the ball asleep")
+
 	# A tiny rotation is observable away from the pivot, even with no translation.
 	var ray := PhysicsRayQueryParameters3D.create(Vector3(8, 1, 0), Vector3(8, -1, 0))
 	for angle: float in [0.000008, -0.000008, 0.0]:

@@ -33,10 +33,11 @@ void Box3DConcavePolygonShapeImpl3D::set_data(const Variant& p_data) {
 		ERR_FAIL_COND(p_data.get_type() != Variant::PACKED_VECTOR3_ARRAY);
 		new_faces = p_data;
 	}
-	if (backface_collision != new_backface_collision || faces != new_faces) {
+	// Rays read this flag directly. Changing it does not change the physical mesh.
+	backface_collision = new_backface_collision;
+	if (faces != new_faces) {
 		change_geometry([&] {
 			faces = new_faces;
-			backface_collision = new_backface_collision;
 			_rebuild_mesh();
 		});
 	}
