@@ -114,6 +114,25 @@ func _mesh_hits() -> void:
 	await process_frame
 	await physics_frame
 
+	# A sensor can be the only backface candidate in a space.
+	var area := PhysicsServer3D.area_create()
+	var other := PhysicsServer3D.space_create()
+	PhysicsServer3D.area_add_shape(area, mesh.get_rid(), transform)
+	PhysicsServer3D.area_set_space(area, root.world_3d.space)
+	back.collide_with_areas = true
+	mesh.backface_collision = true
+	_check(state.intersect_ray(back).get("rid") == area, "re-enabling backfaces updates an attached mesh sensor")
+	PhysicsServer3D.area_set_space(area, other)
+	var other_state := PhysicsServer3D.space_get_direct_state(other)
+	_check(state.intersect_ray(back).is_empty() and other_state.intersect_ray(back).get("rid") == area,
+			"backface queries follow a mesh sensor between spaces")
+	PhysicsServer3D.area_set_shape_disabled(area, 0, true)
+	_check(other_state.intersect_ray(back).is_empty(), "disabled mesh is not a ray candidate")
+	PhysicsServer3D.area_set_shape_disabled(area, 0, false)
+	_check(other_state.intersect_ray(back).get("rid") == area, "reactivating the only mesh restores backface hits")
+	PhysicsServer3D.free_rid(area)
+	PhysicsServer3D.free_rid(other)
+
 
 func _shared_mesh_faces() -> void:
 	# Adjacent triangles share vertices; a discarded degenerate input face must

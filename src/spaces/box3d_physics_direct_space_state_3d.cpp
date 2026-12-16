@@ -633,7 +633,7 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	context.translation = translation;
 
 	b3World_CastRay(space->get_world_id(), origin, translation, filter.filter, cast_result_fcn, &context);
-	if (p_hit_back_faces) {
+	if (p_hit_back_faces && space->has_mesh_fixtures()) {
 		b3World_OverlapRay(space->get_world_id(), origin, b3MulSV(context.fraction, translation),
 				filter.filter, backface_ray_result_fcn, &context);
 	}

@@ -626,6 +626,9 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	}
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
+		if (uses_mesh(p_instance.get_shape()->get_type())) {
+			space->register_mesh_fixture();
+		}
 		if (shape_slots) {
 			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_attachment_order());
 		} else if (shapes.size() >= INDEXED_SHAPE_COUNT) {
@@ -643,6 +646,9 @@ void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_in
 	if (p_instance.has_shape_id()) {
 		if (space != nullptr) {
 			space->remove_shape_overlaps(p_instance.get_shape_id());
+			if (uses_mesh(p_instance.get_shape()->get_type())) {
+				space->unregister_mesh_fixture();
+			}
 		}
 		if (shape_slots) {
 			shape_slots->erase(b3StoreShapeId(p_instance.get_shape_id()));
