@@ -158,6 +158,13 @@ detached attachments use the current filter when they are enabled or attached.
 Query masks continue to compare against the target layer independently of the
 target mask; contact pairs retain Godot's either-object acceptance semantics.
 
+`intersect_shape()` tests geometric overlap with mesh and heightmap triangles
+from either side. For example, a sphere centered just below a flat,
+upward-facing surface can overlap it while `collide_shape()` and
+`get_rest_info()` report no contact. Those queries follow the one-sided
+physical surface. Use a contact query when checking for support. The concave
+resource's `backface_collision` setting affects rays, not these shape queries.
+
 `collide_shape()` uses native contact manifolds for convex queries against live
 primitive, mesh and heightmap fixtures. It returns world-space pairs with the
 query-surface point first and target-surface point second. Overlapping pairs
