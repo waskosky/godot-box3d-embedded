@@ -175,6 +175,7 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 	if (mode == p_mode) {
 		return;
 	}
+	const bool was_rotation_locked = is_rotation_locked();
 	mode = p_mode;
 	surface_linear_velocity = Vector3();
 	surface_angular_velocity = Vector3();
@@ -205,10 +206,16 @@ void Box3DBodyImpl3D::set_mode(BodyMode p_mode) {
 			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
 			b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
 		}
-		b3Body_SetFixedRotation(body_id, is_rotation_locked());
+		const bool rotation_locked = is_rotation_locked();
+		b3Body_SetFixedRotation(body_id, rotation_locked);
 		_project_commanded_velocities();
 		_refresh_mass_data();
 		_rebuild_motion_lock_joint();
+		// Both rigid modes map to b3_dynamicBody. SetType won't wake a
+		// settled island to solve the changed rotation constraint.
+		if (rotation_locked != was_rotation_locked) {
+			set_sleeping(false);
+		}
 	}
 	_update_constant_load();
 	mark_environment_dirty();

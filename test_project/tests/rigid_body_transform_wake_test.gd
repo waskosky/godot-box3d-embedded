@@ -22,12 +22,19 @@ func _run() -> void:
 	turned.position = Vector3(2, 2, 0)
 	turned.rotation.y = 0.37
 	_add_box(turned, Vector3.ONE)
+	var spinner := RigidBody3D.new()
+	spinner.position.y = 8
+	spinner.gravity_scale = 0
+	spinner.lock_rotation = true
+	_add_box(spinner, Vector3.ONE)
+	PhysicsServer3D.body_set_constant_torque(spinner.get_rid(), Vector3.UP)
 
 	for _frame in 180:
 		await physics_frame
-		if _is_sleeping(lifted) and _is_sleeping(turned):
+		if _is_sleeping(lifted) and _is_sleeping(turned) and _is_sleeping(spinner):
 			break
 	_check(_is_sleeping(lifted) and _is_sleeping(turned), "both bodies settled and went to sleep")
+	_check(_is_sleeping(spinner), "rotation lock allows a body under torque to settle")
 	if failures > 0:
 		quit(1)
 		return
@@ -50,8 +57,13 @@ func _run() -> void:
 	PhysicsServer3D.body_set_state(turned_rid, TRANSFORM, pose)
 	_check(not _is_sleeping(turned), "a rotation-only physics transform change woke the body")
 
+	PhysicsServer3D.body_set_mode(spinner.get_rid(), PhysicsServer3D.BODY_MODE_RIGID_LINEAR)
+	_check(_is_sleeping(spinner), "repeating the rotation lock did not wake the body")
+	spinner.lock_rotation = false
+	_check(not _is_sleeping(spinner), "unlocking rotation woke the body")
 	for _frame in 20:
 		await physics_frame
+	_check(spinner.angular_velocity.y > 0.5, "unlocking rotation resumed the existing torque without an explicit wake")
 	_check(lifted.global_position.y < raised_y - 0.2 and lifted.linear_velocity.y < -0.5,
 			"the lifted body fell under gravity without an explicit wake")
 	await _check_axis_lock_wake()
