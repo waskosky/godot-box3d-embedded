@@ -83,8 +83,7 @@ func _exercise(poses: Array[Transform3D], label: String) -> void:
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
 		_response(body, _tensor(half, 2, poses, center, custom), rotation, label + " custom + center")
 		PhysicsServer3D.body_reset_mass_properties(body)
-		# Reset keeps the stored values, but clears their custom modes. Reapplying
-		# those same values must restore the overrides, not take a no-op shortcut.
+		# Reapplying the same values after reset must restore the overrides.
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, custom)
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, center)
 		_response(body, _tensor(half, 2, poses, center, custom), rotation, label + " same values after reset")
@@ -113,7 +112,31 @@ func _exercise(poses: Array[Transform3D], label: String) -> void:
 	PhysicsServer3D.free_rid(shape)
 
 
+func _detached_reset() -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, Vector3.ONE * 0.5)
+	for reset_live in [false, true]:
+		var body := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_add_shape(body, shape)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_MASS, 2.0)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS, Vector3.RIGHT * 0.5)
+		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_INERTIA, Vector3(3, 4, 5))
+		if reset_live: PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		PhysicsServer3D.body_reset_mass_properties(body)
+		if reset_live: PhysicsServer3D.body_set_space(body, RID())
+		PhysicsServer3D.body_add_constant_force(body, Vector3.UP * 2, Vector3.ZERO)
+		if PhysicsServer3D.body_get_param(body, PhysicsServer3D.BODY_PARAM_CENTER_OF_MASS) != Vector3.ZERO \
+				or PhysicsServer3D.body_get_param(body, PhysicsServer3D.BODY_PARAM_INERTIA) != Vector3.ZERO \
+				or PhysicsServer3D.body_get_param(body, PhysicsServer3D.BODY_PARAM_MASS) != 2.0 \
+				or PhysicsServer3D.body_get_constant_torque(body) != Vector3.ZERO:
+			failures += 1
+			print("RESULT: FAIL - detached force used stale mass properties (reset live: ", reset_live, ")")
+		PhysicsServer3D.free_rid(body)
+	PhysicsServer3D.free_rid(shape)
+
+
 func _run() -> void:
+	_detached_reset()
 	_exercise([Transform3D.IDENTITY], "box")
 	_exercise([Transform3D(Basis(Vector3.FORWARD, 0.6), Vector3(-1, 0, 0.2)),
 		Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(1, 0.7, -0.2))], "compound")

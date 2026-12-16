@@ -332,7 +332,10 @@ void Box3DBodyImpl3D::set_center_of_mass(const Vector3& p_center) {
 
 void Box3DBodyImpl3D::apply_mass_from_shapes() {
 	// Godot's body_reset_mass_properties: inertia and center of mass return to automatic
-	// calculation, mass stays explicit.
+	// calculation, mass stays explicit. Detached reads (including force lever arms)
+	// use the stored values until native shapes provide the automatic properties.
+	inertia = Vector3();
+	center_of_mass_custom = Vector3();
 	use_custom_inertia = false;
 	use_custom_center_of_mass = false;
 	_refresh_mass_data();
