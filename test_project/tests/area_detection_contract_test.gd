@@ -99,17 +99,40 @@ func _directional_mask() -> void:
 
 func _monitorable() -> void:
 	var observer := _area()
+	observer.collision_mask = 2
 	var visitor := _area()
 	visitor.monitoring = false
 	visitor.monitorable = false
+	visitor.collision_layer = 2
+	visitor.collision_mask = 4
+	var body := _body()
+	body.collision_layer = 4
+	body.collision_mask = 0 # Only the visitor's own mask can admit this pair.
+	var events: Array = []
+	observer.area_entered.connect(func(_node): events.append("in"))
+	observer.area_exited.connect(func(_node): events.append("out"))
 	await _ticks()
 	_check(not observer.overlaps_area(visitor), "an unmonitorable visitor is excluded")
 	visitor.monitorable = true
 	await _ticks()
 	_check(observer.overlaps_area(visitor), "a monitoring-disabled but monitorable visitor remains detectable")
+	_check(PhysicsServer3D.area_get_collision_mask(visitor.get_rid()) == 4, "passive filtering preserves the requested mask")
+	visitor.monitoring = true
+	await _ticks()
+	_check(visitor.overlaps_body(body), "monitoring restores the directed mask without moving the body")
+	visitor.monitoring = false
+	await _ticks()
+	visitor.gravity_direction = Vector3.UP
+	visitor.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	body.freeze = false
+	body.gravity_scale = 1.0
+	await _ticks(8)
+	_check(body.linear_velocity.y > 0.3, "an override alone restores the directed mask")
+	visitor.gravity_space_override = Area3D.SPACE_OVERRIDE_DISABLED
 	visitor.monitorable = false
 	await _ticks()
-	_check(not observer.overlaps_area(visitor), "turning off monitorable ends an existing area overlap")
+	_check(not observer.overlaps_area(visitor) and events == ["in", "out"], "changing visitor roles never restarts the observer's overlap")
+	body.free()
 	visitor.free()
 	observer.free()
 	await _ticks(2)

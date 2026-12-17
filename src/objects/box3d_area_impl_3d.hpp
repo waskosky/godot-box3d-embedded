@@ -92,8 +92,10 @@ protected:
 
 	bool _is_sensor_body() const override { return true; }
 	bool _sensor_events_enabled() const override;
+	uint32_t _shape_collision_mask() const override;
 
 private:
+	bool _needs_overlaps() const { return body_monitoring || area_monitoring || has_space_override(); }
 	void _update_sensor_events();
 
 	Callable body_monitor_callback;

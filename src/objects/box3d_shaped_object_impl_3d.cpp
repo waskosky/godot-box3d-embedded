@@ -357,7 +357,7 @@ void Box3DShapedObjectImpl3D::_update_shape_filters() {
 		return;
 	}
 	_before_contact_change();
-	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, collision_mask));
+	b3Body_SetShapeFilter(body_id, godot_to_b3_filter(collision_layer, _shape_collision_mask()));
 }
 
 void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_shape) {
@@ -637,7 +637,7 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	if (!has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = sync_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = sync_box3d_shape(body_id, p_instance, collision_layer, _shape_collision_mask(), _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
 	if (p_instance.has_shape_id()) {
 		if (B3_IS_NULL(shape_id)) {
 			// An empty hull or a query-only replacement really removed the fixture.

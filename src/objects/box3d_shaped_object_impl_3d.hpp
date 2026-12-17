@@ -89,6 +89,9 @@ protected:
 	// shape (see Box3DAreaImpl3D); regular bodies return false.
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
+	virtual uint32_t _shape_collision_mask() const { return collision_mask; }
+	void _update_shape_filters();
+
 	// Capture touching reporters once per edit, before any pair can be unlinked.
 	virtual void _before_contact_change(bool p_pose_changed = false, const Box3DShapeInstance3D* p_slot = nullptr) {}
 
@@ -109,8 +112,6 @@ protected:
 	b3BodyId body_id = b3_nullBodyId;
 
 private:
-	void _update_shape_filters();
-
 	void _sync_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);

@@ -256,7 +256,7 @@ func _area_detection_contract() -> void:
 	var visitor := Area3D.new()
 	visitor.position = area.position
 	visitor.collision_layer = 4096
-	visitor.collision_mask = 0
+	visitor.collision_mask = 8192
 	visitor.monitoring = false
 	visitor.monitorable = false
 	visitor.add_child(_box(Vector3.ONE))
@@ -266,6 +266,14 @@ func _area_detection_contract() -> void:
 	visitor.monitorable = true
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and area.overlaps_area(visitor)
+	# Only the previously passive visitor's mask can admit this body.
+	body.collision_layer = 8192
+	body.collision_mask = 0
+	first.disabled = false
+	visitor.monitoring = true
+	for tick in 2: await get_tree().physics_frame
+	ok = ok and area.overlaps_area(visitor) and visitor.overlaps_body(body)
+	visitor.monitoring = false
 	visitor.monitorable = false
 	for tick in 2: await get_tree().physics_frame
 	ok = ok and not area.overlaps_area(visitor)
