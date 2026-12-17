@@ -79,6 +79,22 @@ public:
 	void queue_pre_step(Box3DBodyImpl3D* p_body);
 	void remove_pre_step(Box3DBodyImpl3D* p_body);
 	void queue_kinematic_extents(b3BodyId p_body);
+	struct Buoyancy {
+		b3BodyId body;
+		b3Vec3 normal;
+		b3Pos point;
+		float density;
+		b3Vec3 current;
+		float linear_drag;
+		float angular_drag;
+		b3Vec3 gravity;
+		bool wake;
+	};
+	void queue_buoyancy(const Buoyancy& p_load) {
+		if (active && last_step > 0.0f) {
+			pending_buoyancy.push_back(p_load);
+		}
+	}
 	void queue_environment(SelfList<Box3DBodyImpl3D>* p_link) { environment_bodies.add_last(p_link); }
 
 	int32_t get_active_body_count() const;
@@ -222,6 +238,7 @@ private:
 
 	HashSet<Box3DBodyImpl3D*> bodies;
 	LocalVector<Box3DBodyImpl3D*> pre_step_bodies;
+	LocalVector<Buoyancy> pending_buoyancy;
 	HashSet<Box3DBodyImpl3D*> constant_load_bodies;
 	SelfList<Box3DBodyImpl3D>::List environment_bodies;
 	float last_default_linear_damp = 0.0f;

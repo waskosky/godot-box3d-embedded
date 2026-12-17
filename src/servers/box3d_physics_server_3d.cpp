@@ -58,9 +58,9 @@ void Box3DPhysicsServer3D::box3d_body_apply_buoyancy(const RID& p_body, const Ve
 	ERR_FAIL_COND(!p_normal.is_normalized() || !p_point.is_finite() || !p_current.is_finite() ||
 			!valid(p_density) || !valid(p_linear_drag) || !valid(p_angular_drag));
 	const Vector3 gravity = body->get_direct_state_or_null()->_get_total_gravity();
-	b3Body_ApplyBuoyancyWithGravity(body->get_body_id(), godot_to_b3(p_normal), godot_to_b3(p_point),
+	body->get_space()->queue_buoyancy({body->get_body_id(), godot_to_b3(p_normal), godot_to_b3(p_point),
 			(float)p_density, godot_to_b3(p_current), (float)p_linear_drag, (float)p_angular_drag,
-			godot_to_b3(gravity), p_wake);
+			godot_to_b3(gravity), p_wake});
 }
 
 Box3DPhysicsServer3D::Box3DPhysicsServer3D() {

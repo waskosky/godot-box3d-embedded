@@ -331,7 +331,9 @@ func _impact_fluid_contract() -> void:
 	car.linear_velocity = Vector3(12, 8, 0)
 	car.angular_velocity = Vector3.BACK * 20
 	var hit: Dictionary = {}
+	var incoming_y := 0.0
 	for tick in 15:
+		incoming_y = car.global_position.y
 		await get_tree().physics_frame
 		hit = PhysicsServer3D.call("box3d_body_take_hit", car.get_rid())
 		if not hit.is_empty():
@@ -340,6 +342,7 @@ func _impact_fluid_contract() -> void:
 	if ok:
 		var relative: Vector3 = hit.velocity_at_position - hit.collider_velocity_at_position
 		ok = absf(hit.approach_speed - 12) < 0.01 and absf(relative.dot(hit.normal) + hit.approach_speed) < 0.01
+		ok = ok and absf(hit.position.y - incoming_y) < 0.001
 	ok = ok and PhysicsServer3D.call("box3d_body_take_hit", wall.get_rid()).is_empty()
 	car.free()
 	wall.free()

@@ -558,6 +558,21 @@ void Box3DSpace3D::step(float p_step) {
 		b3World_SetGravity(world_id, godot_to_b3(get_uniform_gravity()));
 	}
 
+	// Only now is the duration that will integrate the drag known. A submerged
+	// wake must precede the other passes that select awake bodies.
+	if (!pending_buoyancy.is_empty()) {
+		if (p_step > 0.0f) {
+			b3World_SetFluidTimeStep(world_id, p_step);
+			for (const Buoyancy& load : pending_buoyancy) {
+				// Detach, transfer and free invalidate the old native generation.
+				if (b3Body_IsValid(load.body)) {
+					b3Body_ApplyBuoyancyWithGravity(load.body, load.normal, load.point, load.density,
+							load.current, load.linear_drag, load.angular_drag, load.gravity, load.wake);
+				}
+			}
+		}
+		pending_buoyancy.clear();
+	}
 	_apply_area_overrides();
 	_apply_constant_loads();
 

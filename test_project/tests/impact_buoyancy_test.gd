@@ -117,7 +117,7 @@ func _space_teardown() -> void:
 func _spinning_hit() -> void:
 	var wall := StaticBody3D.new()
 	var slab := BoxShape3D.new()
-	slab.size = Vector3(1, 10, 10)
+	slab.size = Vector3(1, 1, 10)
 	var fixture := CollisionShape3D.new()
 	fixture.shape = slab
 	wall.add_child(fixture)
@@ -128,7 +128,7 @@ func _spinning_hit() -> void:
 	ball.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	ball.linear_velocity = Vector3(8, 20, 0)
 	ball.angular_velocity = Vector3.BACK * 50
-	_sphere(ball, Vector3.LEFT * 1.001)
+	_sphere(ball, Vector3(-1.001, 0.49, 0))
 	PhysicsServer3D.call("box3d_body_set_hit_events_enabled", ball.get_rid(), true)
 	var hit: Dictionary = {}
 	for tick in 5:
@@ -138,6 +138,7 @@ func _spinning_hit() -> void:
 			break
 	_check(not hit.is_empty(), "rotating glancing impact")
 	if not hit.is_empty():
+		_check(absf(hit.position.y - 0.49) < 0.001, "glancing hit stays on the incoming wall face")
 		var relative: Vector3 = hit.velocity_at_position - hit.collider_velocity_at_position
 		_check(absf(hit.approach_speed - 8) < 0.01 and absf(relative.dot(hit.normal) + 8) < 0.01, "incoming anchor velocities preserve closing speed")
 	ball.free()
@@ -162,4 +163,33 @@ func _compound_drag() -> void:
 		await physics_frame
 		_check(body.linear_velocity.x >= -0.0001 and body.linear_velocity.x <= speed + 0.0001, "compound drag cannot reverse or accelerate a symmetric body")
 	_check(body.linear_velocity.x < 0.5, "compound drag slows a moving body")
+
+	# Resume from slow motion. The first long step used to reverse this body.
+	var ps := PhysicsServer3D
+	var state := ps.body_get_direct_state(body.get_rid())
+	var scale_before := Engine.time_scale
+	var normal_step := scale_before / Engine.physics_ticks_per_second
+	Engine.time_scale = scale_before * 0.25
+	for tick in 12:
+		await physics_frame
+		if state.step < normal_step * 0.5:
+			break
+	_check(state.step < normal_step * 0.5, "entered slow motion")
+	Engine.time_scale = scale_before
+	for tick in 12:
+		body.linear_velocity = Vector3.RIGHT
+		ps.call("box3d_body_apply_buoyancy", body.get_rid(), Vector3.UP, Vector3.UP * 10, 1000.0, Vector3.ZERO, 2.0, 0.0, false)
+		await physics_frame
+		if state.step > normal_step * 0.5:
+			break
+	_check(is_equal_approx(state.step, normal_step) and absf(state.linear_velocity.x) < 0.001,
+			"drag uses the first resumed step, not the previous slow tick")
+
+	# Even the same RID reattached immediately has a new native generation.
+	body.linear_velocity = Vector3.RIGHT
+	ps.call("box3d_body_apply_buoyancy", body.get_rid(), Vector3.UP, Vector3.UP * 10, 1000.0, Vector3.ZERO, 2.0, 0.0, false)
+	ps.body_set_space(body.get_rid(), RID())
+	ps.body_set_space(body.get_rid(), root.world_3d.space)
+	await physics_frame
+	_check(is_equal_approx(body.linear_velocity.x, 1.0), "queued drag does not follow a detached body")
 	body.free()
