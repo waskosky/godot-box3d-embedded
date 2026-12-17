@@ -31,6 +31,47 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Spawn synchronization, impact anchors and compound drag
+
+[Adapter b39dba2](https://github.com/waskosky/godot-box3d-embedded/commit/b39dba2637d6682ba1ce61086ac4717315ea66f3)
+pins [Box3D 9f3c1f7](https://github.com/waskosky/box3d/commit/9f3c1f777cc1cc94f293e2d9aa159d102490b6b3).
+Rebuild native consumers of `b3ContactHitEvent` and relink static hosts.
+Godot's hit dictionary and buoyancy call signatures are unchanged.
+
+- First body sync now follows an actual step. A startup pose assigned after
+  attachment stayed at Z=24 instead of resetting to zero. Freeing a space
+  before transfer also discards unread hits, even on matching step numbers.
+- In a glancing sphere/wall impact at 60 Hz (8 m/s normal, 20 m/s tangential),
+  [point velocities](../test_project/tests/impact_buoyancy_test.gd) now agree
+  with the solver's 8 m/s at spins of 0, ±20 and 50 rad/s. Previously the
+  projection ranged from 4.67 to 16.33 m/s.
+- In still fluid (density 1000, linear drag 2, gravity off), eight submerged
+  radius-0.5 spheres on a 50 kg body slowed from 1 m/s to rest rather than
+  reversing and reaching 10.32 m/s after four ticks. Native checks cover
+  moving fluid, spin, lift and a dry sleeping body.
+- With 4,096 awake separated spheres and one hit listener, peak native solver
+  scratch fell from 114,976 to 24,608 bytes, matching no listeners. This
+  skips snapshots when there are no solver contacts; contacts plus a listener
+  still require both sides' velocities. Not total memory or a timing claim.
+
+The native suite, all 806 CCD controls and the combined smoke passed locally
+on Intel macOS (Godot 4.8 Release). [Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100968291)
+passed Chromium; the [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100968291/artifacts/17140130040)
+and its five listed files matched their checksums.
+[Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100968363)
+passed 71/71 on Linux (4.3 and 4.8), Windows (4.8), Linux ASan and Linux
+UBSan. Neither hosted macOS arm64 attempt acquired a runner, so that
+platform remains unqualified and the overall workflow did not pass.
+
+[Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100967470)
+each passed **33/33** checks, including the spinning hit and compound drag
+in `impact_fluid`, in Chromium 159.0.8154.6 and Firefox 159.0. Both Release
+workloads returned to 7 nodes, 4 resources and 1,339 objects after each of
+six cycles. Both used software rendering; these are not device benchmarks.
+All six [bundle members](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100967470/artifacts/17142191743)
+and both exported Wasm hashes matched the build and export receipts.
+Inner bundle SHA-256: `a18ae44353cca9781118dfcd559e03c48eeac945283f35fb6fcf3c400e345fdd`.
+
 ## Incoming impact motion and buoyancy
 
 [Adapter ba8d9e8](https://github.com/waskosky/godot-box3d-embedded/commit/ba8d9e83966a3c57b1d60bb38a492ddf22b588fa)
