@@ -75,3 +75,32 @@ identity and is excluded even when the browser is headed. Choose
 the target's frame/startup/memory budget before comparing performance; there is
 no universal FPS assertion. This desktop workload does not establish physical
 phone, multiplayer, whole-game or arbitrary large-terrain acceptance.
+
+## Static Web worker comparison
+
+[Static run](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49941028846) at [7aa2a41](https://github.com/waskosky/godot-box3d-embedded/commit/7aa2a41c6f93076991d2ac5b5866ee9238008a9e)
+used one four-CPU Linux runner, Godot 4.8 and the same Release Wasm and
+fixture for all six runs. Chromium 159 used SwiftShader; Firefox 159 used
+llvmpipe. Each row covers six ten-second active windows. Frame intervals
+and the 16-character query loop are medians of the six window medians;
+page gaps are the active median interval of a 20 ms timer. Ticks count
+actual active physics callbacks, not a fixed amount of simulated time.
+
+| Browser | Workers requested | Frame (ms) | Page gap (ms) | Query loop (ms/tick) | Ticks |
+|---|---:|---:|---:|---:|---:|
+| Chromium | 8 | 126.0 | 116.3 | 0.428 | 2,810 |
+| Chromium | 4 | 124.6 | 119.3 | 0.421 | 2,865 |
+| Chromium | 1 | 124.3 | 118.7 | 0.448 | 2,812 |
+| Firefox | 8 | 32.5 | 32.4 | 0.770 | 3,642 |
+| Firefox | 4 | 32.0 | 31.9 | 0.770 | 3,645 |
+| Firefox | 1 | 32.1 | 32.0 | 0.731 | 3,645 |
+
+The browser gap persisted at every worker count. Chromium completed fewer
+physics ticks in the same wall time despite faster character queries. These
+are software-rendered observations in a fixed run order, not a comparison
+of solver step costs. They do not justify changing defaults. Compare frame
+scheduling and rendering on target hardware before tuning workers further.
+
+Both browsers passed 32/32 smoke checks in Release and Debug and all cleanup
+cycles. The [archive and reports](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49941028846/artifacts/17066790904)
+include the matching build receipt, export identities and captures.

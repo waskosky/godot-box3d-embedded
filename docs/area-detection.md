@@ -34,6 +34,38 @@ on the main thread. Filtering does not call Godot's Callable API on native worke
 These semantics follow the [Godot Area3D contract](https://docs.godotengine.org/en/stable/classes/class_area3d.html).
 The existing concave-visitor limitation remains unchanged.
 
+## Retained visitors on integration/next
+
+When a new monitoring subscription starts, retained pairs use the visitor's
+current object ID. This matters for a server-created RID bound to a node
+after it entered a gravity field, or reused before monitoring is re-enabled.
+Each shape's exit uses the ID reported at entry. Changing the ID alone does
+not force a physical exit or restart an active subscription.
+
+Areas without monitoring callbacks or field overrides keep their configured
+collision mask in Godot but use a zero outgoing mask in the native filter.
+This lets the tree prune pairs of passive areas without hiding a monitorable
+visitor from an observer or changing its layer for direct queries. Enabling
+monitoring or an override restores the requested mask. No scene edits are
+needed. This does not eliminate all native sensor searches.
+
+One observer covering 1,024 monitorable-only spheres on layer 1 with mask 1
+reported all 1,024 at the end of every timed window. With the same scene and masks:
+
+| Spheres per cluster | Before (ms/tick) | After (ms/tick) |
+|---|---:|---:|
+| 1 (separated) | 0.76–0.82 | 0.74–0.81 |
+| 16 | 1.59–1.71 | 0.73–0.89 |
+| 64 | 4.81–5.29 | 0.96–1.03 |
+
+Godot 4.8 stable on Intel macOS, Release, one requested worker, headless
+fixed 60 FPS. Spheres of radius 0.3 shared a center per cluster, with
+centers 2 units apart. Ranges are two launch means per build in ABBA order
+(`c97fac1` vs `13626da`), each with 10 settling and 60 timed ticks. These
+are whole-tick wall times, not solver timings or Web frame rates. The sparse
+case does not establish a gain. The [static Web smoke and worker comparison](web-stress.md#static-web-worker-comparison)
+used the same adapter changes in a different workload.
+
 ## Work reduction and limits
 
 An area with no monitoring callbacks, no overrides and `monitorable = false`
