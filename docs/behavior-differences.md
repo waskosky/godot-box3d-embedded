@@ -44,8 +44,10 @@ if not hit.is_empty():
 
 Only the strongest confirmed hit of the last completed physics step is
 available. Reading consumes it. Disabling or leaving the space clears it.
-`normal` points toward this body, `position` is in world space, `collider`
-is the other RID and `approach_speed` is the positive closing speed in m/s.
+`normal` points toward this body. `position` is the world-space midpoint
+of the two incoming contact anchors, before the bodies move during the
+solve. It is not an exact time-of-impact calculation. `collider` is the
+other RID and `approach_speed` is the positive closing speed in m/s.
 `linear_velocity` (center of mass), `angular_velocity` and
 `velocity_at_position` use incoming motion. The same fields prefixed with
 `collider_` describe the other side. Point velocities include rotation at
@@ -62,10 +64,20 @@ example, density 1 balances a fully submerged 1 m³ box of mass 1. Each
 enabled sphere, capsule or convex hull displaces fluid independently;
 overlapping shapes count twice. Call once per body per step: all submerged
 shapes share a drag limit relative to the current, independent of lift.
-The field uses the body's effective gravity,
-including area overrides and gravity scale. Water bounds and membership
-belong to the caller. Use the original engine to replay pre-v9 native
-recordings; this does not affect Godot scenes.
+Water bounds and membership belong to the caller.
+
+The active space queues the water parameters and the body's effective
+gravity (including area overrides and gravity scale) at the call. It evaluates
+submersion, wake and drag at the start of the next step using that step's
+duration, even when leaving slow motion. A zero-duration step drops the
+request. Detaching, transferring or freeing the body invalidates it.
+
+Godot handles this timing automatically. Native callers using variable steps
+should call `b3World_SetFluidTimeStep(world, dt)` once before submitting wind
+or buoyancy jobs, with the upcoming full step in seconds. Otherwise the
+previous duration is used. Use the matching native player for recordings
+with this hint (v9.17); older v9 players skip it. Replay pre-v9 recordings
+with their original engine. This does not affect Godot scenes.
 
 ## Upgrading to preview 9
 

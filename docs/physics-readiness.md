@@ -31,6 +31,73 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Glancing impacts, compound removal and changing timesteps
+
+[Adapter 9622588](https://github.com/waskosky/godot-box3d-embedded/commit/962258899d2f9209e38c5042dae447b2e1bbe9ad)
+pins [Box3D eb4d7ff](https://github.com/waskosky/box3d/commit/eb4d7ffa083813f89eda1284348aa3b1a11e678f)
+on `integration/next`. Rebuild native consumers and relink static hosts.
+
+- [Glancing hits](../test_project/tests/impact_buoyancy_test.gd) now report
+  the incoming contact midpoint. A sphere hitting a wall at y = 0.49 m
+  previously reported y = 0.657 or 0.990 m at 20 or 60 m/s of lateral
+  motion (60 Hz), outside the wall. Both now report 0.490 m.
+- In still water, resuming from quarter speed took an eight-sphere body
+  from +0.302 m/s to rest instead of −0.541 m/s. Native wind and water
+  tests cover a fourfold increase in step duration. Godot supplies the
+  duration automatically; [native callers](behavior-differences.md#opt-in-impacts-and-water)
+  with variable ticks must supply it before submitting fluid jobs.
+- Freeing a static support now drains contacts once for the whole body.
+  [Mesh teardown](../test_project/tests/trimesh_transform_test.gd) wakes
+  the unsupported sleeper and preserves the backface setting on reattachment.
+
+Local Godot 4.8 Release on Intel macOS, timing only `PhysicsServer3D.free_rid`
+of a static body with one touching dynamic sphere per sphere fixture:
+
+| Fixtures / contacts | Before | After |
+| ---: | ---: | ---: |
+| 512 | 897–984 µs | 205–243 µs |
+| 1,024 | 3,213–3,899 µs | 431–534 µs |
+| 2,048 | 14,864–16,371 µs | 801–902 µs |
+| 4,096 | 74,057–82,311 µs | 1,598–1,747 µs |
+
+Ranges span two launch medians per build (five samples after warm-up,
+alternating touching and empty supports, new/old/old/new launch order).
+With 2,048 fixtures and no contacts the ranges overlapped (613–677 vs
+545–679 µs). This isolated the teardown change before the fluid update;
+it does not measure whole frames or Web performance.
+
+The native Release suite and validation-enabled Debug shape, world and
+recording suites passed, as did 806 CCD controls, the focused Godot 4.8
+headless tests and the combined physics smoke on Intel macOS. Local
+AddressSanitizer coverage of the adapter and Box3D passed 5/5 checks
+(backend activation, mesh ownership, impact/buoyancy, area and body
+lifecycles).
+
+[Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121221651/attempts/1)
+passed 71/71 plus 806 CCD controls on Linux (Godot 4.3 and 4.8),
+Windows (4.8) and Linux UBSan (4.8). GitHub could not assign macOS
+arm64 runners. The [universal build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121221651/job/154555023252)
+and [arm64 ASan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121221651/job/154555022595)
+were queued for one retry at handoff and remain unqualified here.
+
+[Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121221637)
+passed Chromium. The [Release package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121221637/artifacts/17146703326)
+matched its checksum and all five listed files matched the manifest.
+
+[Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121222219)
+passed **33/33** checks each in Chromium 159.0.8154.6 and Firefox 159.0,
+including the incoming point in `impact_fluid`. Both Release workloads
+returned to 7 nodes, 4 resources and 1,339 objects after each of six
+cycles. Software rendering and stable object counts do not establish
+device performance or total memory use.
+
+The [static bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50121222219/artifacts/17148426467)
+used the [engine cache](static-embedding.md) with fresh adapter builds
+and host links. All six files matched the build manifest. Both exported
+Wasm files matched their templates and differed from the previous build;
+the exported smoke script matched this revision. Inner ZIP SHA-256:
+`700c22d3c9ef4269e981d0e66c5fa7fb9bec2836d0dd8422877bb581810e1b46`.
+
 ## Dormant collisions and callback delivery
 
 [Adapter 1fa7d8c](https://github.com/waskosky/godot-box3d-embedded/commit/1fa7d8c6edf923310086b9288f48adbe2a2d618d)
