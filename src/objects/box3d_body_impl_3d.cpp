@@ -41,6 +41,10 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	contacts.clear();
 	contact_snapshot_valid = false;
+	// Step numbers are space-local. This also covers direct teardown of a space.
+	if (hit) {
+		hit->speed = 0;
+	}
 	state_sync_pending = false;
 	// Space destruction detaches surviving bodies directly, without server unregistration.
 	pending_callback_link.remove_from_list();
@@ -101,8 +105,8 @@ Dictionary Box3DBodyImpl3D::take_hit() {
 	result["angular_velocity"] = hit->angular;
 	result["collider_linear_velocity"] = hit->collider_linear;
 	result["collider_angular_velocity"] = hit->collider_angular;
-	result["velocity_at_position"] = hit->linear + hit->angular.cross(hit->position - hit->center);
-	result["collider_velocity_at_position"] = hit->collider_linear + hit->collider_angular.cross(hit->position - hit->collider_center);
+	result["velocity_at_position"] = hit->point_velocity;
+	result["collider_velocity_at_position"] = hit->collider_point_velocity;
 	hit->speed = 0;
 	return result;
 }

@@ -22,6 +22,10 @@ func _sphere(body: CollisionObject3D, at: Vector3) -> void:
 
 
 func _run() -> void:
+	await _space_teardown()
+	await _spinning_hit()
+	await _compound_drag()
+
 	var a := RigidBody3D.new()
 	var b := RigidBody3D.new()
 	for body: RigidBody3D in [a, b]:
@@ -76,3 +80,86 @@ func _run() -> void:
 	field.free()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - pre-impact velocities and local buoyancy")
 	quit(int(failures != 0))
+
+
+func _space_teardown() -> void:
+	var ps := PhysicsServer3D
+	var space := ps.space_create()
+	var destination := ps.space_create()
+	ps.space_set_active(space, true)
+	ps.space_set_active(destination, true)
+	var shape := ps.sphere_shape_create()
+	ps.shape_set_data(shape, 0.5)
+	var a := ps.body_create()
+	var b := ps.body_create()
+	for body: RID in [a, b]:
+		ps.body_set_mode(body, ps.BODY_MODE_RIGID if body == a else ps.BODY_MODE_STATIC)
+		ps.body_set_param(body, ps.BODY_PARAM_GRAVITY_SCALE, 0)
+		ps.body_add_shape(body, shape)
+		ps.body_set_space(body, space)
+		ps.call("box3d_body_set_hit_events_enabled", body, true)
+	ps.body_set_state(a, ps.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3.LEFT * 1.001))
+	ps.body_set_state(a, ps.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT * 12)
+	var control: Dictionary = {}
+	for tick in 4:
+		await physics_frame
+		control = ps.call("box3d_body_take_hit", b)
+		if not control.is_empty():
+			break
+	_check(not control.is_empty(), "impact before space teardown")
+	ps.free_rid(space)
+	ps.body_set_space(a, destination)
+	_check(ps.call("box3d_body_take_hit", a).is_empty(), "an unread hit cannot follow a body into a new space")
+	for rid: RID in [a, b, shape, destination]:
+		ps.free_rid(rid)
+
+
+func _spinning_hit() -> void:
+	var wall := StaticBody3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(1, 10, 10)
+	var fixture := CollisionShape3D.new()
+	fixture.shape = slab
+	wall.add_child(fixture)
+	root.add_child(wall)
+	var ball := RigidBody3D.new()
+	ball.gravity_scale = 0
+	ball.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	ball.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	ball.linear_velocity = Vector3(8, 20, 0)
+	ball.angular_velocity = Vector3.BACK * 50
+	_sphere(ball, Vector3.LEFT * 1.001)
+	PhysicsServer3D.call("box3d_body_set_hit_events_enabled", ball.get_rid(), true)
+	var hit: Dictionary = {}
+	for tick in 5:
+		await physics_frame
+		hit = PhysicsServer3D.call("box3d_body_take_hit", ball.get_rid())
+		if not hit.is_empty():
+			break
+	_check(not hit.is_empty(), "rotating glancing impact")
+	if not hit.is_empty():
+		var relative: Vector3 = hit.velocity_at_position - hit.collider_velocity_at_position
+		_check(absf(hit.approach_speed - 8) < 0.01 and absf(relative.dot(hit.normal) + 8) < 0.01, "incoming anchor velocities preserve closing speed")
+	ball.free()
+	wall.free()
+
+
+func _compound_drag() -> void:
+	var body := RigidBody3D.new()
+	body.mass = 50
+	body.gravity_scale = 0
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	for i in 8:
+		var fixture := CollisionShape3D.new()
+		fixture.shape = SphereShape3D.new()
+		fixture.position = Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+		body.add_child(fixture)
+	root.add_child(body)
+	body.linear_velocity = Vector3.RIGHT
+	for tick in 4:
+		var speed := body.linear_velocity.x
+		PhysicsServer3D.call("box3d_body_apply_buoyancy", body.get_rid(), Vector3.UP, Vector3.UP * 10, 1000.0, Vector3.ZERO, 2.0, 0.0, false)
+		await physics_frame
+		_check(body.linear_velocity.x >= -0.0001 and body.linear_velocity.x <= speed + 0.0001, "compound drag cannot reverse or accelerate a symmetric body")
+	_check(body.linear_velocity.x < 0.5, "compound drag slows a moving body")
+	body.free()

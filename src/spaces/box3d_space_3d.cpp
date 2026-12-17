@@ -281,10 +281,6 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 		return;
 	}
 	contact_reporters.erase(p_body);
-	// Detach, transfer and free all pass here with the old contacts intact.
-	if (p_body->hit) {
-		p_body->hit->speed = 0;
-	}
 	// Refresh surviving neighbors, but never requeue the departing owner.
 	if (p_body->has_body_id()) {
 		invalidate_body_contact_reports(p_body);
@@ -608,8 +604,8 @@ void Box3DSpace3D::_pull_hit_events() {
 			hit->speed = event.approachSpeed;
 			hit->collider = other->get_rid();
 			hit->position = b3_to_godot(event.point);
-			hit->center = b3_to_godot(b3Body_GetWorldCenter(self->get_body_id()));
-			hit->collider_center = b3_to_godot(b3Body_GetWorldCenter(other->get_body_id()));
+			hit->point_velocity = b3_to_godot(is_a ? event.pointVelocityA : event.pointVelocityB);
+			hit->collider_point_velocity = b3_to_godot(is_a ? event.pointVelocityB : event.pointVelocityA);
 			hit->normal = is_a ? -b3_to_godot(event.normal) : b3_to_godot(event.normal);
 			hit->linear = b3_to_godot(is_a ? event.linearVelocityA : event.linearVelocityB);
 			hit->angular = b3_to_godot(is_a ? event.angularVelocityA : event.angularVelocityB);
@@ -976,7 +972,9 @@ void Box3DSpace3D::_queue_area_event(
 // Mirrors GodotBody3D::call_queries: force integration then state sync, back to back, so a
 // node that applies forces from its state-sync callback has them picked up by the next step.
 void Box3DSpace3D::_call_body_queries() {
-	if (bodies_with_callbacks.is_empty()) {
+	// The first flush can precede both the first step and the scene tree's
+	// pending transform updates. Do not sync an unstepped pose back to a node.
+	if (last_step <= 0.0f || bodies_with_callbacks.is_empty()) {
 		return;
 	}
 	// Snapshot current native membership, not just last step's move events: an API

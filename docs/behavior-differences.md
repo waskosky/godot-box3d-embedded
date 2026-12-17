@@ -48,7 +48,10 @@ available. Reading consumes it. Disabling or leaving the space clears it.
 is the other RID and `approach_speed` is the positive closing speed in m/s.
 `linear_velocity` (center of mass), `angular_velocity` and
 `velocity_at_position` use incoming motion. The same fields prefixed with
-`collider_` describe the other side. These are impact snapshots, not live
+`collider_` describe the other side. Point velocities include rotation at
+the solver's incoming contact anchors. Use `approach_speed` for impact
+severity; don't reconstruct it from the reported world point and the bodies'
+already-stepped transforms. These are impact snapshots, not live
 contact monitors. Queries and nonphysical sweeps do not emit them.
 
 For water, call `box3d_body_apply_buoyancy(body_rid, normal, point, density,
@@ -57,7 +60,9 @@ nonzero step. Use a unit world normal pointing out of the water, a point on
 its plane, world current in m/s, and nonnegative density and drag. For
 example, density 1 balances a fully submerged 1 m³ box of mass 1. Each
 enabled sphere, capsule or convex hull displaces fluid independently;
-overlapping shapes count twice. The field uses the body's effective gravity,
+overlapping shapes count twice. Call once per body per step: all submerged
+shapes share a drag limit relative to the current, independent of lift.
+The field uses the body's effective gravity,
 including area overrides and gravity scale. Water bounds and membership
 belong to the caller. Use the original engine to replay pre-v9 native
 recordings; this does not affect Godot scenes.

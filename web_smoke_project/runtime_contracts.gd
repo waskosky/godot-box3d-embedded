@@ -307,8 +307,9 @@ func _state_contract_body() -> RigidBody3D:
 
 func _impact_fluid_contract() -> void:
 	var car := _state_contract_body()
+	(car.get_child(0) as CollisionShape3D).shape = SphereShape3D.new()
 	var wall := StaticBody3D.new()
-	wall.add_child(_box(Vector3.ONE))
+	wall.add_child(_box(Vector3(1, 10, 1)))
 	wall.position = Vector3(2, 80, 0)
 	car.position = Vector3(0, 80, 0)
 	car.collision_layer = 1 << 27
@@ -318,7 +319,8 @@ func _impact_fluid_contract() -> void:
 	add_child(wall)
 	add_child(car)
 	PhysicsServer3D.call("box3d_body_set_hit_events_enabled", car.get_rid(), true)
-	car.linear_velocity = Vector3.RIGHT * 12
+	car.linear_velocity = Vector3(12, 8, 0)
+	car.angular_velocity = Vector3.BACK * 20
 	var hit: Dictionary = {}
 	for tick in 15:
 		await get_tree().physics_frame
@@ -326,6 +328,9 @@ func _impact_fluid_contract() -> void:
 		if not hit.is_empty():
 			break
 	var ok: bool = not hit.is_empty() and hit.normal.x < -0.99 and absf(hit.linear_velocity.x - 12) < 0.01
+	if ok:
+		var relative: Vector3 = hit.velocity_at_position - hit.collider_velocity_at_position
+		ok = absf(hit.approach_speed - 12) < 0.01 and absf(relative.dot(hit.normal) + hit.approach_speed) < 0.01
 	ok = ok and PhysicsServer3D.call("box3d_body_take_hit", wall.get_rid()).is_empty()
 	car.free()
 	wall.free()
@@ -338,6 +343,19 @@ func _impact_fluid_contract() -> void:
 		await get_tree().physics_frame
 	impact_fluid_ok = ok and box.linear_velocity.y > 0.5
 	box.free()
+	var raft := _state_contract_body()
+	raft.position = Vector3(0, 85, 0)
+	for i in 8:
+		var fixture := raft.get_child(0) as CollisionShape3D if i == 0 else _box(Vector3.ONE)
+		fixture.position = Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+		if i != 0:
+			raft.add_child(fixture)
+	add_child(raft)
+	raft.linear_velocity = Vector3.RIGHT
+	PhysicsServer3D.call("box3d_body_apply_buoyancy", raft.get_rid(), Vector3.UP, Vector3.UP * 90, 1000.0, Vector3.ZERO, 2.0, 0.0, true)
+	await get_tree().physics_frame
+	impact_fluid_ok = impact_fluid_ok and raft.linear_velocity.x >= -0.001 and raft.linear_velocity.x < 0.9
+	raft.free()
 
 
 func _body_space_state_contract() -> void:

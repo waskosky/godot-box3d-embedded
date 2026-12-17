@@ -316,7 +316,7 @@ private:
 		uint64_t step = 0;
 		float speed = 0;
 		RID collider;
-		Vector3 position, normal, center, collider_center;
+		Vector3 position, normal, point_velocity, collider_point_velocity;
 		Vector3 linear, angular, collider_linear, collider_angular;
 	};
 	std::unique_ptr<Hit> hit;

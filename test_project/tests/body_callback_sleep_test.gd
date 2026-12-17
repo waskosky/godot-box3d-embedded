@@ -4,9 +4,23 @@ var failures := 0
 var calls: Array[String] = []
 var shape: RID
 
+class StartupBody extends RigidBody3D:
+	var first_step := -1.0
+
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		if first_step < 0:
+			first_step = state.step
+
 
 func _initialize() -> void:
-	call_deferred("_run")
+	var spawned := StartupBody.new()
+	spawned.gravity_scale = 0
+	root.add_child(spawned)
+	spawned.position = Vector3(-4, 1.15, 24)
+	for frame in 3: await physics_frame
+	_check(spawned.first_step > 0 and is_equal_approx(spawned.position.z, 24.0), "no sync before the first step can overwrite a pending spawn transform")
+	spawned.free()
+	_run()
 
 
 func _check(ok: bool, message: String) -> void:
