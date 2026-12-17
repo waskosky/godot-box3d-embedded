@@ -2,8 +2,8 @@
 
 #include "box3d_joint_impl_3d.hpp"
 
-// Backs a per-pair collision exception. Box3D's filter joint exists purely to stop two
-// bodies colliding, so this is never exposed as a Godot joint RID.
+// A pair exclusion uses joint lifetime bookkeeping but does not link the
+// endpoints' simulation islands. Never exposed as a Godot joint RID.
 class Box3DFilterJointImpl3D final : public Box3DJointImpl3D {
 public:
 	Box3DFilterJointImpl3D(Box3DBodyImpl3D* p_body_a, Box3DBodyImpl3D* p_body_b);

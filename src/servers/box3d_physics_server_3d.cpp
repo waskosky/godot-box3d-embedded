@@ -57,6 +57,12 @@ void Box3DPhysicsServer3D::_clear_collision_exceptions(Box3DBodyImpl3D* p_body) 
 			exceptions.push_back(filter);
 		}
 	}
+	// Let the dying native body discard its pair filters. Removing a live
+	// exclusion first could wake an overlapping sleeper to restore a contact
+	// with a body that is about to disappear.
+	if (!exceptions.is_empty() && p_body->has_body_id()) {
+		_body_set_space(p_body->get_rid(), RID());
+	}
 	for (Box3DFilterJointImpl3D* joint : exceptions) {
 		joint->get_body_a()->get_collision_exceptions().erase(joint->get_body_b()->get_rid());
 		memdelete(joint);
@@ -827,7 +833,7 @@ void Box3DPhysicsServer3D::_body_add_collision_exception(const RID& p_body, cons
 	joint->rebuild();
 
 	// Godot records the exception on the requesting body only, matching GodotBody3D, even
-	// though the filter joint it backs stops collision in both directions.
+	// though the native pair exclusion stops collision in both directions.
 	body->get_collision_exceptions().insert(p_excepted_body, joint);
 }
 

@@ -10,6 +10,12 @@ How `CharacterBody3D` recovers from overlaps is covered separately in [Character
 
 ## After preview 9 (`integration/next`)
 
+- A collision exception filters the pair without joining their sleep groups.
+  A moving owner no longer keeps distant objects awake just because they
+  ignore it. Real joints and contacts still connect the bodies. Removing a
+  support via an exception can wake its rider, and removing the last blocker
+  lets stationary shapes collide again. Repeating a joint's current collision
+  setting no longer wakes the endpoints.
 - Requesting sleep on a rigid body stops **that body**. If a joint or contact
   connects it to another moving body, the solver can move it again. The group
   sleeps immediately only if every rigid member requests sleep before the next

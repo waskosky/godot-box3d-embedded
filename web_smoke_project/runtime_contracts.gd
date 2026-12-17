@@ -421,8 +421,18 @@ func _constant_load_wake_contract() -> void:
 	ok = ok and first.linear_velocity.is_zero_approx() and not peer.sleeping and peer.linear_velocity.x > 2.9
 	peer.sleeping = true
 	a.apply_central_impulse(Vector3.ZERO)
-	constant_load_wake_ok = ok and first.sleeping and peer.sleeping
+	var disabled := PhysicsServer3D.joint_is_disabled_collisions_between_bodies(joint)
+	PhysicsServer3D.joint_disable_collisions_between_bodies(joint, disabled)
+	ok = ok and first.sleeping and peer.sleeping
 	PhysicsServer3D.free_rid(joint)
+	# Unlike the pin, an exception must not keep two sleepers connected.
+	a.add_collision_exception_with(b)
+	first.sleeping = true
+	peer.sleeping = true
+	a.apply_central_impulse(Vector3.RIGHT)
+	ok = ok and not first.sleeping and peer.sleeping
+	a.remove_collision_exception_with(b)
+	constant_load_wake_ok = ok and peer.sleeping
 	a.free()
 	b.free()
 

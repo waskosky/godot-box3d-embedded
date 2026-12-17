@@ -56,6 +56,9 @@ void Box3DJointImpl3D::_wake_bodies() {
 }
 
 void Box3DJointImpl3D::set_collision_disabled(bool p_disabled) {
+	if (collision_disabled == p_disabled) {
+		return;
+	}
 	collision_disabled = p_disabled;
 	if (has_joint_id()) {
 		joint_space->invalidate_joint_contact_reports(body_a, body_b);
@@ -114,9 +117,8 @@ void Box3DJointImpl3D::rebuild() {
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !collision_disabled);
 		joint_space->invalidate_joint_contact_reports(body_a, body_b);
-		// Native joint creation removes contacts between these two endpoints
-		// without waking them. A sleeping rider may have lost its support.
-		if (old_pairs > 0 && b3Body_GetContactCapacity(endpoint_a) < old_pairs) {
+		// Exclusions already wake on actual support loss, not broad-phase candidates.
+		if (old_pairs > 0 && b3Joint_GetType(joint_id) != b3_collisionExclusion && b3Body_GetContactCapacity(endpoint_a) < old_pairs) {
 			b3Joint_WakeBodies(joint_id);
 		}
 	}
@@ -129,7 +131,7 @@ void Box3DJointImpl3D::_destroy_joint_id() {
 	}
 	if (has_joint_id()) {
 		joint_space->invalidate_joint_contact_reports(body_a, body_b);
-		b3DestroyJoint(joint_id, true);
+		b3DestroyJoint(joint_id, b3Joint_GetType(joint_id) != b3_collisionExclusion);
 	}
 	joint_id = b3_nullJointId;
 	joint_space = nullptr;

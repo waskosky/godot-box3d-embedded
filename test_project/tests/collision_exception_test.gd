@@ -12,6 +12,9 @@ func _run() -> void:
 	await _test_exception_allows_overlap()
 	await _test_removal_restores_collision()
 	await _test_free_with_live_exception()
+	await _test_independent_sleep()
+	_test_repeated_joint_policy()
+	await _test_ccd_exception()
 	await _test_motion_exceptions()
 	await _test_joint_collision_policy()
 	_test_detached_exception_cleanup()
@@ -173,6 +176,66 @@ func _test_motion_exceptions() -> void:
 	_check(character.get_collision_exceptions().is_empty(), "target deletion clears the remaining incoming list")
 	character.free()
 	await physics_frame
+
+
+func _test_independent_sleep() -> void:
+	var a := _make_body(Vector3.ZERO)
+	var b := _make_body(Vector3.RIGHT * 20)
+	b.can_sleep = true
+	b.add_collision_exception_with(a)
+	# A cannot sleep, but a filter must not make B part of its island.
+	for tick in 90: await physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(b.get_rid())
+	_check(state.sleeping, "stationary peer sleeps independently of an always-awake owner")
+	a.apply_central_impulse(Vector3.UP)
+	_check(state.sleeping, "impulses do not reach an excluded peer")
+	a.add_collision_exception_with(b)
+	b.remove_collision_exception_with(a)
+	_check(state.sleeping, "removing one reciprocal exclusion preserves sleep")
+	a.remove_collision_exception_with(b)
+	_check(state.sleeping, "removing the last distant exclusion preserves sleep")
+	a.add_collision_exception_with(b)
+	a.free()
+	_check(state.sleeping and b.get_collision_exceptions().is_empty(), "deleting a distant owner leaves its peer asleep")
+	b.free()
+
+
+func _test_repeated_joint_policy() -> void:
+	var a := _make_body(Vector3.ZERO)
+	var b := _make_body(Vector3.RIGHT * 2)
+	var joint := PhysicsServer3D.joint_create()
+	PhysicsServer3D.joint_make_pin(joint, a.get_rid(), Vector3.RIGHT, b.get_rid(), Vector3.LEFT)
+	var first := PhysicsServer3D.body_get_direct_state(a.get_rid())
+	var second := PhysicsServer3D.body_get_direct_state(b.get_rid())
+	for disabled in [true, false]:
+		PhysicsServer3D.joint_disable_collisions_between_bodies(joint, disabled)
+		_check(not first.sleeping and not second.sleeping, "changed joint policy wakes both bodies")
+		first.sleeping = true
+		second.sleeping = true
+		PhysicsServer3D.joint_disable_collisions_between_bodies(joint, disabled)
+		_check(first.sleeping and second.sleeping, "unchanged joint policy preserves sleep: %s" % disabled)
+	PhysicsServer3D.free_rid(joint)
+	a.free()
+	b.free()
+
+
+func _test_ccd_exception() -> void:
+	var wall := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.025, 8, 8)
+	collision.shape = box
+	wall.add_child(collision)
+	root.add_child(wall)
+	for excluded in [true, false]:
+		var bullet := _make_body(Vector3.LEFT * 2)
+		bullet.continuous_cd = true
+		if excluded: wall.add_collision_exception_with(bullet)
+		bullet.linear_velocity = Vector3.RIGHT * 600
+		for tick in 3: await physics_frame
+		_check(bullet.position.x > 1 if excluded else bullet.position.x < 0, "CCD respects pair exclusion: %s" % excluded)
+		bullet.free()
+	wall.free()
 
 
 func _test_detached_exception_cleanup() -> void:
