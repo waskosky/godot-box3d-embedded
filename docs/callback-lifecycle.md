@@ -17,6 +17,15 @@ space. It requires integration, then cleanup, with no old-space sync. The same
 case runs inside the existing browser smoke window, where
 `Callback userdata cleanup: PASS` is now required.
 
+## Transfers between active spaces
+
+On `integration/next`, all active spaces snapshot body callback membership
+before the first callback runs. A body moving during dispatch cannot integrate
+again in a later space that tick. The old space still checks ownership before
+sync. Freeing the dispatching space defers destruction until the current call
+returns and skips the remaining callbacks. This does not defer ordinary body
+removal or require per-body frame counters.
+
 ## Qualified development builds
 
 The immutable Web build source is

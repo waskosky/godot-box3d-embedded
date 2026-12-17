@@ -23,6 +23,10 @@ This does not extend to mesh rebuilds or removing and re-adding a slot.
   no longer gives a false enter and exit. Established subscriptions still
   receive live transitions. Callback generations discard queued work from
   replaced subscriptions or an area's previous space attachment.
+- On `integration/next`, layer and mask eligibility is sampled at the sensor
+  step, not a second time during callback delivery. A change in between
+  cannot drop the only enter for a retained pair. An exclusion that persists
+  through the next step produces the matching exit.
 - Every native shape pair carries its actual Godot indices. Partial shape exits
   no longer disappear. Godot retains one object-level enter/exit through its own
   pair counts. Removing an unused slot rebinds surviving indices without a false

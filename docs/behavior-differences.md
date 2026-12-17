@@ -181,9 +181,11 @@ wakes the owner so it can displace a sleeping neighbor. A collision exception
 that removes a supporting contact lets the rider fall, even with contact
 reporting disabled. Moving a static body now wakes its old touching neighbors,
 so a sleeping crate falls when the floor is moved away. Rewriting the same
-pose does not wake it. This does not sweep a teleport or guarantee a wake
-at the destination. Use a moving platform for continuous motion. Filter-only
-edits do not get this additional wake.
+pose does not wake it. On `integration/next`, a newly eligible solid pair
+can also wake at the destination after a mask/layer edit, fixture change
+or teleport. This includes existing non-touching pairs. The engine tests
+the geometry, not just the proxy bounds. This is **not** a sweep along the
+teleport path. Use a moving platform for continuous motion.
 
 [Direct support turns](physics-readiness.md#capsule-rays-small-turns-and-compound-supports)
 use the same pose comparison for movement and waking. Repeated authored

@@ -46,6 +46,13 @@ The build reuses engine compilation outputs on subsequent runs. `GODOT_BOX3D_STA
 
 The manually triggered [Static Web build and physics workflow](https://github.com/waskosky/godot-box3d-embedded/actions/workflows/web-static.yml) builds both hosts, runs the same physics smoke in Chromium and Firefox, and exercises Release workload cleanup. It retains the bundle, JSON results and screenshots. It does not run on every pull request.
 
+For a Box3D pin change with **unchanged Godot, build tools, host module and
+patch**, you may seed the incremental compile with `engine_cache_seed`: the
+64-hex suffix from the matching `box3d-static-engine-v1-Linux-` cache key.
+Leave it blank if unsure. The workflow still builds the new archives and
+runs both host builds, exports and browser checks. This option is ignored
+when replaying an artifact.
+
 For browser/harness-only changes, set `reuse_run_id` to a previous run containing
 the `godot-box3d-embedded-static-web` artifact. This verifies the archive checksum,
 build receipt, all six binaries and unchanged runtime/build inputs, then skips

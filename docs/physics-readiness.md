@@ -31,6 +31,63 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Dormant collisions and callback delivery
+
+[Adapter 1fa7d8c](https://github.com/waskosky/godot-box3d-embedded/commit/1fa7d8c6edf923310086b9288f48adbe2a2d618d)
+pins [Box3D 38f0165](https://github.com/waskosky/box3d/commit/38f0165e9f9486cbfea49f77212908f474b63b9d)
+on `integration/next`. Native and static consumers need a matching rebuild.
+
+- A sleeping crate cleared a 0.20 m overlap within 60 ticks when a wall
+  was enabled, added, moved, resized, offset locally or admitted by a filter.
+  A nearby wall and an unrelated filter edit left it asleep. Native coverage
+  includes two sleeping bodies and a pre-existing non-touching pair.
+- [Active spaces](../test_project/tests/body_callback_membership_test.gd)
+  now collect callback membership together. A four-world probe counted one
+  integration per body after cycling a space or transferring a body in a callback:
+  `[1,1,1,1]`, previously `[2,1,1,0]` or `[2,1,1,1]`.
+  [Freeing the dispatching space](../test_project/tests/body_callback_space_teardown_test.gd)
+  stops further calls and waits for the current call to return.
+- [Area notifications](../test_project/tests/area_detection_contract_test.gd)
+  delivered one enter and one exit despite an observer mask or visitor layer
+  changing between step and flush and being restored before the next step.
+- Toggling hit events for a body now walks its contacts once to invalidate
+  cached manifolds. With 2,048 static sphere fixtures and 2,048 contacts, it cost
+  30–34 µs instead of 31 ms. At 1,024 of each it cost 14–15 µs instead of
+  5.0–5.6 ms. These are local Intel macOS native Release medians of nine
+  enable/disable pairs divided by two, alternating builds, not per-frame or
+  browser speedups. Two existing recycled contacts both produced a hit on
+  the next solve after enabling reporting.
+
+Local checks passed: native Release suite, validated Debug shape and world
+suites, 806 CCD controls, focused headless tests and the combined physics
+smoke on Intel macOS (Godot 4.8).
+The local AddressSanitizer build of Box3D and the adapter passed 6/6
+focused checks including backend activation, callback membership, teardown,
+userdata and area lifetimes. [Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114609965)
+passed 71/71 on Linux (4.3 and 4.8), Windows (4.8) and Linux UBSan.
+GitHub reported no arm64 runner capacity for either macOS job on the
+first attempt. The [universal build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114609965/job/154531342405)
+and [arm64 ASan](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114609965/job/154531341517)
+were queued for one retry at handoff; the Intel checks do not qualify them.
+
+[Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114609884)
+passed Chromium. The [Release package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114609884/artifacts/17144678281)
+and its five listed files matched their checksums.
+
+[Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114627598)
+passed **33/33** checks each in Chromium 159.0.8154.6 and Firefox 159.0,
+including `transform_wake`, `callback_sleep` and `area_detection`. Both Release
+workloads returned to 7 nodes, 4 resources and 1,339 objects after each of
+six cycles. These are software-rendered runs and object counts, not hardware
+performance, total memory or device qualification.
+
+The [static bundle](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50114627598/artifacts/17145058616)
+used an [incremental engine build](static-embedding.md) with fresh adapter
+archives and host links. All six files matched the build manifest. Both
+exported Wasm files matched their templates and differed from the previous
+build. Inner ZIP SHA-256:
+`0bbe3a859bcc91a27d50e62e04b32dba8d3e0e19ff1045212cad2528c2f3baf0`.
+
 ## Spawn synchronization, impact anchors and compound drag
 
 [Adapter b39dba2](https://github.com/waskosky/godot-box3d-embedded/commit/b39dba2637d6682ba1ce61086ac4717315ea66f3)
@@ -59,9 +116,10 @@ on Intel macOS (Godot 4.8 Release). [Ordinary Web](https://github.com/waskosky/g
 passed Chromium; the [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100968291/artifacts/17140130040)
 and its five listed files matched their checksums.
 [Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100968363)
-passed 71/71 on Linux (4.3 and 4.8), Windows (4.8), Linux ASan and Linux
-UBSan. Neither hosted macOS arm64 attempt acquired a runner, so that
-platform remains unqualified and the overall workflow did not pass.
+passed 71/71 on Linux (4.3 and 4.8), Windows (4.8), Linux UBSan and
+macOS arm64 ASan. Neither attempt at the universal macOS build acquired
+an arm64 runner, so that build remains unqualified and the overall
+workflow did not pass.
 
 [Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50100967470)
 each passed **33/33** checks, including the spinning hit and compound drag
