@@ -31,6 +31,55 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Sleep requests and zero loads
+
+[Adapter 09576cc](https://github.com/waskosky/godot-box3d-embedded/commit/09576ccb162a26ba604cde0248b47ba9d344771e)
+pins [Box3D c0cce43](https://github.com/waskosky/box3d/commit/c0cce43b7d3ca07f8c4cc82ff57091a160f7e22f)
+on `integration/next`. See [gameplay changes](behavior-differences.md#after-preview-9-integrationnext)
+and the [sleep and load regression](../test_project/tests/constant_load_wake_test.gd).
+
+On Godot 4.8 stable, Intel macOS Release at 60 fixed ticks/s, requesting sleep
+for the lower of two touching, falling boxes used to freeze both. The upper box
+now falls 5.57 m in the next 60 ticks. In a separate pin-joint case a 3 m/s
+kinematic driver advances 1.50 m over the next 30 ticks instead of stopping.
+Both results matched with one and four requested workers. The native suite,
+focused headless checks, CCD controls and combined smoke scene passed locally.
+
+Against [e2f864b](https://github.com/waskosky/godot-box3d-embedded/commit/e2f864b99f2df21b712f978794ca6f75d5bc9a58),
+one zero central impulse or force per sleeping body left **0 of 1,024 active**
+rather than all 1,024. Median whole-tick times across two reversed-order runs:
+
+| One command per body | Before | After |
+| --- | ---: | ---: |
+| No command | 15–22 µs | 15–22 µs |
+| Zero central impulse | 1,658–1,969 µs | 15–21 µs |
+| Zero central force | 1,598–1,955 µs | 15–27 µs |
+
+Shared i7-6820HQ, one requested worker, separate gravity-free boxes, 64 ticks
+to settle, then 20 timed headless ticks after each batch, excluding the command
+loop. This measures avoided wake-ups, not faster active simulation or Web FPS.
+
+[Hosted tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947273973) passed
+70/70 on Linux and Windows (4.8), minimum-version Linux (4.3), Linux UBSan
+and macOS ASan. The overall run is red because the separate universal
+macOS job received no runner on its [first attempt](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947273973/job/153950016029)
+or [retry](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947273973/job/153962391329).
+That package remains unverified.
+
+The [ordinary Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947273971)
+passed Chromium with Box3D active. The [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947273971/artifacts/17068246286)
+and its five listed files matched their SHA-256 checksums.
+
+The [fresh static build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947276495)
+passed **32/32** checks in both Debug and Release in Chromium 159.0.8154.6
+and Firefox 159.0, including the pin, sleep and stationary support cases.
+Both Release workloads completed six cycles with 7 nodes, 4 resources and
+1,339 objects after every cleanup. The [archive, receipt and browser reports](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49947276495/artifacts/17070718431)
+match the source and native pin above. Verified all six members and both exported
+Wasm hashes; inner bundle SHA-256:
+`153a899f644743a7ab9a67b88e30b918421b7c0852956aae5a3c9e52c8ea2b13`.
+Software rendering does not establish device timing or memory budgets.
+
 ## Behavioral coverage
 
 The native suite exercises actual Godot bodies and queries, including:
