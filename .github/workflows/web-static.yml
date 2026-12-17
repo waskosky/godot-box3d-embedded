@@ -7,6 +7,10 @@ on:
         description: "Reuse this repository's static artifact from a run ID (blank builds new templates)"
         type: string
         default: ""
+      engine_cache_seed:
+        description: "Optional 64-hex engine cache suffix with identical Godot, tools and host patch. Rebuilds both hosts."
+        type: string
+        default: ""
       browser:
         description: "Browsers to check"
         type: choice
@@ -43,6 +47,12 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Check optional engine compilation seed
+        if: inputs.reuse_run_id == '' && inputs.engine_cache_seed != ''
+        env:
+          SEED: ${{ inputs.engine_cache_seed }}
+        run: '[[ "$SEED" =~ ^[a-f0-9]{64}$ ]]'
+
       - name: Restore engine compilation cache
         if: inputs.reuse_run_id == ''
         id: engine-cache
@@ -50,6 +60,7 @@ jobs:
         with:
           path: .deps/godot-static-4.8-stable
           key: box3d-static-engine-v1-${{ runner.os }}-${{ hashFiles('dependencies.lock', 'scripts/build_web_static_templates.sh', 'patches/godot/web-worker-readback.patch', 'examples/godot_static/box3d_static/*') }}
+          restore-keys: ${{ inputs.engine_cache_seed != '' && format('box3d-static-engine-v1-{0}-{1}', runner.os, inputs.engine_cache_seed) || '' }}
 
       - name: Set up pinned build tools
         if: inputs.reuse_run_id == ''
