@@ -35,6 +35,7 @@ func _run() -> void:
 	await _equivalent_gravity()
 	await _sleep_and_modes()
 	await _ccd()
+	await _clipped_gravity()
 	print("RESULT: ", "PASS" if failures == 0 else "FAIL", " - area gravity substeps, damping, mass, modes, sleep/wake, locks and CCD")
 	quit(1 if failures else 0)
 
@@ -186,6 +187,51 @@ func _ccd() -> void:
 		fixture.body.free()
 		fixture.surface.free()
 		fixture.area.free()
+
+
+func _clipped_gravity() -> void:
+	var wall := StaticBody3D.new()
+	var panel := _box(Vector3(0.025, 6, 20))
+	panel.position.x = 0.0125
+	wall.add_child(panel)
+	root.add_child(wall)
+	var bodies: Array[RigidBody3D] = []
+	for i in 4:
+		var body := RigidBody3D.new()
+		body.position = Vector3(-0.19, 0, -6 + 4 * i)
+		body.continuous_cd = true
+		body.can_sleep = false
+		body.gravity_scale = 0
+		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		body.physics_material_override = PhysicsMaterial.new()
+		body.physics_material_override.friction = 0
+		var shape := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.1
+		shape.shape = sphere
+		body.add_child(shape)
+		root.add_child(body)
+		bodies.append(body)
+	var area := _area(bodies[3].position)
+	area.get_child(0).shape.size.z = 2
+	for tick in 4: await physics_frame
+	_check(area.overlaps_body(bodies[3]) and not area.overlaps_body(bodies[2]), "separate area and world gravity lanes")
+	bodies[0].constant_force = Vector3.UP * 9.8
+	bodies[1].axis_lock_linear_y = true
+	for body in bodies:
+		body.gravity_scale = 1
+		body.linear_velocity = Vector3.RIGHT * 30
+	await physics_frame
+	var speeds: Array[float] = []
+	for body in bodies:
+		var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+		_check(state.transform.origin.x < -0.09 and state.transform.origin.x > -0.15, "sweep stopped at the wall")
+		speeds.append(state.linear_velocity.y)
+	_check(absf(speeds[0]) < 0.0001 and absf(speeds[1]) < 0.0001, "CCD respects balanced loads and locked axes")
+	_check(speeds[2] < 0 and absf(speeds[2] - speeds[3]) < 0.0001, "CCD clips equal world and area gravity equally")
+	for body in bodies: body.free()
+	area.free()
+	wall.free()
 
 
 func _check(ok: bool, label: String) -> void:
