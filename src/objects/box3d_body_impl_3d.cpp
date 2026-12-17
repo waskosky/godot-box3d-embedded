@@ -78,6 +78,35 @@ void Box3DBodyImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 }
 
+void Box3DBodyImpl3D::set_hit_events_enabled(bool p_enabled) {
+	if (_hit_events_enabled() == p_enabled) {
+		return;
+	}
+	hit = p_enabled ? std::make_unique<Hit>() : nullptr;
+	if (has_body_id()) {
+		b3Body_EnableHitEvents(body_id, p_enabled);
+	}
+}
+
+Dictionary Box3DBodyImpl3D::take_hit() {
+	Dictionary result;
+	if (!hit || hit->speed == 0 || !space || hit->step != space->get_hit_step()) {
+		return result;
+	}
+	result["approach_speed"] = hit->speed;
+	result["position"] = hit->position;
+	result["normal"] = hit->normal;
+	result["collider"] = hit->collider;
+	result["linear_velocity"] = hit->linear;
+	result["angular_velocity"] = hit->angular;
+	result["collider_linear_velocity"] = hit->collider_linear;
+	result["collider_angular_velocity"] = hit->collider_angular;
+	result["velocity_at_position"] = hit->linear + hit->angular.cross(hit->position - hit->center);
+	result["collider_velocity_at_position"] = hit->collider_linear + hit->collider_angular.cross(hit->position - hit->collider_center);
+	hit->speed = 0;
+	return result;
+}
+
 Box3DPhysicsDirectBodyState3D* Box3DBodyImpl3D::get_direct_state_or_null() {
 	if (direct_state == nullptr) {
 		direct_state = memnew(Box3DPhysicsDirectBodyState3D);

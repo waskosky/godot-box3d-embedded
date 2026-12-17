@@ -28,6 +28,11 @@ public:
 
 	~Box3DPhysicsServer3D() override;
 
+	void box3d_body_set_hit_events_enabled(const RID& p_body, bool p_enabled);
+	Dictionary box3d_body_take_hit(const RID& p_body);
+	void box3d_body_apply_buoyancy(const RID& p_body, const Vector3& p_normal, const Vector3& p_point,
+			double p_density, const Vector3& p_current, double p_linear_drag, double p_angular_drag, bool p_wake);
+
 	Box3DShapeImpl3D* get_shape(const RID& p_rid) const { return shape_owner.get_or_null(p_rid); }
 
 	Box3DBodyImpl3D* get_body(const RID& p_rid) const { return body_owner.get_or_null(p_rid); }
@@ -259,7 +264,7 @@ public:
 	int32_t _get_process_info(PhysicsServer3D::ProcessInfo p_process_info) override;
 
 protected:
-	static void _bind_methods() {}
+	static void _bind_methods();
 
 private:
 	Box3DShapedObjectImpl3D* _get_shaped_object(const RID& p_rid) const;

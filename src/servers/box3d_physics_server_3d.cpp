@@ -24,8 +24,48 @@
 #include "../spaces/box3d_space_3d.hpp"
 
 #include <box3d/box3d.h>
+#include <godot_cpp/core/class_db.hpp>
+#include <cmath>
 
 Box3DPhysicsServer3D* Box3DPhysicsServer3D::singleton = nullptr;
+
+void Box3DPhysicsServer3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("box3d_body_set_hit_events_enabled", "body", "enabled"),
+			&Box3DPhysicsServer3D::box3d_body_set_hit_events_enabled);
+	ClassDB::bind_method(D_METHOD("box3d_body_take_hit", "body"), &Box3DPhysicsServer3D::box3d_body_take_hit);
+	ClassDB::bind_method(D_METHOD("box3d_body_apply_buoyancy", "body", "normal", "point", "density", "current",
+			"linear_drag", "angular_drag", "wake"), &Box3DPhysicsServer3D::box3d_body_apply_buoyancy);
+}
+
+void Box3DPhysicsServer3D::box3d_body_set_hit_events_enabled(const RID& p_body, bool p_enabled) {
+	if (auto* body = get_body(p_body)) {
+		body->set_hit_events_enabled(p_enabled);
+	}
+}
+
+Dictionary Box3DPhysicsServer3D::box3d_body_take_hit(const RID& p_body) {
+	auto* body = get_body(p_body);
+	return body ? body->take_hit() : Dictionary();
+}
+
+void Box3DPhysicsServer3D::box3d_body_apply_buoyancy(const RID& p_body, const Vector3& p_normal, const Vector3& p_point,
+		double p_density, const Vector3& p_current, double p_linear_drag, double p_angular_drag, bool p_wake) {
+	auto* body = get_body(p_body);
+	if (!body || !body->has_body_id() || (!p_wake && body->is_sleeping())) {
+		return;
+	}
+	const auto valid = [](double value) { return value >= 0 && std::isfinite((float)value); };
+	ERR_FAIL_COND(!p_normal.is_normalized() || !p_point.is_finite() || !p_current.is_finite() ||
+			!valid(p_density) || !valid(p_linear_drag) || !valid(p_angular_drag));
+	const Vector3 gravity = body->get_direct_state_or_null()->_get_total_gravity();
+	for (int32_t i = 0; i < body->get_shape_count(); ++i) {
+		if (body->has_shape_id(i)) {
+			b3Shape_ApplyBuoyancyWithGravity(body->get_shape_id(i), godot_to_b3(p_normal), godot_to_b3(p_point),
+					(float)p_density, godot_to_b3(p_current), (float)p_linear_drag, (float)p_angular_drag,
+					godot_to_b3(gravity), p_wake);
+		}
+	}
+}
 
 Box3DPhysicsServer3D::Box3DPhysicsServer3D() {
 	singleton = this;

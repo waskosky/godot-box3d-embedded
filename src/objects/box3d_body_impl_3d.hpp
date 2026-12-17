@@ -8,6 +8,7 @@
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/templates/self_list.hpp>
 #include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 
 #include <box3d/types.h>
 
@@ -201,6 +202,9 @@ public:
 
 	void set_max_contacts_reported(int32_t p_count);
 
+	void set_hit_events_enabled(bool p_enabled);
+	Dictionary take_hit();
+
 	// Bodies this one is excepted from colliding with, keyed by RID.
 	HashMap<RID, Box3DFilterJointImpl3D*>& get_collision_exceptions() { return collision_exceptions; }
 
@@ -216,6 +220,7 @@ protected:
 	b3BodyId _create_body_id(b3WorldId p_world_id) override;
 
 	float _get_shape_friction() const override { return (float)friction; }
+	bool _hit_events_enabled() const override { return hit != nullptr; }
 
 	float _get_shape_restitution() const override { return (float)bounce; }
 
@@ -305,6 +310,16 @@ private:
 	Variant force_integration_userdata;
 
 	int32_t max_contacts_reported = 0;
+
+	// Allocated only for subscribers. Never retain native event/shape pointers.
+	struct Hit {
+		uint64_t step = 0;
+		float speed = 0;
+		RID collider;
+		Vector3 position, normal, center, collider_center;
+		Vector3 linear, angular, collider_linear, collider_angular;
+	};
+	std::unique_ptr<Hit> hit;
 
 	LocalVector<Box3DContactPoint3D> contacts;
 	// Reused every step so contact polling does not allocate in the physics loop.

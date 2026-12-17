@@ -27,6 +27,41 @@ How `CharacterBody3D` recovers from overlaps is covered separately in [Character
   itself was intentional. Tiny nonzero additions still work; setting a
   constant force or torque to zero still clears it without waking the body.
 
+### Opt-in impacts and water
+
+These methods are specific to the Box3D server. Check
+`PhysicsServer3D.has_method(&"box3d_body_take_hit")` before use with other
+backends. A script can enable a body once and poll in its physics callback:
+
+```gdscript
+# In _ready() on a RigidBody3D:
+PhysicsServer3D.call("box3d_body_set_hit_events_enabled", get_rid(), true)
+# In _physics_process():
+var hit: Dictionary = PhysicsServer3D.call("box3d_body_take_hit", get_rid())
+if not hit.is_empty():
+    print(hit.approach_speed, hit.velocity_at_position)
+```
+
+Only the strongest confirmed hit of the last completed physics step is
+available. Reading consumes it. Disabling or leaving the space clears it.
+`normal` points toward this body, `position` is in world space, `collider`
+is the other RID and `approach_speed` is the positive closing speed in m/s.
+`linear_velocity` (center of mass), `angular_velocity` and
+`velocity_at_position` use incoming motion. The same fields prefixed with
+`collider_` describe the other side. These are impact snapshots, not live
+contact monitors. Queries and nonphysical sweeps do not emit them.
+
+For water, call `box3d_body_apply_buoyancy(body_rid, normal, point, density,
+current, linear_drag, angular_drag, wake)` each physics tick after the first
+nonzero step. Use a unit world normal pointing out of the water, a point on
+its plane, world current in m/s, and nonnegative density and drag. For
+example, density 1 balances a fully submerged 1 m³ box of mass 1. Each
+enabled sphere, capsule or convex hull displaces fluid independently;
+overlapping shapes count twice. The field uses the body's effective gravity,
+including area overrides and gravity scale. Water bounds and membership
+belong to the caller. Use the original engine to replay pre-v9 native
+recordings; this does not affect Godot scenes.
+
 ## Upgrading to preview 9
 
 - Export with **Godot 4.8**. Replace the desktop addon and both Web profiles

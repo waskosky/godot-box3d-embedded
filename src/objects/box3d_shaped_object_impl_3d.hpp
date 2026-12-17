@@ -89,6 +89,7 @@ protected:
 	// shape (see Box3DAreaImpl3D); regular bodies return false.
 	virtual bool _is_sensor_body() const { return false; }
 	virtual bool _sensor_events_enabled() const { return true; }
+	virtual bool _hit_events_enabled() const { return false; }
 	virtual uint32_t _shape_collision_mask() const { return collision_mask; }
 	void _update_shape_filters();
 

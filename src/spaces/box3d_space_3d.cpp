@@ -282,6 +282,9 @@ void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
 	}
 	contact_reporters.erase(p_body);
 	// Detach, transfer and free all pass here with the old contacts intact.
+	if (p_body->hit) {
+		p_body->hit->speed = 0;
+	}
 	// Refresh surviving neighbors, but never requeue the departing owner.
 	if (p_body->has_body_id()) {
 		invalidate_body_contact_reports(p_body);
@@ -574,10 +577,48 @@ void Box3DSpace3D::step(float p_step) {
 	_update_hinge_motor_limits(p_step);
 	b3World_Step(world_id, p_step, SUB_STEP_COUNT);
 
+	_pull_hit_events();
 	_pull_body_events();
 	_pull_sensor_events();
 
 	_refresh_contacts();
+}
+
+void Box3DSpace3D::_pull_hit_events() {
+	++hit_step;
+	const b3ContactEvents events = b3World_GetContactEvents(world_id);
+	for (int i = 0; i < events.hitCount; ++i) {
+		const b3ContactHitEvent& event = events.hitEvents[i];
+		// Solid hits only. Copy before any Godot callback can remove either fixture.
+		const auto body_for = [](b3ShapeId p_shape) {
+			auto* object = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_shape)));
+			return dynamic_cast<Box3DBodyImpl3D*>(object);
+		};
+		auto* a = body_for(event.shapeIdA);
+		auto* b = body_for(event.shapeIdB);
+		if (!a || !b) {
+			continue;
+		}
+		const auto capture = [&](Box3DBodyImpl3D* self, Box3DBodyImpl3D* other, bool is_a) {
+			auto* hit = self->hit.get();
+			if (!hit || (hit->step == hit_step && hit->speed >= event.approachSpeed)) {
+				return;
+			}
+			hit->step = hit_step;
+			hit->speed = event.approachSpeed;
+			hit->collider = other->get_rid();
+			hit->position = b3_to_godot(event.point);
+			hit->center = b3_to_godot(b3Body_GetWorldCenter(self->get_body_id()));
+			hit->collider_center = b3_to_godot(b3Body_GetWorldCenter(other->get_body_id()));
+			hit->normal = is_a ? -b3_to_godot(event.normal) : b3_to_godot(event.normal);
+			hit->linear = b3_to_godot(is_a ? event.linearVelocityA : event.linearVelocityB);
+			hit->angular = b3_to_godot(is_a ? event.angularVelocityA : event.angularVelocityB);
+			hit->collider_linear = b3_to_godot(is_a ? event.linearVelocityB : event.linearVelocityA);
+			hit->collider_angular = b3_to_godot(is_a ? event.angularVelocityB : event.angularVelocityA);
+		};
+		capture(a, b, true);
+		capture(b, a, false);
+	}
 }
 
 void Box3DSpace3D::_refresh_contacts() {

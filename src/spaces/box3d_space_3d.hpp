@@ -56,6 +56,7 @@ public:
 	Box3DPhysicsDirectSpaceState3D* get_direct_state() const { return direct_state; }
 
 	float get_last_step() const { return last_step; }
+	uint64_t get_hit_step() const { return hit_step; }
 
 	bool is_flushing_queries() const { return flushing_queries; }
 
@@ -191,6 +192,7 @@ private:
 	AreaOverrides _compute_area_overrides(Box3DBodyImpl3D* p_body, const LocalVector<Box3DAreaImpl3D*>* p_areas) const;
 
 	void _pull_body_events();
+	void _pull_hit_events();
 
 	void _pull_sensor_events();
 
@@ -245,6 +247,7 @@ private:
 	LocalVector<PendingAreaEvent> pending_area_events;
 
 	float last_step = 0.0f;
+	uint64_t hit_step = 0;
 	bool active = false;
 	bool flushing_queries = false;
 };

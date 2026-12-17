@@ -43,6 +43,7 @@ var area_composition_ok: bool = false
 var surface_contacts_ok: bool = false
 var body_space_state_ok: bool = false
 var constant_load_wake_ok: bool = false
+var impact_fluid_ok: bool = false
 var callback_sleep_ok: bool = false
 var _sleep_callback_counts: Array[int] = [0, 0]
 var _sleep_callback_finals: Array[int] = [0, 0]
@@ -68,6 +69,7 @@ func _ready() -> void:
 	_surface_contact_contract()
 	_body_space_state_contract()
 	_constant_load_wake_contract()
+	_impact_fluid_contract()
 	_callback_sleep_contract()
 	_run()
 
@@ -301,6 +303,41 @@ func _state_contract_body() -> RigidBody3D:
 	body.collision_mask = 0
 	body.add_child(_box(Vector3.ONE))
 	return body
+
+
+func _impact_fluid_contract() -> void:
+	var car := _state_contract_body()
+	var wall := StaticBody3D.new()
+	wall.add_child(_box(Vector3.ONE))
+	wall.position = Vector3(2, 80, 0)
+	car.position = Vector3(0, 80, 0)
+	car.collision_layer = 1 << 27
+	wall.collision_layer = car.collision_layer
+	car.collision_mask = car.collision_layer
+	wall.collision_mask = car.collision_layer
+	add_child(wall)
+	add_child(car)
+	PhysicsServer3D.call("box3d_body_set_hit_events_enabled", car.get_rid(), true)
+	car.linear_velocity = Vector3.RIGHT * 12
+	var hit: Dictionary = {}
+	for tick in 15:
+		await get_tree().physics_frame
+		hit = PhysicsServer3D.call("box3d_body_take_hit", car.get_rid())
+		if not hit.is_empty():
+			break
+	var ok: bool = not hit.is_empty() and hit.normal.x < -0.99 and absf(hit.linear_velocity.x - 12) < 0.01
+	ok = ok and PhysicsServer3D.call("box3d_body_take_hit", wall.get_rid()).is_empty()
+	car.free()
+	wall.free()
+	var box := _state_contract_body()
+	box.gravity_scale = 1
+	box.position = Vector3(0, 85, 0)
+	add_child(box)
+	for tick in 8:
+		PhysicsServer3D.call("box3d_body_apply_buoyancy", box.get_rid(), Vector3.UP, Vector3.UP * 90, 2.0, Vector3.ZERO, 0.0, 0.0, true)
+		await get_tree().physics_frame
+	impact_fluid_ok = ok and box.linear_velocity.y > 0.5
+	box.free()
 
 
 func _body_space_state_contract() -> void:

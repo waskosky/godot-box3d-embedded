@@ -817,6 +817,10 @@ func _run_checks() -> void:
     _append_status("Body space motion/sleep: %s" % ("PASS" if body_space_state_ok else "FAIL"))
     if not body_space_state_ok:
         failures.append("Body space/node lifecycle lost motion or sleep state")
+    var impact_fluid_ok: bool = _runtime_contracts.impact_fluid_ok
+    _append_status("Pre-impact motion and buoyancy: %s" % ("PASS" if impact_fluid_ok else "FAIL"))
+    if not impact_fluid_ok:
+        failures.append("Pre-impact motion or submerged hull lift failed")
     var constant_load_wake_ok: bool = _runtime_contracts.constant_load_wake_ok
     _append_status("Persistent load wake/sleep: %s" % ("PASS" if constant_load_wake_ok else "FAIL"))
     if not constant_load_wake_ok:

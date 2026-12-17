@@ -32,6 +32,7 @@ b3ShapeId sync_box3d_shape(
 		uint32_t p_mask,
 		bool p_is_sensor,
 		bool p_sensor_events,
+		bool p_hit_events,
 		float p_friction,
 		float p_restitution) {
 	Box3DShapeImpl3D* shape = p_instance.get_shape();
@@ -49,6 +50,7 @@ b3ShapeId sync_box3d_shape(
 	// sensor-overlap list head; it stays null unless this fixture overlaps a sensor.
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
+	def.enableHitEvents = p_hit_events;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
 	def.enableSensorEvents = p_is_sensor ? p_sensor_events : !uses_mesh(type);
 	def.enableCustomFiltering = p_is_sensor;
@@ -637,7 +639,8 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	if (!has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = sync_box3d_shape(body_id, p_instance, collision_layer, _shape_collision_mask(), _is_sensor_body(), _sensor_events_enabled(), _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = sync_box3d_shape(body_id, p_instance, collision_layer, _shape_collision_mask(),
+			_is_sensor_body(), _sensor_events_enabled(), _hit_events_enabled(), _get_shape_friction(), _get_shape_restitution());
 	if (p_instance.has_shape_id()) {
 		if (B3_IS_NULL(shape_id)) {
 			// An empty hull or a query-only replacement really removed the fixture.
