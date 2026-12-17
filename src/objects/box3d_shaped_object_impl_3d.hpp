@@ -115,6 +115,7 @@ protected:
 private:
 	void _sync_shape_instance(Box3DShapeInstance3D& p_instance);
 
+	void _unlink_shape_instance(const Box3DShapeInstance3D& p_instance);
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	LocalVector<Box3DShapeInstance3D> shapes;

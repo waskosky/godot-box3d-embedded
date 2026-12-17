@@ -45,6 +45,17 @@ func _run() -> void:
 		_check(PhysicsServer3D.body_get_state(ball.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING),
 				"changing only the ray setting leaves the ball asleep")
 
+	# Tearing down the whole native body must wake its rider and keep the
+	# offset mesh alive until the fixtures have been released.
+	mesh.backface_collision = true
+	root.remove_child(floor_body)
+	_check(root.world_3d.direct_space_state.intersect_ray(underside).is_empty(), "detaching releases the baked mesh")
+	await physics_frame
+	_check(not ball.sleeping and ball.linear_velocity.y < 0, "the unsupported sleeper falls")
+	root.add_child(floor_body)
+	_check(root.world_3d.direct_space_state.intersect_ray(underside).get("collider") == floor_body,
+			"reattaching restores the offset and backface setting")
+
 	# A tiny rotation is observable away from the pivot, even with no translation.
 	var ray := PhysicsRayQueryParameters3D.create(Vector3(8, 1, 0), Vector3(8, -1, 0))
 	for angle: float in [0.000008, -0.000008, 0.0]:

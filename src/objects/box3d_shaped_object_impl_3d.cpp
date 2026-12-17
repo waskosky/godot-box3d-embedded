@@ -23,6 +23,14 @@ bool uses_mesh(PhysicsServer3D::ShapeType p_type) {
 	return p_type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || p_type == PhysicsServer3D::SHAPE_HEIGHTMAP;
 }
 
+// Box3D borrows this mesh until its fixture (or the whole body) is gone.
+void release_owned_mesh(Box3DShapeInstance3D& p_instance) {
+	if (p_instance.get_owned_mesh() != nullptr) {
+		b3DestroyMesh(p_instance.get_owned_mesh());
+		p_instance.set_owned_mesh(nullptr);
+	}
+}
+
 // Preserve a live convex fixture's ID. Sensors compare IDs across steps; recreating
 // the fixture also drops the current area override before the next integration.
 b3ShapeId sync_box3d_shape(
@@ -225,13 +233,12 @@ b3ShapeId sync_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
+	_destroy_body_id();
 	for (auto& instance : shapes) {
-		_destroy_shape_instance(instance);
 		if (Box3DShapeImpl3D* shape = instance.get_shape()) {
 			shape->remove_owner(this);
 		}
 	}
-	_destroy_body_id();
 }
 
 Transform3D Box3DShapedObjectImpl3D::get_transform() const {
@@ -577,9 +584,6 @@ void Box3DShapedObjectImpl3D::set_space(Box3DSpace3D* p_space) {
 	}
 	if (space != nullptr) {
 		cached_transform = get_transform();
-		for (auto& instance : shapes) {
-			_destroy_shape_instance(instance);
-		}
 		_destroy_body_id();
 	}
 
@@ -625,13 +629,22 @@ void Box3DShapedObjectImpl3D::_apply_shape_mass() {
 }
 
 void Box3DShapedObjectImpl3D::_destroy_body_id() {
-	if (has_body_id()) {
-		shape_slots.reset();
-		for (auto& instance : shapes) {
-			instance.set_shape_id(b3_nullShapeId);
+	if (!has_body_id()) {
+		return;
+	}
+	// Unlink adapter state while every native ID is still valid. Let Box3D
+	// drain the contact list once instead of scanning it for every fixture.
+	for (const auto& instance : shapes) {
+		if (instance.has_shape_id()) {
+			_unlink_shape_instance(instance);
 		}
-		b3DestroyBody(body_id);
-		body_id = b3_nullBodyId;
+	}
+	shape_slots.reset();
+	b3DestroyBody(body_id);
+	body_id = b3_nullBodyId;
+	for (auto& instance : shapes) {
+		instance.set_shape_id(b3_nullShapeId);
+		release_owned_mesh(instance);
 	}
 }
 
@@ -666,23 +679,23 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	}
 }
 
+void Box3DShapedObjectImpl3D::_unlink_shape_instance(const Box3DShapeInstance3D& p_instance) {
+	if (space != nullptr) {
+		space->remove_shape_overlaps(p_instance.get_shape_id());
+		if (p_instance.get_shape()->is_backface_collision_enabled()) {
+			space->unregister_backface_fixture();
+		}
+	}
+}
+
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
-		if (space != nullptr) {
-			space->remove_shape_overlaps(p_instance.get_shape_id());
-			if (p_instance.get_shape()->is_backface_collision_enabled()) {
-				space->unregister_backface_fixture();
-			}
-		}
+		_unlink_shape_instance(p_instance);
 		if (shape_slots) {
 			shape_slots->erase(b3StoreShapeId(p_instance.get_shape_id()));
 		}
 		b3DestroyShape(p_instance.get_shape_id(), false);
 		p_instance.set_shape_id(b3_nullShapeId);
 	}
-	// Box3D keeps a pointer to mesh data, so free the baked copy only after the shape.
-	if (p_instance.get_owned_mesh() != nullptr) {
-		b3DestroyMesh(p_instance.get_owned_mesh());
-		p_instance.set_owned_mesh(nullptr);
-	}
+	release_owned_mesh(p_instance);
 }
