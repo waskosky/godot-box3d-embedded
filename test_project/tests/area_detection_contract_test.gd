@@ -15,6 +15,8 @@ func _run() -> void:
 	await _monitoring_enable(true)
 	await _rearm(false)
 	await _rearm(true)
+	await _late_owner(false)
+	await _late_owner(true)
 	await _shape_notifications(false)
 	await _shape_notifications(true)
 	await _unused_queryable_area()
@@ -177,6 +179,42 @@ func _rearm(other_is_area: bool) -> void:
 	_check(events == ["enter"], "a real return still triggers once (area=%s)" % other_is_area)
 	area.free()
 	visitor.free()
+	await _ticks(2)
+
+
+func _late_owner(other_is_area: bool) -> void:
+	var area := _area()
+	var visitor: CollisionObject3D = _area() if other_is_area else _body()
+	_sphere(visitor, Vector3.RIGHT, 0.3)
+	var attach := PhysicsServer3D.area_attach_object_instance_id if other_is_area else PhysicsServer3D.body_attach_object_instance_id
+	attach.call(visitor.get_rid(), 0)
+	# An override retains body pairs even before the first subscription.
+	# Area pairs survive a same-tick replacement of an existing subscription.
+	if not other_is_area:
+		area.monitoring = false
+		area.gravity_space_override = Area3D.SPACE_OVERRIDE_REPLACE
+	await _ticks()
+	attach.call(visitor.get_rid(), visitor.get_instance_id())
+	area.monitoring = false
+	var events: Array = []
+	var shapes: Array = []
+	var entered := area.area_entered if other_is_area else area.body_entered
+	var exited := area.area_exited if other_is_area else area.body_exited
+	var shape_entered := area.area_shape_entered if other_is_area else area.body_shape_entered
+	entered.connect(func(node): events.append(["in", node]))
+	exited.connect(func(node): events.append(["out", node]))
+	shape_entered.connect(func(_rid, node, slot, _local): shapes.append([node, slot]))
+	area.monitoring = true
+	await _ticks()
+	_check(events == [["in", visitor]] and shapes.size() == 2 and shapes.has([visitor, 0]) and shapes.has([visitor, 1]),
+		"a new subscription uses the current owner of both retained shapes (area=%s)" % other_is_area)
+	attach.call(visitor.get_rid(), 0)
+	visitor.position.x = 100
+	await _ticks()
+	_check(events == [["in", visitor], ["out", visitor]], "exit pairs with the owner reported at enter (area=%s)" % other_is_area)
+	attach.call(visitor.get_rid(), visitor.get_instance_id())
+	visitor.free()
+	area.free()
 	await _ticks(2)
 
 

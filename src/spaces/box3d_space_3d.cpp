@@ -25,6 +25,11 @@ struct AreaPriorityComparator {
 	}
 };
 
+const Box3DShapedObjectImpl3D* get_sensor_visitor(const RID& p_rid, bool p_is_area) {
+	auto* server = Box3DPhysicsServer3D::get_singleton();
+	return p_is_area ? static_cast<Box3DShapedObjectImpl3D*>(server->get_area(p_rid)) : server->get_body(p_rid);
+}
+
 bool filter_sensor_pair(b3ShapeId p_sensor, b3ShapeId p_visitor, void*) {
 	// Native sensor queries pass the sensor first, including area/area pairs.
 	// Body/body filtering keeps its symmetric Godot OR rule. Sensors need the
@@ -370,8 +375,15 @@ void Box3DSpace3D::_replay_area_monitoring(Box3DAreaImpl3D* p_area, MonitorRepla
 			if (link->key->sensor != b3StoreShapeId(shape)) {
 				continue; // This area may also be a visitor to a different sensor.
 			}
-			const SensorPair& pair = sensor_pairs[*link->key];
+			SensorPair& pair = sensor_pairs[*link->key];
 			if (p_initial.includes(pair.other_is_area)) {
+				// A retained RID may have acquired a different owner since contact.
+				// Snapshot it for this subscription's enter AND matching exit.
+				const auto* other = get_sensor_visitor(pair.other, pair.other_is_area);
+				if (other == nullptr || other->get_space() != this) {
+					continue;
+				}
+				pair.other_instance_id = other->get_instance_id();
 				_queue_area_event(*p_area, pair, PhysicsServer3D::AREA_BODY_ADDED);
 			}
 		}
@@ -1028,9 +1040,7 @@ void Box3DSpace3D::flush_queries() {
 		// A previous callback in this batch may have freed the object. Its exit is still
 		// meaningful to an already-tracking Area3D, but a stale enter must not resurrect it.
 		if (event.status == PhysicsServer3D::AREA_BODY_ADDED) {
-			const Box3DShapedObjectImpl3D* other = event.other_is_area
-					? static_cast<Box3DShapedObjectImpl3D*>(Box3DPhysicsServer3D::get_singleton()->get_area(event.other_rid))
-					: Box3DPhysicsServer3D::get_singleton()->get_body(event.other_rid);
+			const auto* other = get_sensor_visitor(event.other_rid, event.other_is_area);
 			if (other == nullptr || other->get_space() != this || !area->can_detect(other)) {
 				continue;
 			}
