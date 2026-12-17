@@ -58,7 +58,8 @@ public:
 	float get_last_step() const { return last_step; }
 	uint64_t get_hit_step() const { return hit_step; }
 
-	bool is_flushing_queries() const { return flushing_queries; }
+	void request_free() { free_pending = true; }
+	bool is_free_pending() const { return free_pending; }
 
 	void register_body(Box3DBodyImpl3D* p_body);
 
@@ -108,7 +109,8 @@ public:
 	// Drains the pending queues, invoking every queued callable directly (this call *is*
 	// the deferred point, so callables run synchronously here rather than via
 	// call_deferred).
-	void flush_queries();
+	void collect_body_queries(LocalVector<RID>& r_bodies);
+	void flush_queries(const LocalVector<RID>& p_bodies);
 
 	struct AreaOverrides {
 		// Local areas plus a point-gravity default. Uniform world gravity is applied
@@ -181,7 +183,7 @@ private:
 	static void _unlink_sensor_shape(b3ShapeId p_shape, SensorLink& p_link);
 	void _set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* p_area, bool p_enabled);
 
-	void _call_body_queries();
+	void _call_body_queries(const LocalVector<RID>& p_bodies);
 	void _refresh_contacts();
 
 	void _apply_area_overrides();
@@ -249,5 +251,5 @@ private:
 	float last_step = 0.0f;
 	uint64_t hit_step = 0;
 	bool active = false;
-	bool flushing_queries = false;
+	bool free_pending = false;
 };

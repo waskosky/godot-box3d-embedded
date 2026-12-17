@@ -969,9 +969,7 @@ void Box3DSpace3D::_queue_area_event(
 	pending_area_events.push_back(event);
 }
 
-// Mirrors GodotBody3D::call_queries: force integration then state sync, back to back, so a
-// node that applies forces from its state-sync callback has them picked up by the next step.
-void Box3DSpace3D::_call_body_queries() {
+void Box3DSpace3D::collect_body_queries(LocalVector<RID>& r_bodies) {
 	// The first flush can precede both the first step and the scene tree's
 	// pending transform updates. Do not sync an unstepped pose back to a node.
 	if (last_step <= 0.0f || bodies_with_callbacks.is_empty()) {
@@ -980,33 +978,38 @@ void Box3DSpace3D::_call_body_queries() {
 	// Snapshot current native membership, not just last step's move events: an API
 	// call can wake a whole joint/contact island between the step and this flush.
 	// Sleep-heavy worlds need only awake bodies and pending final notifications.
-	LocalVector<RID> body_rids;
 	const uint32_t awake_capacity = b3World_GetAwakeBodyCount(world_id);
 	if (bodies_with_callbacks.size() <= awake_capacity) {
 		// If subscriptions are the smaller population, retain the direct snapshot.
 		// This avoids extra native lookups in fully awake or sparsely subscribed worlds.
-		body_rids.reserve(bodies_with_callbacks.size());
+		r_bodies.reserve(bodies_with_callbacks.size());
 		for (const RID& body_rid : bodies_with_callbacks) {
-			body_rids.push_back(body_rid);
+			r_bodies.push_back(body_rid);
 		}
 	} else {
-		body_rids.reserve(awake_capacity);
+		r_bodies.reserve(awake_capacity);
 		for (auto* link = pending_body_callbacks.first(); link != nullptr; link = link->next()) {
-			body_rids.push_back(link->self()->get_rid());
+			r_bodies.push_back(link->self()->get_rid());
 		}
 		awake_body_ids.resize(awake_capacity);
 		const int awake_count = b3World_GetAwakeBodies(world_id, awake_body_ids.ptr(), awake_capacity);
 		for (int i = 0; i < awake_count; ++i) {
 			auto* body = dynamic_cast<Box3DBodyImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(awake_body_ids[i])));
 			if (body != nullptr && !body->pending_callback_link.in_list() && bodies_with_callbacks.has(body->get_rid())) {
-				body_rids.push_back(body->get_rid());
+				r_bodies.push_back(body->get_rid());
 			}
 		}
 	}
+}
 
+// Integration then sync, back to back, so forces are picked up by the next step.
+void Box3DSpace3D::_call_body_queries(const LocalVector<RID>& p_bodies) {
 	// Callbacks may detach or free bodies, so re-resolve each RID instead of holding a
 	// pointer across the call.
-	for (const RID& body_rid : body_rids) {
+	for (const RID& body_rid : p_bodies) {
+		if (free_pending) {
+			return;
+		}
 		Box3DBodyImpl3D* body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
 		if (body == nullptr || body->get_space() != this) {
 			continue;
@@ -1038,6 +1041,9 @@ void Box3DSpace3D::_call_body_queries() {
 				}
 				integration_callback.callv(arguments);
 			}
+			if (free_pending) {
+				return;
+			}
 			body = Box3DPhysicsServer3D::get_singleton()->get_body(body_rid);
 			if (body == nullptr || body->get_space() != this) {
 				continue;
@@ -1056,16 +1062,17 @@ void Box3DSpace3D::_call_body_queries() {
 	}
 }
 
-void Box3DSpace3D::flush_queries() {
-	flushing_queries = true;
-
-	_call_body_queries();
+void Box3DSpace3D::flush_queries(const LocalVector<RID>& p_bodies) {
+	_call_body_queries(p_bodies);
 
 	// Callbacks may detach/free more objects and enqueue follow-up exits. Iterate a copy so
 	// those mutations cannot relocate the vector underneath this loop; they run next flush.
 	const LocalVector<PendingAreaEvent> events(pending_area_events);
 	pending_area_events.clear();
 	for (const PendingAreaEvent& event : events) {
+		if (free_pending) {
+			return;
+		}
 		Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(event.area_rid);
 		if (area == nullptr || area->get_space() != this || area->get_monitor_generation(event.other_is_area) != event.monitor_generation) {
 			continue;
@@ -1076,11 +1083,12 @@ void Box3DSpace3D::flush_queries() {
 		if (!callback.is_valid()) {
 			continue;
 		}
-		// A previous callback in this batch may have freed the object. Its exit is still
-		// meaningful to an already-tracking Area3D, but a stale enter must not resurrect it.
+		// The sensor step decided eligibility. Rechecking live masks here can
+		// drop an enter forever if they are restored before the next step.
+		// A freed or transferred visitor still must not be resurrected.
 		if (event.status == PhysicsServer3D::AREA_BODY_ADDED) {
 			const auto* other = get_sensor_visitor(event.other_rid, event.other_is_area);
-			if (other == nullptr || other->get_space() != this || !area->can_detect(other)) {
+			if (other == nullptr || other->get_space() != this) {
 				continue;
 			}
 		}
@@ -1093,6 +1101,4 @@ void Box3DSpace3D::flush_queries() {
 		arguments[4] = event.area_shape;
 		callback.callv(arguments);
 	}
-
-	flushing_queries = false;
 }

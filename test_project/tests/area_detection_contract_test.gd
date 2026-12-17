@@ -10,6 +10,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _directional_mask()
+	await _queued_enter()
 	await _monitorable()
 	await _monitoring_enable(false)
 	await _monitoring_enable(true)
@@ -95,6 +96,35 @@ func _directional_mask() -> void:
 	body.free()
 	area.free()
 	await _ticks(2)
+
+
+func _queued_enter() -> void:
+	# Body sync runs after sensor collection but before area event delivery.
+	# Restore the filter before the next step: the native pair never left.
+	for edit_layer in [false, true]:
+		await physics_frame
+		var area := _area()
+		var body := _body()
+		var events: Array = []
+		area.body_entered.connect(func(_node): events.append("in"))
+		area.body_exited.connect(func(_node): events.append("out"))
+		var driver := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_space(driver, root.world_3d.space)
+		PhysicsServer3D.body_set_state_sync_callback(driver, func(_state):
+			if edit_layer: body.collision_layer = 0
+			else: area.collision_mask = 0)
+		await physics_frame
+		PhysicsServer3D.free_rid(driver)
+		_check(body.collision_layer == 0 or area.collision_mask == 0, "filter changed during dispatch")
+		body.collision_layer = 1
+		area.collision_mask = 1
+		await _ticks()
+		_check(area.overlaps_body(body) and events == ["in"], "a retained pair still delivers one enter")
+		body.position.x = 12
+		await _ticks()
+		_check(events == ["in", "out"], "a retained pair delivers a matching exit")
+		area.free()
+		body.free()
 
 
 func _monitorable() -> void:

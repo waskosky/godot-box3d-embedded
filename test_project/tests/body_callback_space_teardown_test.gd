@@ -32,6 +32,15 @@ func _run() -> void:
 	var before := calls
 	for tick in 3: await physics_frame
 	ok = ok and calls > before
+	# Freeing the dispatching space finishes the user call, skips stale
+	# state sync and detaches the surviving body before the next frame.
+	var live := PhysicsServer3D.space_create()
+	PhysicsServer3D.space_set_active(live, true)
+	PhysicsServer3D.body_set_space(bodies[0], live)
+	before = calls
+	PhysicsServer3D.body_set_force_integration_callback(bodies[0], func(_state): PhysicsServer3D.free_rid(live))
+	for tick in 2: await physics_frame
+	ok = ok and calls == before and not PhysicsServer3D.body_get_space(bodies[0]).is_valid()
 	for body in bodies: PhysicsServer3D.free_rid(body)
 	print("RESULT: PASS - space teardown detaches pending callbacks and surviving bodies" if ok else "RESULT: FAIL - space teardown")
 	quit(0 if ok else 1)

@@ -287,6 +287,6 @@ private:
 	RID_PtrOwner<Box3DJointImpl3D> joint_owner;
 
 	HashSet<Box3DSpace3D*> active_spaces;
-	// Narrows the reverse lookup when freeing a body, since exceptions are stored one-sided.
+	Box3DSpace3D* flushing_space = nullptr;
 	bool active = true;
 };

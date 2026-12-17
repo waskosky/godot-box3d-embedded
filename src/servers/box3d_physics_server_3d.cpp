@@ -1399,6 +1399,11 @@ void Box3DPhysicsServer3D::_free_rid(const RID& p_rid) {
 	}
 
 	if (Box3DSpace3D* space = space_owner.get_or_null(p_rid)) {
+		if (space == flushing_space) {
+			// Finish the current user call before destroying its world and state.
+			space->request_free();
+			return;
+		}
 		Box3DAreaImpl3D* default_area = space->get_default_area();
 		if (default_area != nullptr) {
 			const RID default_area_rid = default_area->get_rid();
@@ -1433,11 +1438,39 @@ void Box3DPhysicsServer3D::_sync() {
 }
 
 void Box3DPhysicsServer3D::_flush_queries() {
-	if (!active) {
+	if (!active || active_spaces.is_empty() || flushing_space != nullptr) {
 		return;
 	}
+	// Take one membership snapshot across worlds. A callback can reorder the
+	// active set, free a later space or transfer its body into that space.
+	struct Batch {
+		RID space;
+		LocalVector<RID> bodies;
+	};
+	Batch single;
+	LocalVector<Batch> multiple;
+	const uint32_t count = active_spaces.size();
+	if (count > 1) {
+		multiple.resize(count);
+	}
+	Batch* batches = count == 1 ? &single : multiple.ptr();
+	uint32_t index = 0;
 	for (Box3DSpace3D* space : active_spaces) {
-		space->flush_queries();
+		Batch& batch = batches[index++];
+		batch.space = space->get_rid();
+		space->collect_body_queries(batch.bodies);
+	}
+	for (uint32_t i = 0; i < count; ++i) {
+		Box3DSpace3D* space = space_owner.get_or_null(batches[i].space);
+		if (space == nullptr || !space->is_active()) {
+			continue;
+		}
+		flushing_space = space;
+		space->flush_queries(batches[i].bodies);
+		flushing_space = nullptr;
+		if (space->is_free_pending()) {
+			_free_rid(batches[i].space);
+		}
 	}
 }
 
@@ -1448,12 +1481,7 @@ void Box3DPhysicsServer3D::_finish() {
 }
 
 bool Box3DPhysicsServer3D::_is_flushing_queries() const {
-	for (Box3DSpace3D* space : active_spaces) {
-		if (space->is_flushing_queries()) {
-			return true;
-		}
-	}
-	return false;
+	return flushing_space != nullptr;
 }
 
 int32_t Box3DPhysicsServer3D::_get_process_info(PhysicsServer3D::ProcessInfo p_process_info) {
