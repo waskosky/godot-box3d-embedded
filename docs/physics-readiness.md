@@ -31,6 +31,41 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Incoming impact motion and buoyancy
+
+[Adapter ba8d9e8](https://github.com/waskosky/godot-box3d-embedded/commit/ba8d9e83966a3c57b1d60bb38a492ddf22b588fa)
+pins [Box3D 5c8a505](https://github.com/waskosky/box3d/commit/5c8a50550c3313c37ea461e534ac10b5f5fe1d47)
+on `integration/next`. It includes [incoming hit velocities](https://github.com/erincatto/box3d/pull/264)
+and [buoyancy](https://github.com/erincatto/box3d/pull/262) through native
+upstream `804557e`. The [Godot regression](../test_project/tests/impact_buoyancy_test.gd)
+covers opt-in hit snapshots and buoyancy under local gravity. See the
+[usage and limits](behavior-differences.md#opt-in-impacts-and-water).
+
+With 4,096 awake, separated spheres, zero contacts and no hit listeners,
+the native solver's peak temporary stack fell from 114,976 bytes immediately
+after the merge to 24,608 bytes, matching the pre-merge baseline. This is
+not total memory or a frame-time comparison. Enabling hits still requires
+incoming velocities for potential collision partners.
+
+All 405 native subtests passed. Local Godot 4.8 Release checks on Intel macOS
+included the active backend, new regression, CCD controls and combined smoke.
+[Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50018664677)
+passed 71/71 on Linux (4.3 and 4.8), Windows (4.8) and Linux UBSan. The
+workflow is red: neither the macOS build nor AddressSanitizer obtained a
+runner on either attempt. Neither is qualified.
+
+[Ordinary Web](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50018664772)
+passed Chromium. The [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50018664772/artifacts/17098248267)
+and all five listed files matched their checksums.
+[Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50018665056)
+each passed **33/33** checks, including `impact_fluid`, in Chromium
+159.0.8154.6 and Firefox 159.0. Both Release workloads completed six
+cycles with 7 nodes, 4 resources and 1,339 objects after each cleanup.
+All six [bundle members](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50018665056/artifacts/17102186095)
+and both exported Wasm files matched the build and export receipts.
+Inner bundle SHA-256: `c1a273d98a505e269f10a70fd585f6e51a855e863e67ca736b988bdfacaac125`.
+Both browsers used software rendering; this does not establish device budgets.
+
 ## Collision exceptions and independent sleep
 
 [Adapter 27507f9](https://github.com/waskosky/godot-box3d-embedded/commit/27507f9a5879eeea959ddc26349c026265ac2944)
