@@ -222,7 +222,16 @@ func _area_detection_contract() -> void:
 	for tick in 4: await get_tree().physics_frame
 	var ok := not area.overlaps_body(body) and body.linear_velocity.y < 0
 	area.collision_mask = 4096
-	for tick in 4: await get_tree().physics_frame
+	# A transient filter edit between sensor collection and signal delivery
+	# must not lose either enter while the native pairs are retained.
+	var driver := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_space(driver, get_world_3d().space)
+	PhysicsServer3D.body_set_state_sync_callback(driver, func(_state): area.collision_mask = 0)
+	await get_tree().physics_frame
+	PhysicsServer3D.free_rid(driver)
+	ok = ok and area.collision_mask == 0
+	area.collision_mask = 4096
+	for tick in 3: await get_tree().physics_frame
 	ok = ok and area.overlaps_body(body) and enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1])
 	var space := get_world_3d().space
 	PhysicsServer3D.body_set_space(body.get_rid(), space)
@@ -556,6 +565,16 @@ func _callback_sleep_contract() -> void:
 		PhysicsServer3D.body_set_space(rid, space)
 		surviving.append(rid)
 	for tick in 3: await get_tree().physics_frame
+	# The already-stepped destination must not dispatch this body again.
+	var moving := PhysicsServer3D.body_create()
+	var transfers := []
+	PhysicsServer3D.body_set_space(moving, get_world_3d().space)
+	PhysicsServer3D.body_set_state_sync_callback(moving, func(_state):
+		transfers.append(true)
+		PhysicsServer3D.body_set_space(moving, space))
+	await get_tree().physics_frame
+	callback_sleep_ok = callback_sleep_ok and transfers.size() == 1 and PhysicsServer3D.body_get_space(moving) == space
+	PhysicsServer3D.free_rid(moving)
 	await get_tree().process_frame
 	PhysicsServer3D.free_rid(space)
 	for rid in surviving:
@@ -870,6 +889,18 @@ func _transform_wake_contract() -> void:
 	floor_body.position.x += 4.0
 	for tick in 6: await get_tree().physics_frame
 	transform_wake_ok = transform_wake_ok and not brick.sleeping and brick.linear_velocity.y < -0.3
+	# Restore a filtered-out support intersecting a sleeper, with no reports.
+	floor_body.collision_layer = 0
+	floor_body.collision_mask = 0
+	floor_body.position.x -= 4.0
+	brick.global_position = pose.origin - Vector3.UP * 0.2
+	brick.force_update_transform()
+	brick.sleeping = true
+	await get_tree().physics_frame
+	transform_wake_ok = transform_wake_ok and brick.sleeping
+	floor_body.collision_mask = 512
+	for tick in 8: await get_tree().physics_frame
+	transform_wake_ok = transform_wake_ok and brick.global_position.y > pose.origin.y - 0.1
 	suspended.queue_free()
 	brick.queue_free()
 	floor_body.queue_free()
