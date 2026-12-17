@@ -31,6 +31,49 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Collision exceptions and independent sleep
+
+[Adapter 27507f9](https://github.com/waskosky/godot-box3d-embedded/commit/27507f9a5879eeea959ddc26349c026265ac2944)
+pins [Box3D 15c3ec5](https://github.com/waskosky/box3d/commit/15c3ec560921f5f5254b76e4fb46f04909237123)
+on `integration/next`. Explicit exceptions filter collisions without joining
+sleep islands. In the [regression](../test_project/tests/collision_exception_test.gd),
+changing a pin joint’s collision setting wakes both bodies; repeating the
+same value does not. Native tests (396 subtests), focused headless checks,
+CCD controls and the combined smoke scene passed locally.
+
+Compared with [a987a7e](https://github.com/waskosky/godot-box3d-embedded/commit/a987a7eb70cac4d13a5f4bd369f2bb643e328e30),
+512 separated gravity-free boxes each ignoring one moving owner went from
+**513 active bodies to just the owner**. Median whole-tick time fell from
+**575–623 µs to 20–22 µs** (no exceptions: 21–31 µs). Godot 4.8 stable,
+Intel macOS Release, headless, one requested worker, 60 fixed ticks/s.
+Two launches per version in reversed order, two samples per launch, 90
+settling ticks then 48 timed ticks per sample. Four requested workers also
+left just the owner awake. This measures avoided work, not active solver
+speed or Web frame rate.
+
+[Hosted headless tests](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936877)
+passed 70/70 on Linux (Godot 4.3 and 4.8), Windows (4.8) and Linux UBSan.
+The workflow is red: no macOS runner accepted either the universal build
+([first attempt](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936877/job/154038670631),
+[retry](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936877/job/154045389473))
+or AddressSanitizer ([first attempt](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936877/job/154038670685),
+[retry](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936877/job/154045388807)).
+Both remain unverified.
+
+The [ordinary Web build](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936878)
+passed Chromium with Box3D active. The [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973936878/artifacts/17080037781)
+and all five files listed in its build receipt matched their SHA-256 checksums.
+
+The [fresh static hosts](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973938840)
+passed **32/32** checks in both Debug and Release in Chromium 159.0.8154.6
+and Firefox 159.0, including the new sleep and joint assertions.
+Both Release workloads completed six cycles with 7 nodes, 4 resources and
+1,339 objects after each cleanup. The [bundle, receipt and browser reports](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49973938840/artifacts/17081911429)
+match the commits above. All six listed members and both exported Wasm files
+matched their checksums. Inner bundle SHA-256:
+`1c60226a4d5c9bf7b9a8b52135043ffc3b779560a85317b1b8334404afe0f541`.
+Software rendering does not establish device timing or memory budgets.
+
 ## Sleep requests and zero loads
 
 [Adapter 09576cc](https://github.com/waskosky/godot-box3d-embedded/commit/09576ccb162a26ba604cde0248b47ba9d344771e)
