@@ -8,6 +8,19 @@ Places where the underlying engine or current adapter behaves differently from G
 
 How `CharacterBody3D` recovers from overlaps is covered separately in [Character motion recovery]({{ '/character-motion/' | relative_url }}).
 
+## After preview 9 (`integration/next`)
+
+- Requesting sleep on a rigid body stops **that body**. If a joint or contact
+  connects it to another moving body, the solver can move it again. The group
+  sleeps immediately only if every rigid member requests sleep before the next
+  physics step and any kinematic supports are stationary and allow sleep.
+  A moving or rotating platform keeps running. Isolated bodies still
+  sleep immediately, and normal automatic sleep is unchanged.
+- Applying an **exactly zero** impulse, force or torque, or adding zero to a
+  constant load, no longer wakes sleepers. Use `sleeping = false` if the wake
+  itself was intentional. Tiny nonzero additions still work; setting a
+  constant force or torque to zero still clears it without waking the body.
+
 ## Upgrading to preview 9
 
 - Export with **Godot 4.8**. Replace the desktop addon and both Web profiles
@@ -34,9 +47,9 @@ are unchanged. Gameplay should account for the following corrected behavior:
   its current simulated velocity and sleep state. Pooling code that wants a reset
   must explicitly set velocity/sleep rather than relying on detachment to reset it.
 - Explicit non-negligible persistent-force/torque setters wake a sleeper, even
-  when writing the same value. Additive force/torque APIs wake even for zero
-  additions. Clearing a setter to zero does not wake; steady integration itself
-  does not repeatedly wake a settled body.
+  when writing the same value. In previews 8 and 9, additive force/torque APIs
+  also wake for zero additions. Clearing a setter to zero does not wake;
+  steady integration itself does not repeatedly wake a settled body.
 - Direct force-integration callbacks stop on settled sleepers, with final sleep
   notifications retained. Do not use `_integrate_forces()` as an always-running
   timer for a sleeping body; wake it explicitly when work should resume.

@@ -19,7 +19,7 @@ STATIC_WEB_ARCHIVES = {
     "godot-cpp": "bin/web/static/libgodot-cpp.web.template_release.wasm32.a",
 }
 PINNED_REFS = {
-    "BOX3D_REF": "35320414d23eee8836de2dcbfbfded708165adbc",
+    "BOX3D_REF": "c0cce43b7d3ca07f8c4cc82ff57091a160f7e22f",
     "GODOT_CPP_REF": "fbbf9ec4efd8f1055d00edb8d926eef8ba4c2cce",
     "GODOT_ENGINE_REF": "6b1d9928daae3867beddb1110a99468b4b09cf34",
     "EMSDK_REF": "35ff8a6d150541276abbc6bae512ca90bcfbe220",

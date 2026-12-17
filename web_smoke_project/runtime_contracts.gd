@@ -399,9 +399,32 @@ func _constant_load_wake_contract() -> void:
 		state.set_constant_torque(Vector3.ZERO)
 		ok = ok and state.sleeping
 		state.add_constant_central_force(Vector3.ZERO)
+		state.apply_force(Vector3.ZERO, Vector3.UP)
+		state.apply_torque_impulse(Vector3.ZERO)
+		ok = ok and state.sleeping
+		state.add_constant_central_force(Vector3(1e-10, 0, 0))
 		ok = ok and not state.sleeping
 		body.free()
-	constant_load_wake_ok = ok
+	# A single sleep request must not stop an entire moving pin joint.
+	var a := _state_contract_body()
+	var b := _state_contract_body()
+	add_child(a)
+	add_child(b)
+	var joint := PhysicsServer3D.joint_create()
+	PhysicsServer3D.joint_make_pin(joint, a.get_rid(), Vector3.ZERO, b.get_rid(), Vector3.ZERO)
+	var first := PhysicsServer3D.body_get_direct_state(a.get_rid())
+	var peer := PhysicsServer3D.body_get_direct_state(b.get_rid())
+	first.linear_velocity = Vector3.RIGHT * 3
+	peer.linear_velocity = Vector3.RIGHT * 3
+	for tick in 2: await get_tree().physics_frame
+	first.sleeping = true
+	ok = ok and first.linear_velocity.is_zero_approx() and not peer.sleeping and peer.linear_velocity.x > 2.9
+	peer.sleeping = true
+	a.apply_central_impulse(Vector3.ZERO)
+	constant_load_wake_ok = ok and first.sleeping and peer.sleeping
+	PhysicsServer3D.free_rid(joint)
+	a.free()
+	b.free()
 
 
 func _sleep_integration(state: PhysicsDirectBodyState3D, index: int) -> void:

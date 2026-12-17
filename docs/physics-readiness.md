@@ -1056,8 +1056,9 @@ covers these transitions. The existing force-step test now expects velocity
 continuity rather than the former reset on reattachment.
 
 Explicit non-negligible constant-force/torque setters wake sleepers, including
-same-value writes. The three additive APIs wake even for a zero addition, as
-Godot's server/direct-state APIs do. Clearing a setter to zero does not wake.
+same-value writes. In that build the three additive APIs woke even for a zero
+addition (changed [after preview 9](behavior-differences.md#after-preview-9-integrationnext)).
+Clearing a setter to zero does not wake.
 Persistent integration itself remains non-waking so a steady load does not keep
 a settled body active forever. Both server and direct-state paths share the
 [load-wake regression](../test_project/tests/constant_load_wake_test.gd).

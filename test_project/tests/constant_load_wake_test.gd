@@ -74,11 +74,9 @@ func _run() -> void:
 				PhysicsServer3D.body_set_constant_torque(body, Vector3.ZERO)
 			_check(state.sleeping, label + ": clearing loads does not wake")
 			_apply(body, state, operation, direct, 0.0)
-			_check(state.sleeping == (operation < 2), label + ": zero setters do not wake, additive APIs do")
-			state.sleeping = true
-			if operation < 2:
-				_apply(body, state, operation, direct, 1e-10)
-				_check(state.sleeping, label + ": negligible setter does not wake")
+			_check(state.sleeping, label + ": exact zero does not wake")
+			_apply(body, state, operation, direct, 1e-10)
+			_check(state.sleeping == (operation < 2), label + ": tiny additions still wake, negligible setters do not")
 			PhysicsServer3D.free_rid(body)
 	# A sleeping body's persistent load may also be edited before world attachment.
 	for operation in 5:
@@ -86,15 +84,40 @@ func _run() -> void:
 		PhysicsServer3D.body_add_shape(body, shape.get_rid())
 		PhysicsServer3D.body_set_param(body, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 0.0)
 		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+		_apply(body, null, operation, false, 0.0)
+		_check(PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "detached zero edit preserves sleep")
 		_apply(body, null, operation, false, 6.0)
 		_check(not PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "detached load edit wakes cached state")
 		PhysicsServer3D.body_set_space(body, root.world_3d.space)
 		_check(not PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_SLEEPING), "detached load edit attaches awake")
 		PhysicsServer3D.free_rid(body)
 	await _island_wake(shape.get_rid())
+	await _falling_contact(shape.get_rid())
 	if failures == 0:
 		print("RESULT: PASS - persistent load API wake contracts and non-waking steady integration")
 	quit(1 if failures else 0)
+
+
+func _falling_contact(shape: RID) -> void:
+	# Two touching boxes in free fall used to freeze in midair together.
+	var bodies: Array[RID] = []
+	for index in 2:
+		var body := PhysicsServer3D.body_create()
+		PhysicsServer3D.body_add_shape(body, shape)
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3.UP * 0.998 * index))
+		PhysicsServer3D.body_set_space(body, root.world_3d.space)
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.RIGHT * 3)
+		bodies.append(body)
+	PhysicsServer3D.body_set_max_contacts_reported(bodies[1], 4)
+	for tick in 8: await physics_frame
+	var peer := PhysicsServer3D.body_get_direct_state(bodies[1])
+	_check(peer.get_contact_count() > 0, "falling boxes are in contact")
+	var height := peer.transform.origin.y
+	PhysicsServer3D.body_set_state(bodies[0], PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	_check(not peer.sleeping and peer.linear_velocity.x > 2.8, "contact peer retains velocity")
+	for tick in 20: await physics_frame
+	_check(peer.transform.origin.y < height - 0.2, "contact peer continues falling")
+	for body in bodies: PhysicsServer3D.free_rid(body)
 
 
 func _island_wake(shape: RID) -> void:
@@ -114,8 +137,21 @@ func _island_wake(shape: RID) -> void:
 	var joint := PhysicsServer3D.joint_create()
 	PhysicsServer3D.joint_make_pin(joint, bodies[0], Vector3.ZERO, bodies[1], Vector3.ZERO)
 	for tick in 2: await physics_frame
-	for body in bodies: PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	var first := PhysicsServer3D.body_get_direct_state(bodies[0])
+	var peer := PhysicsServer3D.body_get_direct_state(bodies[1])
+	var moving := peer.linear_velocity
+	first.sleeping = true
+	_check(first.linear_velocity.is_zero_approx(), "sleep request stops the target")
+	_check(not peer.sleeping and moving.x > 0.1 and peer.linear_velocity == moving, "pin peer keeps its motion")
+	for index in range(1, bodies.size()): PhysicsServer3D.body_set_state(bodies[index], PhysicsServer3D.BODY_STATE_SLEEPING, true)
 	for tick in 3: await physics_frame
+	first.apply_central_force(Vector3.ZERO)
+	first.apply_force(Vector3.ZERO, Vector3.UP)
+	first.apply_torque(Vector3.ZERO)
+	PhysicsServer3D.body_apply_central_impulse(bodies[0], Vector3.ZERO)
+	PhysicsServer3D.body_apply_impulse(bodies[0], Vector3.ZERO, Vector3.UP)
+	PhysicsServer3D.body_apply_torque_impulse(bodies[0], Vector3.ZERO)
+	_check(first.sleeping and peer.sleeping, "zero commands leave the loaded island asleep")
 	PhysicsServer3D.body_apply_central_impulse(bodies[0], Vector3.UP * 0.1)
 	for tick in 4: await physics_frame
 	for index in 2:

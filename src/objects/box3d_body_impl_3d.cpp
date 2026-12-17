@@ -626,7 +626,12 @@ void Box3DBodyImpl3D::set_sleeping(bool p_sleeping) {
 		cached_angular_velocity = Vector3();
 	}
 	if (has_body_id()) {
-		b3Body_SetAwake(body_id, !p_sleeping);
+		if (p_sleeping) {
+			// SetAwake(false) would also stop moving joint and contact peers.
+			b3Body_RequestSleep(body_id);
+		} else {
+			b3Body_SetAwake(body_id, true);
+		}
 	}
 }
 
@@ -768,13 +773,13 @@ void Box3DBodyImpl3D::_update_motion_lock_joint(int p_previous_linear_mask) {
 }
 
 void Box3DBodyImpl3D::apply_central_impulse(const Vector3& p_impulse) {
-	if (has_body_id() && _is_dynamic()) {
+	if (has_body_id() && _is_dynamic() && p_impulse != Vector3()) {
 		b3Body_ApplyLinearImpulseToCenter(body_id, godot_to_b3(p_impulse), true);
 	}
 }
 
 void Box3DBodyImpl3D::apply_impulse(const Vector3& p_impulse, const Vector3& p_position) {
-	if (has_body_id() && _is_dynamic()) {
+	if (has_body_id() && _is_dynamic() && p_impulse != Vector3()) {
 		// p_position is an offset from the body origin in global coordinates, not a local point.
 		const Vector3 world_point = get_transform().origin + p_position;
 		b3Body_ApplyLinearImpulse(body_id, godot_to_b3(p_impulse), godot_to_b3(world_point), true);
@@ -782,20 +787,20 @@ void Box3DBodyImpl3D::apply_impulse(const Vector3& p_impulse, const Vector3& p_p
 }
 
 void Box3DBodyImpl3D::apply_torque_impulse(const Vector3& p_impulse) {
-	if (has_body_id() && _is_dynamic()) {
+	if (has_body_id() && _is_dynamic() && p_impulse != Vector3()) {
 		b3Body_ApplyAngularImpulse(body_id, godot_to_b3(p_impulse), true);
 	}
 }
 
 void Box3DBodyImpl3D::apply_central_force(const Vector3& p_force) {
-	if (has_body_id()) {
+	if (has_body_id() && p_force != Vector3()) {
 		applied_force += p_force;
 		_queue_applied_load();
 	}
 }
 
 void Box3DBodyImpl3D::apply_force(const Vector3& p_force, const Vector3& p_position) {
-	if (has_body_id()) {
+	if (has_body_id() && p_force != Vector3()) {
 		applied_force += p_force;
 		applied_torque += (p_position - get_transform().basis.xform(get_center_of_mass())).cross(p_force);
 		_queue_applied_load();
@@ -803,19 +808,25 @@ void Box3DBodyImpl3D::apply_force(const Vector3& p_force, const Vector3& p_posit
 }
 
 void Box3DBodyImpl3D::apply_torque(const Vector3& p_torque) {
-	if (has_body_id()) {
+	if (has_body_id() && p_torque != Vector3()) {
 		applied_torque += p_torque;
 		_queue_applied_load();
 	}
 }
 
 void Box3DBodyImpl3D::add_constant_central_force(const Vector3& p_force) {
+	if (p_force == Vector3()) {
+		return;
+	}
 	constant_force += p_force;
 	_update_constant_load();
 	set_sleeping(false);
 }
 
 void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& p_position) {
+	if (p_force == Vector3()) {
+		return;
+	}
 	// Godot's constant force API allows an off-center application point but stores a
 	// single accumulated force+torque pair; approximate by converting to an equivalent
 	// force+torque about the center of mass, reapplied while awake.
@@ -827,6 +838,9 @@ void Box3DBodyImpl3D::add_constant_force(const Vector3& p_force, const Vector3& 
 }
 
 void Box3DBodyImpl3D::add_constant_torque(const Vector3& p_torque) {
+	if (p_torque == Vector3()) {
+		return;
+	}
 	constant_torque += p_torque;
 	_update_constant_load();
 	set_sleeping(false);
