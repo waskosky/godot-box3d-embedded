@@ -16,6 +16,10 @@ on:
         description: "Also run the Release cleanup workload"
         type: boolean
         default: true
+      compare_workers:
+        description: "When running the workload, also test 4 and 1 physics workers on this runner"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,6 +140,23 @@ jobs:
             xvfb-run -a .venv/bin/python scripts/run_web_stress.py --headed \
               --dir build/static-web-release --browser "$browser" \
               --output "build/static-web-results/workload-$browser.json"
+          done
+
+      - name: Compare physics worker requests on the same Release host
+        if: inputs.run_workload && inputs.compare_workers
+        run: |
+          for workers in 4 1; do
+            export_dir="build/static-web-release-$workers"
+            .venv/bin/python scripts/export_web_smoke.py \
+              --godot "$RUNNER_TEMP/godot/$GODOT_ARCHIVE" --profile static --target release \
+              --template dist/web-static-templates/templates/godot-box3d-static-web-release.zip \
+              --workers "$workers" --output "$export_dir"
+            cmp build/static-web-release/index.wasm "$export_dir/index.wasm"
+            for browser in $BROWSERS; do
+              xvfb-run -a .venv/bin/python scripts/run_web_stress.py --headed \
+                --dir "$export_dir" --browser "$browser" \
+                --output "build/static-web-results/workload-$browser-$workers.json"
+            done
           done
 
       - uses: actions/upload-artifact@v7

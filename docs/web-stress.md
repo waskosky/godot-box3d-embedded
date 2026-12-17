@@ -36,6 +36,13 @@ this separately from page timer gaps, character query time and the physics
 monitor. Keep browser, renderer and fixture hashes fixed and repeat before
 choosing a worker count for a particular device.
 
+For a controlled software-rendered comparison in the manual
+[static workflow](static-embedding.md), leave `run_workload` enabled and set
+`compare_workers=true`. The usual eight-worker request runs first, then four
+and one, sequentially on the same runner with byte-identical Release Wasm.
+The `workload-BROWSER.json` and `workload-BROWSER-{4,1}.json` reports include
+each export manifest. This comparison is off by default.
+
 Export equivalent candidates with `scripts/export_web_smoke.py --profile static|extension --template /path/to/template.zip --output /new/export/directory`. Its optional `--workers N` changes only the copied project's requested Box3D worker count. The ordinary extension clamps that request to one worker. Compare static hosts with one worker first to distinguish worker-main execution from additional physics workers, then measure the intended worker setting. Export manifests retain the template/application hashes and unchanged fixture hashes.
 
 Reports include asset transfer timing, first observed active workload, host load averages, and 20 ms browser-page timer gaps during startup and active physics. Timer gaps measure page scheduling responsiveness, not input-to-display latency; asset durations do not isolate Wasm compilation time. Cold/warm labels refer to the browser context and explicit warm-up, not a freshly rebooted device. Keep these limits with comparisons.
