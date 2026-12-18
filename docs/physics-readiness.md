@@ -31,6 +31,64 @@ The [capture investigation](web-capture-diagnosis.md) separates physics PASS,
 render submission, cached-navigation handling and the still-unresolved glyph
 artifacts. A successful console check is not a visual acceptance result.
 
+## Swept impacts and bulk shape edits
+
+[Adapter 6555be9](https://github.com/waskosky/godot-box3d-embedded/commit/6555be972c5184f86bcefd93de5fc04649ccdeb2)
+pins [Box3D 6bfd5e2](https://github.com/waskosky/box3d/commit/6bfd5e257c8e59885aa7af00c669923ae894bb6b)
+on `integration/next`. Rebuild consumers, including static hosts.
+
+- A spinning box striking a wall at 30 m/s now has the same inverse
+  inertia and next-step response with or without bullet mode in the
+  isolated glancing case (normal velocity +0.583 m/s, previously
+  −0.113 m/s for the bullet). In the [gravity check](../test_project/tests/area_gravity_integration_test.gd)
+  equal world and area gravity now give −0.0294 m/s vertically at the wall.
+  A balanced force, neutral buoyancy and a locked axis no longer acquire
+  a +0.134 m/s kick. This is not a general claim of trajectory parity.
+- Repeated shape edits on one busy body can reuse a temporary contact
+  index. A first edit, a small body or a body with fewer than 64 contacts
+  still uses a direct walk. The index preserves contact order and is
+  invalidated before contact IDs can be reused. Capacity is retained
+  per world (12 bytes per reserved entry, counted in contact memory).
+
+Intel macOS, Godot 4.8, Release extension, 60 Hz. One static support
+with a dynamic sphere touching each fixture. Medians of three calls
+after warm-up, alternating loaded and empty supports, vs the preceding
+pin. Timings exclude scene setup and the following physics step.
+
+| Operation | Previous | New |
+| --- | ---: | ---: |
+| Clear 4,096 shapes | 68.056 ms | 2.026 ms |
+| Free shared shape, 4,096 uses | 69.380 ms | 2.066 ms |
+| Resize shared shape, 4,096 uses | 72.401 ms | 7.438 ms |
+| Resize 512 of 2,048 | 7.290 ms | 0.938 ms |
+
+With no contacts the 4,096-shape clear took 0.889 vs 1.026 ms. These
+are local stress probes, not a general frame-time or Web speedup.
+Both native precision suites, 808 CCD controls, six focused Godot
+checks and the combined physics smoke passed locally.
+
+[Hosted headless checks](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185590238/attempts/1)
+passed 71/71 tests and 808 CCD controls on Linux (Godot 4.3 and 4.8),
+Windows (4.8) and Linux UBSan (4.8). GitHub could not assign the two
+macOS arm64 jobs on the first attempt. [Capacity retry](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185590238/attempts/2).
+Local Intel macOS AddressSanitizer checks passed 7/7, including shape
+lifecycle and area-gravity CCD; they do not qualify Apple Silicon.
+
+The [ordinary Web run](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185590174)
+passed in Chromium. The [package](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185590174/artifacts/17177062623)
+checksum and all five manifest entries matched.
+
+[Static Debug and Release](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185589695)
+passed 33/33 checks each in Chromium 159.0.8154.6 and Firefox 159.0.
+After each of six Release workload cycles both returned to 7 nodes,
+4 resources and 1,339 objects. These software-rendered runs cover the
+existing smoke scene, not device performance, total memory or the local
+bulk-edit benchmark. All six [bundle files](https://github.com/waskosky/godot-box3d-embedded/actions/runs/50185589695/artifacts/17177767881)
+matched the manifest. Both exported Wasm files matched their new templates,
+differed from the preceding build and used the matching smoke script.
+Inner ZIP SHA-256:
+`772eb6c0d7f3ce3042d77c1036e15d01e8364a2fa570194b0482721b8ea429a8`.
+
 ## Glancing impacts, compound removal and changing timesteps
 
 [Adapter 9622588](https://github.com/waskosky/godot-box3d-embedded/commit/962258899d2f9209e38c5042dae447b2e1bbe9ad)

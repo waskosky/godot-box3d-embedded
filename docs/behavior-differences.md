@@ -150,6 +150,14 @@ or space entry. Use `add_constant_central_force()` if no torque is intended.
 
 ### Other integration behavior
 
+On a swept impact the solver now uses the orientation where the body
+actually stopped to compute world inertia. It also removes the unused
+fraction of **net** linear acceleration, respecting locked axes, instead
+of undoing gravity alone. This keeps balanced loads balanced. Once the
+solver has capped linear speed, it skips this correction. This is not a
+rewind of all damping, torque or contact impulses. See the
+[impact and shape edit checks](physics-readiness.md#swept-impacts-and-bulk-shape-edits).
+
 The newer partial-inertia correction decouples each explicitly overridden axis
 from the automatic tensor, following Godot's Jolt backend. Untouched axes retain
 their automatic sub-block; fully automatic inertia is unchanged. This prevents
