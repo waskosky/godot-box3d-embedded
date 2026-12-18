@@ -69,6 +69,8 @@ The upstream maintainer [prefers a small Web build](https://github.com/bearlikel
 
 ## Branches and contributions
 
+The [December 2026 engineering handoff](docs/engineering-handoff-2026-12-18.md) identifies the tested integration snapshot, how to replay its static Web build on hardware, and the remaining qualification gaps.
+
 - `main` is the reviewed downstream baseline and the default starting point for this fork. Static-host qualification is recorded separately from ordinary extension CI.
 - `integration/next` is the advancing feed for features and experiments. Development consumers can follow it; deployments should retain an immutable, qualified commit and its artifacts.
 - `upstream/main` is the Git remote-tracking reference for bearlikelion's project. Upstream pull requests start from that reference and contain only their focused change.
