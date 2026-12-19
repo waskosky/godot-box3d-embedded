@@ -11,6 +11,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await _directional_mask()
 	await _queued_enter()
+	await _interrupted_enters(false)
+	await _interrupted_enters(true)
 	await _monitorable()
 	await _monitoring_enable(false)
 	await _monitoring_enable(true)
@@ -125,6 +127,66 @@ func _queued_enter() -> void:
 		_check(events == ["in", "out"], "a retained pair delivers a matching exit")
 		area.free()
 		body.free()
+
+
+# Body sync runs before area callbacks. Removing the visitor either there
+# or from the first enter must never emit an exit for an undelivered slot.
+func _interrupted_enters(is_area: bool) -> void:
+	var ps := PhysicsServer3D
+	var other := ps.space_create()
+	var sphere := ps.sphere_shape_create()
+	ps.shape_set_data(sphere, 1.0)
+	for mode in ["transfer", "free", "during", "return"]:
+		await physics_frame
+		var events := []
+		var sensor := ps.area_create()
+		ps.area_add_shape(sensor, sphere)
+		ps.area_set_space(sensor, root.world_3d.space)
+		var visitor := ps.area_create() if is_area else ps.body_create()
+		var move := ps.area_set_space if is_area else ps.body_set_space
+		if is_area:
+			ps.area_set_monitorable(visitor, true)
+			ps.area_add_shape(visitor, sphere)
+			ps.area_add_shape(visitor, sphere)
+		else:
+			ps.body_set_mode(visitor, ps.BODY_MODE_STATIC)
+			ps.body_add_shape(visitor, sphere)
+			ps.body_add_shape(visitor, sphere)
+		var monitor := func(status, rid, _instance, slot, _sensor):
+			if rid != visitor: return
+			events.append([status, slot])
+			if mode == "during" and events.size() == 1:
+				move.call(visitor, other)
+		if is_area:
+			ps.area_set_area_monitor_callback(sensor, monitor)
+		else:
+			ps.area_set_monitor_callback(sensor, monitor)
+		move.call(visitor, root.world_3d.space)
+		var driver := ps.body_create()
+		ps.body_set_space(driver, root.world_3d.space)
+		ps.body_set_state_sync_callback(driver, func(_state):
+			ps.body_set_state_sync_callback(driver, Callable())
+			if mode == "free":
+				ps.free_rid(visitor)
+			elif mode != "during":
+				move.call(visitor, other)
+				if mode == "return": move.call(visitor, root.world_3d.space))
+		await _ticks()
+		ps.free_rid(driver)
+		if mode != "free": ps.free_rid(visitor)
+		await _ticks(2)
+		var label := "area visitor=%s, %s: %s" % [is_area, mode, events]
+		if mode == "during":
+			_check(events.size() == 2 and events[0][0] == ps.AREA_BODY_ADDED and
+				events[1] == [ps.AREA_BODY_REMOVED, events[0][1]], label)
+		elif mode == "return":
+			_check(events.size() == 4 and events[0][0] == ps.AREA_BODY_ADDED and events[1][0] == ps.AREA_BODY_ADDED and
+				events.has([ps.AREA_BODY_REMOVED, 0]) and events.has([ps.AREA_BODY_REMOVED, 1]), label)
+		else:
+			_check(events.is_empty(), label)
+		ps.free_rid(sensor)
+	ps.free_rid(sphere)
+	ps.free_rid(other)
 
 
 func _monitorable() -> void:

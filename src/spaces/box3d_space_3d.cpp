@@ -476,7 +476,7 @@ void Box3DSpace3D::refresh_shape_indices(Box3DShapedObjectImpl3D* p_object) {
 				continue;
 			}
 			Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair.area);
-			const SensorPair previous = pair;
+			SensorPair previous = pair;
 			index = i;
 			if (area != nullptr) {
 				// Add first so renumbering a retained pair does not emit a spurious
@@ -931,7 +931,7 @@ void Box3DSpace3D::_pull_sensor_events() {
 				_set_body_override(static_cast<Box3DBodyImpl3D*>(other), area, true);
 			}
 		}
-		_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
+		_queue_area_event(*area, inserted->value, PhysicsServer3D::AREA_BODY_ADDED);
 	}
 
 	for (int i = 0; i < events.endCount; i++) {
@@ -958,7 +958,7 @@ void Box3DSpace3D::_pull_sensor_events() {
 
 void Box3DSpace3D::_queue_area_event(
 		const Box3DAreaImpl3D& p_area,
-		const SensorPair& p_pair,
+		SensorPair& p_pair,
 		PhysicsServer3D::AreaBodyStatus p_status) {
 	if (!pending_monitor_replays.is_empty()) {
 		const MonitorReplay* pending = pending_monitor_replays.getptr(p_area.get_rid());
@@ -970,6 +970,19 @@ void Box3DSpace3D::_queue_area_event(
 			p_pair.other_is_area ? p_area.get_area_monitor_callback() : p_area.get_body_monitor_callback();
 	if (!callback.is_valid()) {
 		return;
+	}
+
+	if (p_status == PhysicsServer3D::AREA_BODY_ADDED) {
+		p_pair.enter_sequence = first_area_event + pending_area_events.size();
+	} else if (p_pair.enter_sequence >= first_area_event) {
+		// A sync or monitor callback can remove a pair before its turn.
+		// Cancel only that undelivered enter, even if another slot on the
+		// same visitor has already entered or this slot has been renumbered.
+		PendingAreaEvent& enter = pending_area_events[uint32_t(p_pair.enter_sequence - first_area_event)];
+		if (enter.delivery == PendingAreaEvent::QUEUED) {
+			enter.delivery = PendingAreaEvent::CANCELED;
+			return;
+		}
 	}
 
 	PendingAreaEvent event;
@@ -1080,13 +1093,16 @@ void Box3DSpace3D::_call_body_queries(const LocalVector<RID>& p_bodies) {
 void Box3DSpace3D::flush_queries(const LocalVector<RID>& p_bodies) {
 	_call_body_queries(p_bodies);
 
-	// Callbacks may detach/free more objects and enqueue follow-up exits. Iterate a copy so
-	// those mutations cannot relocate the vector underneath this loop; they run next flush.
-	const LocalVector<PendingAreaEvent> events(pending_area_events);
-	pending_area_events.clear();
-	for (const PendingAreaEvent& event : events) {
+	// Keep queued enters addressable by sequence until their turn. Copy one
+	// event before calling user code, which can append and relocate the vector.
+	const uint32_t count = pending_area_events.size();
+	for (uint32_t i = 0; i < count; ++i) {
 		if (free_pending) {
 			return;
+		}
+		const PendingAreaEvent event = pending_area_events[i];
+		if (event.delivery == PendingAreaEvent::CANCELED) {
+			continue;
 		}
 		Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(event.area_rid);
 		if (area == nullptr || area->get_space() != this || area->get_monitor_generation(event.other_is_area) != event.monitor_generation) {
@@ -1114,6 +1130,16 @@ void Box3DSpace3D::flush_queries(const LocalVector<RID>& p_bodies) {
 		arguments[2] = event.other_instance_id;
 		arguments[3] = event.other_shape;
 		arguments[4] = event.area_shape;
+		// A removal from inside this callback still owes the matching exit.
+		pending_area_events[i].delivery = PendingAreaEvent::DELIVERED;
 		callback.callv(arguments);
 	}
+
+	// Leave events appended by callbacks in order for the next flush.
+	const uint32_t remaining = pending_area_events.size() - count;
+	for (uint32_t i = 0; i < remaining; ++i) {
+		pending_area_events[i] = pending_area_events[count + i];
+	}
+	pending_area_events.resize(remaining);
+	first_area_event += count;
 }

@@ -160,6 +160,8 @@ private:
 		int32_t area_shape = -1;
 		int32_t other_shape = -1;
 		bool other_is_area = false;
+		enum Delivery : uint8_t { QUEUED, DELIVERED, CANCELED };
+		Delivery delivery = QUEUED;
 	};
 
 	// End events can name shapes that were already destroyed, so pairs are resolved from begin time.
@@ -186,6 +188,8 @@ private:
 	struct SensorPair {
 		RID area;
 		RID other;
+		// Absolute queue position of this notification's enter. Zero means none.
+		uint64_t enter_sequence = 0;
 		uint64_t other_instance_id = 0;
 		int32_t area_shape = -1;
 		int32_t other_shape = -1;
@@ -223,7 +227,7 @@ private:
 
 	void _queue_area_event(
 			const Box3DAreaImpl3D& p_area,
-			const SensorPair& p_pair,
+			SensorPair& p_pair,
 			PhysicsServer3D::AreaBodyStatus p_status);
 
 	void _remove_object_from_overlaps(Box3DShapedObjectImpl3D* p_object);
@@ -264,6 +268,7 @@ private:
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	HashMap<RID, MonitorReplay> pending_monitor_replays;
 	LocalVector<PendingAreaEvent> pending_area_events;
+	uint64_t first_area_event = 1;
 
 	float last_step = 0.0f;
 	uint64_t hit_step = 0;
