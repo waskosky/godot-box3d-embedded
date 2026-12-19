@@ -340,6 +340,7 @@ func _shape_notifications(other_is_area: bool) -> void:
 	var other: CollisionObject3D = _area() if other_is_area else _body()
 	other.get_child(0).position = Vector3(200, 0, 0)
 	var first := _sphere(other, Vector3.ZERO, 0.3)
+	var gap := _sphere(other, Vector3(300, 0, 0), 0.3)
 	var second := _sphere(other, Vector3(0.5, 0, 0), 0.3)
 	var enters: Array = []
 	var exits: Array = []
@@ -357,7 +358,13 @@ func _shape_notifications(other_is_area: bool) -> void:
 		area.body_entered.connect(func(_node): object_events.append("enter"))
 		area.body_exited.connect(func(_node): object_events.append("exit"))
 	await _ticks()
-	_check(enters.size() == 2 and enters.has([1, 1]) and enters.has([2, 1]), "real indices are reported for both compound pairs (area=%s)" % other_is_area)
+	_check(enters.size() == 2 and enters.has([1, 1]) and enters.has([3, 1]), "real indices are reported for both compound pairs (area=%s)" % other_is_area)
+	enters.clear()
+	gap.free()
+	await _ticks()
+	_check(enters == [[2, 1]] and exits == [[3, 1]] and object_events == ["enter"],
+		"removing an interior slot rebinds only the shifted visitor")
+	exits.clear()
 	first.disabled = true
 	await _ticks()
 	_check(exits == [[1, 1]] and object_events == ["enter"], "partial shape exit preserves the object-level overlap")

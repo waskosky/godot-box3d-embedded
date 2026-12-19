@@ -213,6 +213,11 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 		return; // Appending or enabling a static slot has no old neighbors.
 	}
 	const b3BodyId body = p_body->get_body_id();
+	// Between steps, edits can only remove old pairs. After a full pass on
+	// this body all its reporters are queued. A request to wake still matters.
+	if (!p_wake_neighbors && B3_ID_EQUALS(invalidated_support, body)) {
+		return;
+	}
 	const int capacity = b3Body_GetContactCapacity(body);
 	if (capacity <= 0) {
 		return;
@@ -229,11 +234,14 @@ void Box3DSpace3D::invalidate_body_contact_reports(Box3DBodyImpl3D* p_body, bool
 	// Capture old neighbors before a pose, filter or fixture change can break the pair.
 	// Native move events cover newly touching, woken rigid endpoints.
 	neighbor_contact_pairs.resize(capacity);
-	// Both native queries use body capacity. A single-slot query still walks
-	// the list but only copies and queues contacts on the affected fixture.
+	// Both queries use body capacity. Repeated slot edits can reuse the
+	// native fixture index, but they do not cover all neighbors.
 	const int count = p_slot != nullptr ?
 			b3Shape_GetContactData(p_slot->get_shape_id(), neighbor_contact_pairs.ptr(), capacity) :
 			b3Body_GetContactData(body, neighbor_contact_pairs.ptr(), capacity);
+	if (refresh && p_slot == nullptr) {
+		invalidated_support = body;
+	}
 	for (int i = 0; i < count; ++i) {
 		const b3ContactData& pair = neighbor_contact_pairs[i];
 		const b3BodyId a = b3Shape_GetBody(pair.shapeIdA);
@@ -461,10 +469,12 @@ void Box3DSpace3D::remove_shape_overlaps(b3ShapeId p_shape_id) {
 	}
 }
 
-void Box3DSpace3D::refresh_shape_indices(Box3DShapedObjectImpl3D* p_object) {
-	// Removing a slot renumbers surviving attachments without recreating their
-	// native fixtures. Rebind notification indices only on that mutation path.
-	for (int32_t i = 0; i < p_object->get_shape_count(); ++i) {
+void Box3DSpace3D::refresh_shape_indices(Box3DShapedObjectImpl3D* p_object, int32_t p_first) {
+	if (sensor_pairs.is_empty()) {
+		return;
+	}
+	// Only attachments after the removed slot can have shifted.
+	for (int32_t i = p_first; i < p_object->get_shape_count(); ++i) {
 		if (!p_object->has_shape_id(i)) {
 			continue;
 		}
@@ -586,6 +596,7 @@ void Box3DSpace3D::step(float p_step) {
 	}
 
 	_update_hinge_motor_limits(p_step);
+	invalidated_support = b3_nullBodyId;
 	b3World_Step(world_id, p_step, SUB_STEP_COUNT);
 
 	_pull_hit_events();

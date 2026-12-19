@@ -272,13 +272,18 @@ func _small_contact_caps() -> void:
 		"re-enable uses the saved transform and latest replacement geometry")
 	spare.disabled = true
 	await _ticks(2)
+	# Two full invalidations before the step must publish the final identity
+	# and slot. The next step must be able to invalidate the same body again.
+	PhysicsServer3D.body_attach_object_instance_id(floor_body.get_rid(), 0)
 	spare.free()
 	await _ticks(2)
-	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 1,
-		"removing a disabled slot renumbers a sleeping contact")
+	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 1
+			and remaining.get_contact_collider_id(0) == 0, "removing a disabled slot renumbers a sleeping contact")
+	PhysicsServer3D.body_attach_object_instance_id(floor_body.get_rid(), floor_body.get_instance_id())
 	floor_body.get_child(0).free()
 	await _ticks(2)
-	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0,
+	_check(remaining.sleeping and remaining.get_contact_count() > 0 and remaining.get_contact_collider_shape(0) == 0
+			and remaining.get_contact_collider_id(0) == floor_body.get_instance_id(),
 		"removing a different fixture updates sleeping collider slots")
 	var released := PhysicsServer3D.body_get_direct_state(bodies[2].get_rid())
 	_check(released.sleeping and released.get_contact_count() > 0 and released.get_contact_collider_shape(0) == 1,

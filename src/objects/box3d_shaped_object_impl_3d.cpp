@@ -318,7 +318,7 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 		shape_slots.reset();
 	}
 	if (space != nullptr && first < write) {
-		space->refresh_shape_indices(this);
+		space->refresh_shape_indices(this, int32_t(first));
 	}
 	_finish_shape_mutation(live_change);
 }
@@ -340,7 +340,7 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 		shape_slots.reset();
 	}
 	if (space != nullptr && p_index < (int32_t)shapes.size()) {
-		space->refresh_shape_indices(this);
+		space->refresh_shape_indices(this, p_index);
 	}
 	_finish_shape_mutation(live_change);
 }

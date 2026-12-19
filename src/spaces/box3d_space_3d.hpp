@@ -111,7 +111,7 @@ public:
 	// Removes cached sensor overlap counts involving a fixture before it is destroyed.
 	// Box3D end events may carry an invalid ID for either side after destruction.
 	void remove_shape_overlaps(b3ShapeId p_shape_id);
-	void refresh_shape_indices(Box3DShapedObjectImpl3D* p_object);
+	void refresh_shape_indices(Box3DShapedObjectImpl3D* p_object, int32_t p_first);
 
 	// Only live heightmaps and backface-enabled concave fixtures need a second ray pass.
 	void register_backface_fixture() { ++backface_fixture_count; }
@@ -251,6 +251,7 @@ private:
 	HashSet<Box3DBodyImpl3D*> contact_reporters;
 	LocalVector<Box3DBodyImpl3D*> contact_step_bodies;
 	LocalVector<b3ContactData> neighbor_contact_pairs;
+	b3BodyId invalidated_support = b3_nullBodyId;
 	HashSet<Box3DBodyImpl3D*> surface_velocity_bodies;
 	uint64_t contact_report_revision = 1;
 	uint64_t refreshed_contact_revision = 0;
