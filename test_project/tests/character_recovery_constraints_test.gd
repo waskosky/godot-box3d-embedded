@@ -251,6 +251,11 @@ func _test_crowded_recovery() -> void:
 				_fail("crowded report prefix changed point, normal or depth")
 	if not PhysicsServer3D.body_test_motion(mover, parameters) or PhysicsServer3D.body_get_state(mover, PhysicsServer3D.BODY_STATE_TRANSFORM) != initial:
 		_fail("crowded boolean recovery disagreed or changed the live body")
+	parameters.recovery_as_collision = false
+	var unreported := PhysicsTestMotionResult3D.new()
+	if PhysicsServer3D.body_test_motion(mover, parameters, unreported) or unreported.get_collision_count() != 0 or not unreported.get_travel().is_equal_approx(full.get_travel()):
+		_fail("disabling crowded recovery reports must keep every displacement constraint")
+	parameters.recovery_as_collision = true
 	parameters.exclude_bodies = [target]
 	if PhysicsServer3D.body_test_motion(mover, parameters):
 		_fail("crowded recovery ignored a per-query exclusion")

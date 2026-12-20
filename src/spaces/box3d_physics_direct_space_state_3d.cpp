@@ -547,17 +547,21 @@ bool recovery_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 	}
 	LocalVector<Box3DRecoveryContact> contacts;
 	box3d_recovery_contacts(ctx->query_shape, ctx->query_transform, p_shape_id, ctx->margin, contacts);
+	const int32_t slot = ctx->collisions && !contacts.is_empty() ? object->find_shape_index(p_shape_id) : -1;
 	for (const Box3DRecoveryContact& contact : contacts) {
 		const real_t depth = MAX(0.0f, ctx->margin - contact.separation);
 		const Vector3 normal = b3_to_godot(contact.normal).normalized();
 		append_recovery_plane(*ctx->planes, normal, depth, *body);
+		if (ctx->collisions == nullptr) {
+			continue;
+		}
 		MotionCollisionData collision;
 		collision.object = object;
 		collision.position = b3_to_godot(contact.point);
 		collision.normal = normal;
 		collision.depth = depth;
 		collision.local_shape = ctx->local_shape;
-		collision.collider_shape = object->find_shape_index(p_shape_id);
+		collision.collider_shape = slot;
 		ctx->collisions->append(collision);
 	}
 	return true;
@@ -936,6 +940,9 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 						static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(ray_context.shape_id))));
 				if (object != nullptr) {
 					append_recovery_plane(planes, normal, depth, *object);
+					if (!p_recovery_as_collision) {
+						continue;
+					}
 					MotionCollisionData collision;
 					collision.object = object;
 					collision.position = b3_to_godot(ray_context.point);
@@ -963,7 +970,8 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			context.margin = (float)margin;
 			context.planes = &planes;
 			context.local_shape = i;
-			context.collisions = &recovery_collisions;
+			// Always solve the planes. Only reported recovery needs contact details.
+			context.collisions = p_recovery_as_collision ? &recovery_collisions : nullptr;
 			b3World_OverlapShape(
 					space->get_world_id(),
 					context.query_transform.p,

@@ -84,6 +84,14 @@ func _run() -> void:
 	_check(regular_recovery.get_travel().is_equal_approx(recovery_result.get_travel()),
 			"collide_separation_ray affects casting, not overlap recovery")
 
+	recovery_parameters.recovery_as_collision = false
+	var unreported := PhysicsTestMotionResult3D.new()
+	_check(not PhysicsServer3D.body_test_motion(body.get_rid(), recovery_parameters, unreported)
+			and unreported.get_collision_count() == 0, "unreported ray recovery has no collision")
+	_check(unreported.get_travel().is_equal_approx(recovery_result.get_travel()),
+			"unreported ray recovery keeps its displacement")
+	recovery_parameters.recovery_as_collision = true
+
 	var slope_body := StaticBody3D.new()
 	# The obstacle's one-sided exception applies to both ray casting and recovery.
 	floor_body.add_collision_exception_with(body)
