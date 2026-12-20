@@ -667,18 +667,14 @@ int32_t Box3DPhysicsDirectSpaceState3D::_intersect_point(
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
 
-	const b3Vec3 point = godot_to_b3(p_position);
-	b3ShapeProxy proxy;
-	proxy.points = &point;
-	proxy.count = 1;
-	proxy.radius = 0.0f;
+	const b3ShapeProxy proxy{&b3Vec3_zero, 1, 0.0f};
 
 	OverlapContext context;
 	context.filter = &filter;
 	context.results = p_results;
 	context.max_results = p_max_results;
 
-	b3World_OverlapShape(space->get_world_id(), b3Vec3_zero, &proxy, filter.filter, overlap_result_fcn, &context);
+	b3World_OverlapShape(space->get_world_id(), godot_to_b3(p_position), &proxy, filter.filter, overlap_result_fcn, &context);
 
 	return context.count;
 }
@@ -701,7 +697,9 @@ int32_t Box3DPhysicsDirectSpaceState3D::_intersect_shape(
 		return 0;
 	}
 
-	const Box3DShapeProxy3D shape_proxy(shape, p_transform, p_margin);
+	// Keep the vertices relative to the query origin. Adding the world position
+	// before converting to the target frame can erase small gaps or overlaps.
+	const Box3DShapeProxy3D shape_proxy(shape, Transform3D(p_transform.basis, Vector3()), p_margin);
 	if (!shape_proxy.is_supported()) {
 		return 0;
 	}
@@ -714,7 +712,8 @@ int32_t Box3DPhysicsDirectSpaceState3D::_intersect_shape(
 	context.results = p_results;
 	context.max_results = p_max_results;
 
-	b3World_OverlapShape(space->get_world_id(), b3Vec3_zero, &shape_proxy.get_proxy(), filter.filter, overlap_result_fcn, &context);
+	b3World_OverlapShape(space->get_world_id(), godot_to_b3(p_transform.origin), &shape_proxy.get_proxy(),
+			filter.filter, overlap_result_fcn, &context);
 
 	return context.count;
 }
@@ -891,6 +890,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 
 	const double margin = MAX(p_margin, 0.001);
 	Transform3D recovered_transform = p_transform;
+	const Transform3D body_rotation(p_transform.basis, Vector3());
 	MotionCollisions recovery_collisions;
 	bool found_supported_shape = false;
 	bool recovered = false;
@@ -950,7 +950,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			if (!p_body.has_shape_id(i)) {
 				continue;
 			}
-			const Box3DShapeProxy3D shape_proxy(shape, recovered_transform * p_body.get_shape_transform(i), margin);
+			const Box3DShapeProxy3D shape_proxy(shape, body_rotation * p_body.get_shape_transform(i), margin);
 			if (!shape_proxy.is_supported()) {
 				continue;
 			}
@@ -966,7 +966,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			context.collisions = &recovery_collisions;
 			b3World_OverlapShape(
 					space->get_world_id(),
-					b3Vec3_zero,
+					context.query_transform.p,
 					&shape_proxy.get_proxy(),
 					filter.filter,
 					recovery_result_fcn,

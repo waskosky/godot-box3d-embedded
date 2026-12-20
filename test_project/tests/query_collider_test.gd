@@ -74,11 +74,73 @@ func _run() -> void:
 	character.queue_free()
 	rigid.queue_free()
 	floor_body.queue_free()
+	await _check_translated_queries()
 	if failures == 0:
 		print("RESULT: PASS - query hits carry their collider object")
 	else:
 		print("RESULT: FAIL - ", failures, " query collider assertion(s) failed")
 	quit(1 if failures > 0 else 0)
+
+
+func _check_translated_queries() -> void:
+	# Use binary-exact center offsets. Only the wall width changes to create
+	# either a 1 mm overlap or a 1.5 mm gap, outside the native overlap slop.
+	var ps := PhysicsServer3D
+	var space := ps.space_create()
+	ps.space_set_active(space, true)
+	var target := ps.body_create()
+	ps.body_set_mode(target, ps.BODY_MODE_STATIC)
+	var wall := ps.box_shape_create()
+	ps.shape_set_data(wall, Vector3(0.5, 2, 3))
+	ps.body_add_shape(target, wall)
+	ps.body_set_space(target, space)
+	var box := BoxShape3D.new()
+	var sphere := SphereShape3D.new()
+	var mover := ps.body_create()
+	ps.body_set_mode(mover, ps.BODY_MODE_KINEMATIC)
+	ps.body_add_shape(mover, box.get_rid())
+	ps.body_set_space(mover, space)
+	await physics_frame
+
+	var state := ps.space_get_direct_state(space)
+	var point := PhysicsPointQueryParameters3D.new()
+	var query := PhysicsShapeQueryParameters3D.new()
+	var params := PhysicsTestMotionParameters3D.new()
+	params.recovery_as_collision = true
+	params.margin = 0.001
+	point.exclude = [mover]
+	query.exclude = [mover]
+	var offset := Vector3(1, 0, 0.25)
+	var errors := [0, 0, 0, 0]
+	for distance in [0, 8192, 32768]:
+		var center := Vector3(distance, 0, -distance)
+		point.position = center + offset
+		for angle in [17, 27, 41, 57, 70]:
+			var basis := Basis(Vector3.UP, deg_to_rad(-angle))
+			ps.body_set_state(target, ps.BODY_STATE_TRANSFORM, Transform3D(basis, center))
+			# The extra quarter unit of X projects onto the wall normal.
+			sphere.radius = basis.x.x * 0.25
+			box.size = Vector3(2 * sphere.radius, 0.3, 0.3)
+			query.transform = Transform3D(basis, point.position + Vector3.RIGHT * 0.25)
+			params.from = query.transform
+			for gap: float in [-0.001, 0.0015]:
+				ps.shape_set_data(wall, Vector3(basis.x.dot(offset) - gap, 2, 3))
+				var clear := gap > 0.0
+				if state.intersect_point(point, 1).is_empty() != clear:
+					errors[0] += 1
+				query.shape = sphere
+				if state.intersect_shape(query, 1).is_empty() != clear:
+					errors[1] += 1
+				query.shape = box
+				if state.intersect_shape(query, 1).is_empty() != clear:
+					errors[2] += 1
+				if ps.body_test_motion(mover, params) == clear:
+					errors[3] += 1
+	for i in errors.size():
+		_check(errors[i] == 0, "%s remains consistent after translation (%d mismatches)" % [
+				["point", "sphere", "box", "body recovery"][i], errors[i]])
+	for rid in [mover, target, wall, space]:
+		ps.free_rid(rid)
 
 
 func _check(condition: bool, message: String) -> void:
