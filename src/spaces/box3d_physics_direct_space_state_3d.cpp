@@ -81,7 +81,7 @@ bool overlap_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 	result.collider = engine_object(result.collider_id);
 	result.shape = object->find_shape_index(p_shape_id);
 	ctx->count++;
-	return true;
+	return ctx->count < ctx->max_results;
 }
 
 struct ContactQueryContext {
@@ -660,6 +660,9 @@ int32_t Box3DPhysicsDirectSpaceState3D::_intersect_point(
 		PhysicsServer3DExtensionShapeResult* p_results,
 		int32_t p_max_results) {
 	ERR_FAIL_NULL_V(space, 0);
+	if (p_max_results <= 0 || p_collision_mask == 0 || (!p_collide_with_bodies && !p_collide_with_areas)) {
+		return 0;
+	}
 
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
@@ -694,6 +697,9 @@ int32_t Box3DPhysicsDirectSpaceState3D::_intersect_shape(
 
 	Box3DShapeImpl3D* shape = Box3DPhysicsServer3D::get_singleton()->get_shape(p_shape_rid);
 	ERR_FAIL_NULL_V(shape, 0);
+	if (p_max_results <= 0 || p_collision_mask == 0 || (!p_collide_with_bodies && !p_collide_with_areas)) {
+		return 0;
+	}
 
 	const Box3DShapeProxy3D shape_proxy(shape, p_transform, p_margin);
 	if (!shape_proxy.is_supported()) {
