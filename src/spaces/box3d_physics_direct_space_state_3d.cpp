@@ -1075,13 +1075,24 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	if (recovered && p_recovery_as_collision) {
 		Transform3D end_transform = recovered_transform;
 		end_transform.origin += p_motion * unsafe_fraction;
+		// Several normals can come from the same mesh. The end pose is fixed
+		// for this query, so validate them against one set of contacts per run.
+		b3ShapeId last_query = b3_nullShapeId;
+		b3ShapeId last_target = b3_nullShapeId;
+		LocalVector<Box3DRecoveryContact> end_contacts;
 		for (const MotionCollisionData& collision : recovery_collisions.values) {
 			// Recovery displacement still applies, but an initial floor contact
 			// must not keep a jumping character grounded after it has separated.
 			if (p_body.has_shape_id(collision.local_shape) && collision.object->has_shape_id(collision.collider_shape)) {
-				LocalVector<Box3DRecoveryContact> end_contacts;
-				box3d_recovery_contacts(p_body.get_shape_id(collision.local_shape), godot_to_b3_transform(end_transform),
-						collision.object->get_shape_id(collision.collider_shape), (float)margin + B3_LINEAR_SLOP + 1e-4f, end_contacts);
+				const b3ShapeId query = p_body.get_shape_id(collision.local_shape);
+				const b3ShapeId target = collision.object->get_shape_id(collision.collider_shape);
+				if (!B3_ID_EQUALS(query, last_query) || !B3_ID_EQUALS(target, last_target)) {
+					end_contacts.clear();
+					box3d_recovery_contacts(query, godot_to_b3_transform(end_transform), target,
+							(float)margin + B3_LINEAR_SLOP + 1e-4f, end_contacts);
+					last_query = query;
+					last_target = target;
+				}
 				for (const Box3DRecoveryContact& contact : end_contacts) {
 					if (b3_to_godot(contact.normal).dot(collision.normal) > 0.99f) {
 						if (p_result == nullptr) {

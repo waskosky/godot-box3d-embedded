@@ -104,6 +104,13 @@ func _run() -> void:
 		corner_wall = corner_wall or corner_result.get_collision_normal(index).dot(Vector3.RIGHT) > 0.99
 	if not corner_floor or not corner_wall:
 		_fail("one concave collider must preserve distinct floor and wall recovery normals")
+	# The same pair produces both normals. Only the face still touching at
+	# the end of each move belongs in the recovery report.
+	for away: Vector3 in [Vector3.UP, Vector3.RIGHT]:
+		var slide := _query(mesh_character, mesh_character.global_transform, away * 0.25)
+		var expected := Vector3.RIGHT if away == Vector3.UP else Vector3.UP
+		if slide.get_collision_count() != 1 or slide.get_collision_normal().dot(expected) < 0.99:
+			_fail("sliding away from one face of a mesh must retain only the other recovery normal")
 	for repeat in 20:
 		var repeated := _query(character, original)
 		if not repeated.get_travel().is_equal_approx(result.get_travel()) or not character.global_transform.is_equal_approx(original):
