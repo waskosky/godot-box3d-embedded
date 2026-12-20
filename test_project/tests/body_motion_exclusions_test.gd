@@ -46,6 +46,16 @@ func _run() -> void:
 					_fail("an earlier exclusion leaked into the next motion query")
 			elif hit or result.get_collision_count() or not result.get_travel().is_equal_approx(parameters.motion) or not result.get_remainder().is_zero_approx():
 				_fail("%s exclusion was ignored during %s" % [exclusion, "recovery" if recovery else "casting"])
+	# Zero motion can still depenetrate without a reported collision.
+	var stationary := PhysicsTestMotionParameters3D.new()
+	stationary.from.origin = Vector3(0, 0.2, 0)
+	stationary.motion = Vector3.ZERO
+	stationary.recovery_as_collision = false
+	var recovery_result := PhysicsTestMotionResult3D.new()
+	if PhysicsServer3D.body_test_motion(character.get_rid(), stationary, recovery_result):
+		_fail("stationary recovery was reported despite recovery_as_collision being disabled")
+	if recovery_result.get_travel().y < 0.049 or recovery_result.get_collision_count() != 0:
+		_fail("stationary recovery lost its displacement or retained contacts")
 	if failures == 0:
 		print("RESULT: PASS - motion handles optional results and exclusions for casts and recovery")
 	quit(1 if failures else 0)

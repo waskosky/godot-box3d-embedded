@@ -993,7 +993,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	const float tie_tolerance = p_max_collisions > 1 && motion_length > CMP_EPSILON ?
 			CMP_EPSILON / motion_length : 0.0f;
 
-	for (int32_t i = 0; i < p_body.get_shape_count(); i++) {
+	// Recovery already visited the shapes. With no sweep, skip rebuilding
+	// their proxies but still resolve and report the recovered pose below.
+	const int32_t sweep_shape_count = p_motion.is_zero_approx() ? 0 : p_body.get_shape_count();
+	for (int32_t i = 0; i < sweep_shape_count; i++) {
 		if (p_body.is_shape_disabled(i)) {
 			continue;
 		}
@@ -1014,9 +1017,6 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			continue;
 		}
 		found_supported_shape = true;
-		if (p_motion.is_zero_approx()) {
-			continue;
-		}
 
 		MotionCastContext context;
 		context.filter = &filter;
