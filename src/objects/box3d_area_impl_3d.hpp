@@ -92,6 +92,7 @@ protected:
 
 	bool _is_sensor_body() const override { return true; }
 	bool _sensor_events_enabled() const override;
+	bool _sensor_visitor_only() const override { return monitorable && !_needs_overlaps(); }
 	uint32_t _shape_collision_mask() const override;
 
 private:

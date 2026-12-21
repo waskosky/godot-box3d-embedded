@@ -104,24 +104,27 @@ void Box3DAreaImpl3D::set_param(PhysicsServer3D::AreaParameter p_param, const Va
 }
 
 bool Box3DAreaImpl3D::_sensor_events_enabled() const {
-	// The native flag controls both querying and visitor participation. A
-	// monitorable-only area must remain available to other monitoring areas.
+	// Monitorable areas must stay visible even when they have no outgoing searches.
 	return monitorable || _needs_overlaps();
 }
 
 uint32_t Box3DAreaImpl3D::_shape_collision_mask() const {
-	// Passive visitors still expose their layer to observers and direct queries.
-	// Suppress only their outgoing mask so two passive areas can be pruned
-	// by the native tree. Keep the requested mask for the next subscription.
+	// Preserve the requested mask for the next subscription and expose the
+	// layer to observers and direct queries even when the outgoing mask is zero.
 	return _needs_overlaps() ? collision_mask : 0;
 }
 
 void Box3DAreaImpl3D::_update_sensor_events() {
 	_update_shape_filters();
+	// Track subscriptions, independent of live layer and mask edits. Passive
+	// visitors have no callback or field that can consume outgoing pairs.
+	const bool visitor_only = _sensor_visitor_only();
 	const bool enabled = _sensor_events_enabled();
 	for (int32_t i = 0; i < get_shape_count(); ++i) {
 		if (has_shape_id(i)) {
-			b3Shape_EnableSensorEvents(get_shape_id(i), enabled);
+			const b3ShapeId shape = get_shape_id(i);
+			b3Shape_EnableSensorEvents(shape, enabled);
+			b3Shape_SetSensorVisitorOnly(shape, visitor_only);
 		}
 	}
 }

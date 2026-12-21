@@ -14,6 +14,7 @@ func _run() -> void:
 	await _interrupted_enters(false)
 	await _interrupted_enters(true)
 	await _monitorable()
+	await _passive_compound()
 	await _monitoring_enable(false)
 	await _monitoring_enable(true)
 	await _rearm(false)
@@ -225,6 +226,47 @@ func _monitorable() -> void:
 	await _ticks()
 	_check(not observer.overlaps_area(visitor) and events == ["in", "out"], "changing visitor roles never restarts the observer's overlap")
 	body.free()
+	visitor.free()
+	observer.free()
+	await _ticks(2)
+
+
+func _passive_compound() -> void:
+	var observer := _area()
+	observer.collision_mask = 2
+	var visitor := Area3D.new()
+	visitor.monitoring = false
+	visitor.monitorable = true
+	visitor.collision_layer = 2
+	visitor.collision_mask = 0
+	_sphere(visitor, Vector3.ZERO, 0.5)
+	root.add_child(visitor)
+	var events: Array = []
+	observer.area_entered.connect(func(_other): events.append("in"))
+	observer.area_exited.connect(func(_other): events.append("out"))
+	await _ticks()
+	var second := _sphere(visitor, Vector3.RIGHT, 0.5)
+	await _ticks()
+	var ray := PhysicsRayQueryParameters3D.create(Vector3.UP * 3, Vector3.DOWN * 3, 2)
+	ray.collide_with_areas = true
+	var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(hit.get("collider") == visitor and events == ["in"], "a new passive fixture remains observable and selectable")
+	visitor.monitoring = true
+	await _ticks()
+	_check(not visitor.overlaps_area(observer), "monitoring with an empty mask stays one-way")
+	visitor.collision_mask = 1
+	await _ticks()
+	_check(visitor.overlaps_area(observer), "a live mask activates the reverse direction without motion")
+	visitor.collision_mask = 0
+	await _ticks()
+	_check(not visitor.overlaps_area(observer) and events == ["in"], "only the reverse direction ends on mask removal")
+	visitor.monitoring = false
+	visitor.get_child(0).disabled = true
+	await _ticks()
+	_check(events == ["in"] and observer.overlaps_area(visitor), "the later passive fixture holds the overlap")
+	second.disabled = true
+	await _ticks()
+	_check(events == ["in", "out"], "losing the final passive fixture emits one exit")
 	visitor.free()
 	observer.free()
 	await _ticks(2)

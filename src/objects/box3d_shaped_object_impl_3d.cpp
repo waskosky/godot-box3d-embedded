@@ -663,6 +663,9 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 	}
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id)) {
+		if (_sensor_visitor_only()) {
+			b3Shape_SetSensorVisitorOnly(shape_id, true);
+		}
 		if (p_instance.get_shape()->is_backface_collision_enabled()) {
 			space->register_backface_fixture();
 		}

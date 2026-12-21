@@ -46,12 +46,12 @@ after it entered a gravity field, or reused before monitoring is re-enabled.
 Each shape's exit uses the ID reported at entry. Changing the ID alone does
 not force a physical exit or restart an active subscription.
 
+### Passive areas
+
 Areas without monitoring callbacks or field overrides keep their configured
-collision mask in Godot but use a zero outgoing mask in the native filter.
-This lets the tree prune pairs of passive areas without hiding a monitorable
-visitor from an observer or changing its layer for direct queries. Enabling
-monitoring or an override restores the requested mask. No scene edits are
-needed. This does not eliminate all native sensor searches.
+collision mask in Godot and use a zero outgoing mask in the native filter.
+The initial optimization in `13626da` pruned passive pairs at the leaves.
+Each monitorable sensor still searched the trees every step.
 
 One observer covering 1,024 monitorable-only spheres on layer 1 with mask 1
 reported all 1,024 at the end of every timed window. With the same scene and masks:
@@ -72,11 +72,33 @@ used the same adapter changes in a different workload.
 
 ## Work reduction and limits
 
-An area with no monitoring callbacks, no overrides and `monitorable = false`
-disables native sensor events, not its fixture. Scripted rays/shape queries still
-see it. The native event switch also controls visitor participation, so a
-monitorable-only area conservatively retains events. An override-only area keeps
-the overlaps it needs even with monitoring disabled.
+The adapter now uses `b3Shape_SetSensorVisitorOnly` from native Box3D
+`b94e501` for monitorable areas without callbacks or field overrides. These
+areas skip their own three tree searches and continuous hits. They keep
+their layers and proxies for direct queries, and convex areas remain visible
+to other observers. A passive area with `monitorable = false` disables sensor
+events entirely.
+
+The adapter sets the role on new fixtures and refreshes it when monitoring,
+monitorability or field membership changes. The next step retires outgoing
+overlaps or collects new ones, including stationary pairs. The observer's
+existing overlap survives these direction changes. An override continues to
+collect overlaps even without callbacks.
+
+An active area keeps its search role when its mask temporarily goes to zero.
+Tying the role to every zero-mask transition required an extra pass over all
+shapes on each such edit. In a Linux Release test of 32 eight-shape areas
+this increased median main-thread CPU time per batch from 15.7 to 24.7 µs.
+The two builds alternated in two ABBA blocks with 2,048 batches per run.
+Keeping the role tied to subscriptions preserves the existing mask edit path.
+
+In a single-worker native test with one observer and 1,024 monitorable-only
+spheres, tree queries per settled step fell from 3,075 to 3. The observer
+retained all 1,024 visitors. With 64 spheres per cluster the tree reported
+77,632 node visits before and 1,024 after. With 1,024 active fields in
+clusters of 16, both builds made 3,075 queries and 30,704 node visits.
+These counts compare `22419d0` and `b94e501` with the adapter's mirrored
+filters. The historical Web results below predate this change.
 
 Damping and uniform gravity configuration are recomputed only when dirty:
 membership, area settings/priority, body settings/mode, custom integration or
@@ -89,16 +111,17 @@ the list of occupants. Newly entering or leaving bodies still change that
 list, and a waking body uses the latest field on its first step. Direct-state
 getters still resolve current settings on demand.
 
-Active sensors still perform native overlap queries every step. This change is
-not a sleeping-sensor broadphase cache or a general dense-pile optimization.
-No overall game, Web, physical-device or memory improvement is claimed.
+Active sensors still perform native overlap queries on every step. Game, Web
+and device frame times need separate measurements with matching builds.
 
 ## Validation
 
 The focused [detection regression](../test_project/tests/area_detection_contract_test.gd)
 covers directed live filters, monitorability, monitoring restart with/without
 overrides, rapid subscription replacement, body/area compound pairs, slot
-compaction and dormant query visibility. It fails against the previous runtime.
+compaction and dormant query visibility. It also checks that adding a second
+passive fixture, toggling the reverse mask, and removing fixtures one at a time
+preserve the original observer's enter and exit sequence.
 The [environment regression](../test_project/tests/area_environment_cache_test.gd)
 checks edits while asleep, the first wake step, moved point fields, mode changes
 and custom integration. Existing area priority/gravity/CCD, damping, cleanup,
