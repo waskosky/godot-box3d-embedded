@@ -4,23 +4,20 @@
 
 #include <godot_cpp/classes/physics_direct_space_state3d_extension.hpp>
 #include <godot_cpp/classes/physics_server3d_extension.hpp>
-#include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
 #include <box3d/types.h>
 
 using namespace godot;
 
-// Builds a b3QueryFilter matching Godot's mask-vs-layer query semantics, plus a
-// side-channel RID exclude-set since Box3D has no native per-query RID-exclude list.
-// Callers check should_exclude() from inside their b3*ResultFcn/b3CastResultFcn callback
-// alongside whatever the callback itself needs.
+// Godot owns per-call RID and object exclusions. Body motion also checks
+// the moving body's pair policy in the synchronous query callbacks.
 struct Box3DQueryFilter3D {
 	b3QueryFilter filter = godot_to_b3_query_filter(UINT32_MAX);
-	HashSet<RID> exclude;
+	struct Motion;
+	Motion* motion = nullptr;
 	const PhysicsDirectSpaceState3DExtension* direct_state = nullptr;
 	const PhysicsServer3DExtension* motion_server = nullptr;
-	RID motion_body;
 	bool collide_with_bodies = true;
 	bool collide_with_areas = false;
 	bool pick_ray = false;
@@ -35,7 +32,7 @@ struct Box3DQueryFilter3D {
 	void set_collision_mask(uint32_t p_collision_mask) { filter = godot_to_b3_query_filter(p_collision_mask); }
 
 	bool should_exclude(const RID& p_rid, uint64_t p_object_id = 0) const {
-		return exclude.has(p_rid) || (direct_state != nullptr && direct_state->is_body_excluded_from_query(p_rid)) ||
+		return (direct_state != nullptr && direct_state->is_body_excluded_from_query(p_rid)) ||
 				(motion_server != nullptr && (motion_server->body_test_motion_is_excluding_body(p_rid) ||
 						motion_server->body_test_motion_is_excluding_object(p_object_id)));
 	}

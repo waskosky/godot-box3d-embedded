@@ -333,6 +333,30 @@ matched their checksums. Inner bundle SHA-256:
 `1c60226a4d5c9bf7b9a8b52135043ffc3b779560a85317b1b8334404afe0f541`.
 Software rendering does not establish device timing or memory budgets.
 
+### Motion query cost with collision exceptions
+
+The December 8 [joint correction](#joint-exclusions-and-live-filter-edits)
+made each motion query visit every joint attached to the mover. The query
+also built a fresh RID set for itself and all its explicit exceptions.
+Even a clear path paid this cost.
+
+Motion now skips the mover by identity and checks both bodies' exception
+maps for nearby candidates. For ordinary joints, the query can inspect
+candidate links up to the mover's link count in total. If more work is
+needed, it indexes live collision-disabled partners from the mover once.
+Recovery, sweeps and separation rays share that index until the call
+returns. [Motion tests](../test_project/tests/body_motion_exclusions_test.gd)
+cover a compound target, an unrelated later hit, per-call exclusions and
+joint changes between calls.
+
+A local Linux x86-64 Release comparison against `bc9180f` used Godot 4.8
+stable, one physics worker and four launches per build in balanced order.
+The median time for a clear 10 cm capsule move with 16 explicit exceptions
+fell from 3.62 to 1.86 µs per query. With 512 exceptions it fell from
+75.47 to 1.80 µs. A sweep through all 512 excluded boxes to a wall fell
+from 736 to 649 µs. These stress cases measure individual headless queries.
+Matching Web and device qualification remains open.
+
 ## Sleep requests and zero loads
 
 ### Batch order

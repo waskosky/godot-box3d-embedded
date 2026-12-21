@@ -8,6 +8,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_test_jointed_targets()
 	var floor_body := StaticBody3D.new()
 	floor_body.position.y = -0.5
 	var floor_collision := CollisionShape3D.new()
@@ -59,6 +60,52 @@ func _run() -> void:
 	if failures == 0:
 		print("RESULT: PASS - motion handles optional results and exclusions for casts and recovery")
 	quit(1 if failures else 0)
+
+
+func _test_jointed_targets() -> void:
+	var ps := PhysicsServer3D
+	var space := ps.space_create()
+	ps.space_set_active(space, true)
+	var shape := BoxShape3D.new()
+	var actor := ps.body_create()
+	var near := ps.body_create()
+	var far := ps.body_create()
+	for body in [actor, near, far]:
+		ps.body_set_mode(body, ps.BODY_MODE_KINEMATIC if body == actor else ps.BODY_MODE_RIGID)
+		ps.body_add_shape(body, shape.get_rid())
+		ps.body_set_space(body, space)
+	ps.body_set_state(near, ps.BODY_STATE_TRANSFORM, Transform3D(Basis.IDENTITY, Vector3.RIGHT * 3))
+	ps.body_set_state(far, ps.BODY_STATE_TRANSFORM, Transform3D(Basis.IDENTITY, Vector3.RIGHT * 6))
+	ps.body_add_shape(near, shape.get_rid(), Transform3D(Basis.IDENTITY, Vector3.RIGHT))
+	var link := ps.joint_create()
+	var extra := ps.joint_create()
+	ps.joint_make_pin(link, near, Vector3.ZERO, actor, Vector3.RIGHT * 3)
+	ps.joint_disable_collisions_between_bodies(link, true)
+	var params := PhysicsTestMotionParameters3D.new()
+	params.motion = Vector3.RIGHT * 8
+	var result := PhysicsTestMotionResult3D.new()
+
+	# The near body starts with one link, then has more links than the mover.
+	# Skipping both of its shapes must never hide the unrelated far body.
+	for stacked in [false, true]:
+		if stacked:
+			ps.joint_make_pin(extra, near, Vector3.RIGHT * 3, far, Vector3.ZERO)
+			ps.joint_disable_collisions_between_bodies(extra, true)
+		if not ps.body_test_motion(actor, params, result) or result.get_collider_rid() != far:
+			_fail("joint exclusion did not leave the later hit intact")
+		params.exclude_bodies = [far]
+		if ps.body_test_motion(actor, params):
+			_fail("joint and per-call exclusions did not combine")
+		params.exclude_bodies = []
+
+	ps.joint_disable_collisions_between_bodies(link, false)
+	if not ps.body_test_motion(actor, params, result) or result.get_collider_rid() != near:
+		_fail("the next motion query retained an old joint exclusion")
+	ps.body_add_collision_exception(near, actor)
+	if not ps.body_test_motion(actor, params, result) or result.get_collider_rid() != far:
+		_fail("reverse exception did not override the enabled joint")
+	for rid in [extra, link, actor, near, far, space]:
+		ps.free_rid(rid)
 
 
 func _fail(message: String) -> void:

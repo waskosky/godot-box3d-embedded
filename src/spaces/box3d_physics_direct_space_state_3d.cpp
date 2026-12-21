@@ -17,9 +17,58 @@
 #include <box3d/collision.h>
 
 #include <godot_cpp/templates/hash_map.hpp>
+#include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 
 #include <optional>
+
+// Lives for one body_test_motion call, across recovery, sweeps and separation rays.
+struct Box3DQueryFilter3D::Motion {
+	const Box3DBodyImpl3D& body;
+	uint32_t remaining_checks;
+	std::optional<HashSet<const Box3DBodyImpl3D*>> blocked;
+
+	explicit Motion(const Box3DBodyImpl3D& p_body) :
+			body(p_body), remaining_checks(body.get_joints().size()) {}
+
+	bool excludes(const Box3DBodyImpl3D& p_other) {
+		// Every joint, including a one-sided exception, links both endpoints.
+		if (body.get_joints().is_empty() || p_other.get_joints().is_empty()) {
+			return false;
+		}
+		if (body.get_collision_exceptions().has(p_other.get_rid()) || p_other.get_collision_exceptions().has(body.get_rid())) {
+			return true;
+		}
+
+		// A candidate often has just one joint. Bound total candidate-side work
+		// by the cost of walking the mover's own links once, even on compounds.
+		const auto& joints = p_other.get_joints();
+		if (joints.size() <= remaining_checks) {
+			remaining_checks -= joints.size();
+			for (const Box3DJointImpl3D* joint : joints) {
+				if ((joint->get_body_a() == &body || joint->get_body_b() == &body) &&
+						joint->is_collision_disabled() && joint->has_joint_id()) {
+					return true;
+				}
+			}
+			return false;
+		}
+		if (!blocked) {
+			remaining_checks = 0;
+			blocked.emplace();
+			for (const Box3DJointImpl3D* joint : body.get_joints()) {
+				if (!joint->is_collision_disabled()) {
+					continue;
+				}
+				const auto* other = joint->get_body_a() == &body ? joint->get_body_b() : joint->get_body_a();
+				if (other != nullptr && joint->has_joint_id()) {
+					blocked->insert(other);
+				}
+			}
+		}
+		return blocked->has(&p_other);
+	}
+};
 
 namespace {
 
@@ -32,7 +81,7 @@ struct OverlapContext {
 
 bool should_report(void* p_user_data, const Box3DQueryFilter3D& p_filter, Box3DShapedObjectImpl3D*& r_object) {
 	auto* object = static_cast<Box3DShapedObjectImpl3D*>(p_user_data);
-	if (object == nullptr) {
+	if (object == nullptr || (p_filter.motion != nullptr && object == &p_filter.motion->body)) {
 		return false;
 	}
 	const bool is_area = dynamic_cast<Box3DAreaImpl3D*>(object) != nullptr;
@@ -45,10 +94,7 @@ bool should_report(void* p_user_data, const Box3DQueryFilter3D& p_filter, Box3DS
 	if (p_filter.should_exclude(object->get_rid(), object->get_instance_id())) {
 		return false;
 	}
-	// Exception lists are owned one-sided, but motion pairs reject either side's
-	// exception. Direct queries have no originating body and keep their own filters.
-	if (p_filter.motion_body.is_valid() && !is_area &&
-			static_cast<Box3DBodyImpl3D*>(object)->get_collision_exceptions().has(p_filter.motion_body)) {
+	if (p_filter.motion != nullptr && !is_area && p_filter.motion->excludes(*static_cast<Box3DBodyImpl3D*>(object))) {
 		return false;
 	}
 	if (p_filter.pick_ray && !object->is_ray_pickable()) {
@@ -851,7 +897,7 @@ Vector3 Box3DPhysicsDirectSpaceState3D::_get_closest_point_to_object_volume(cons
 }
 
 bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
-		Box3DShapedObjectImpl3D& p_body,
+		Box3DBodyImpl3D& p_body,
 		const Transform3D& p_transform,
 		const Vector3& p_motion,
 		double p_margin,
@@ -875,22 +921,8 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	Box3DQueryFilter3D filter;
 	filter.set_collision_mask(p_body.get_collision_mask());
 	filter.motion_server = Box3DPhysicsServer3D::get_singleton();
-	filter.motion_body = p_body.get_rid();
-	filter.exclude.insert(p_body.get_rid());
-	if (auto* body = dynamic_cast<Box3DBodyImpl3D*>(&p_body)) {
-		for (const KeyValue<RID, Box3DFilterJointImpl3D*>& entry : body->get_collision_exceptions()) {
-			filter.exclude.insert(entry.key);
-		}
-		for (const Box3DJointImpl3D* joint : body->get_joints()) {
-			if (!joint->is_collision_disabled()) {
-				continue;
-			}
-			const Box3DBodyImpl3D* other = joint->get_body_a() == body ? joint->get_body_b() : joint->get_body_a();
-			if (other != nullptr && !filter.exclude.has(other->get_rid()) && joint->has_joint_id()) {
-				filter.exclude.insert(other->get_rid());
-			}
-		}
-	}
+	Box3DQueryFilter3D::Motion motion(p_body);
+	filter.motion = &motion;
 
 	const double margin = MAX(p_margin, 0.001);
 	Transform3D recovered_transform = p_transform;
