@@ -335,6 +335,29 @@ Software rendering does not establish device timing or memory budgets.
 
 ## Sleep requests and zero loads
 
+### Batch order
+
+The adapter now pins native Box3D `d7f9112`. The 16 December correction
+preserved the motion of connected neighbors when a single body requested
+sleep. Its one-way search could repeatedly traverse bodies that had already
+requested sleep, especially in reverse order.
+
+The native search now checks the last blocking slot against current island
+membership and motion, then looks in both directions when needed. Only the
+search order changes. A wake, a split or a moving support can still prevent
+sleep. The final request still verifies every other body before sleeping the
+group. Automatic sleep and ordinary simulation steps use the existing paths.
+
+For a Linux x86-64 chain of 4,096 dynamic bodies joined in creation order,
+the first 4,095 reverse-order requests checked 8,386,560 peers on `b94e501`
+and 4,095 on `d7f9112`. In forward order both checked 4,095. The last
+request checked another 4,095 in each case. These are native peer checks
+in an explicit batch. Whole-frame and Web performance require separate
+measurements. The native `BatchSleepRequests` regression covers odd and
+even groups, cancellation, repeated requests and a joint split.
+
+### December 16 behavior and measurements
+
 [Adapter 09576cc](https://github.com/waskosky/godot-box3d-embedded/commit/09576ccb162a26ba604cde0248b47ba9d344771e)
 pins [Box3D c0cce43](https://github.com/waskosky/box3d/commit/c0cce43b7d3ca07f8c4cc82ff57091a160f7e22f)
 on `integration/next`. See [gameplay changes](behavior-differences.md#after-preview-9-integrationnext)
