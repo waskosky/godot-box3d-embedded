@@ -546,6 +546,33 @@ process RSS respectively, with warm baselines near 121 MiB. These figures
 measure construction on a shared host. They do not establish a speedup
 for single triangles, steady simulation, Web or mobile workloads.
 
+## Capsule contact queries on terrain
+
+Box3D `5e41c4d` exposes the distance from the capsule segment to the
+triangle alongside the existing manifold. The adapter can rule out a second
+distance calculation when the gap after subtracting the capsule radius is
+strictly larger than the requested margin. Direct queries retain their
+contact tolerance. The original margin check still handles close edges,
+wide margins and cases where the one-sided test skipped the distance
+calculation. The solver uses the same manifold and simplex cache.
+
+The [direct query test](../test_project/tests/direct_query_geometry_test.gd)
+checks both sides of the margin, including a gap just inside the tolerance.
+The [recovery test](../test_project/tests/character_recovery_geometry_test.gd)
+covers a margin larger than the native speculative range on meshes and
+heightmaps. Across 48 local capsule fixtures the same 17,060 triangle
+visits required 15,575 additional distance checks before and 542 after.
+Both builds accepted 1,485 manifolds and returned matching movement and
+contact data. Counts include both boolean and detailed queries.
+
+A shared Linux x86-64 host ran Godot 4.8 stable headless with one physics
+worker, four Release launches per build in balanced order. Compared with
+`c34b0b4`, a 0.35 m radius capsule walking along a V-shaped mesh with
+25 cm spacing went from 76.0 to 63.4 µs per tick in median elapsed time.
+On flat terrain the walking medians were 20.4 and 20.5 µs, with overlapping
+ranges. These are movement calls on synthetic surfaces. Matching Web and
+device validation remains open.
+
 ## Godot 4.8 and terrain queries
 
 See [matching builds and browser results](web-preview.md#godot-48-and-terrain-queries).

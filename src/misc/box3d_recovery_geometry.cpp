@@ -118,23 +118,29 @@ bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) 
 	b3SimplexCache simplex_cache{};
 	b3SATCache sat_cache{};
 	const Geometry& query = *ctx.query;
+	const float margin = ctx.margin + (ctx.direct ? CONTACT_EPSILON : 0.0f);
+	bool check_margin = true;
 	if (query.type == b3_sphereShape) {
 		b3CollideTriangleAndSphere(&manifold, 32, triangle, &query.sphere);
 	} else if (query.type == b3_capsuleShape) {
-		b3CollideTriangleAndCapsule(&manifold, 32, triangle, &query.capsule, &simplex_cache);
+		// The fallback starts from the same triangle and segment with an empty
+		// simplex. Only run it when the first distance permits a margin contact
+		// or the native one-sided test skipped the distance calculation.
+		const float distance = b3CollideTriangleAndCapsuleWithDistance(&manifold, 32, triangle, &query.capsule, &simplex_cache);
+		check_margin = distance < 0.0f || distance - query.capsule.radius <= margin;
 	} else if (query.type == b3_hullShape) {
 		b3CollideTriangleAndHull(&manifold, 32, triangle[0], triangle[1], triangle[2], query.hull, &sat_cache, true);
 	}
 	const uint32_t count_before = ctx.contacts->size();
 	append_manifold(manifold, ctx.query_transform, false, ctx.margin, *ctx.contacts);
-	if (ctx.contacts->size() == count_before) {
+	if (ctx.contacts->size() == count_before && check_margin) {
 		// Terrain is one-sided, like the simulated fixtures. Margin contacts on
 		// the back of a triangle must not create a second, opposing surface.
 		const b3Vec3 face_normal = b3Normalize(b3Cross(b3Sub(triangle[1], triangle[0]), b3Sub(triangle[2], triangle[0])));
 		const b3ShapeProxy proxy = query.proxy();
 		if (b3Dot(face_normal, b3Sub(query.center(), triangle[0])) >= 0.0f) {
 			append_margin_contact({triangle, 3, 0.0f}, proxy, b3Transform_identity, ctx.query_transform,
-					ctx.margin + (ctx.direct ? CONTACT_EPSILON : 0.0f), *ctx.contacts, ctx.direct);
+					margin, *ctx.contacts, ctx.direct);
 		}
 	}
 	// Count accepted contacts, not candidate triangles. The caller clips the last manifold.

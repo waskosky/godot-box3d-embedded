@@ -155,6 +155,22 @@ func _test_terrain_margin_rotation(state: PhysicsDirectSpaceState3D) -> void:
 					_check(rest.get("rid") == target.get_rid() and rest.get("normal", Vector3.ZERO).dot(Vector3.RIGHT) > 0.99,
 						"terrain edge margin retains collider identity and geometric normal")
 					_check_pairs(pairs, Vector3.LEFT, gap, "terrain edge margin")
+	# A capsule beyond the native speculative range can still be in the
+	# query margin. The segment height and the capsule radius are distinct.
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.25
+	capsule.height = 1.0
+	for gap: float in [0.04, 0.0625, 0.062505, 0.063]:
+		var query := _query(capsule, target.position + Vector3(0.5, 0.5 + gap, 0), 0.0625)
+		var pairs := state.collide_shape(query, 1)
+		var rest := state.get_rest_info(query)
+		var expected := gap < 0.063
+		_check(not pairs.is_empty() == expected and not rest.is_empty() == expected,
+			"capsule terrain margin respects the contact tolerance at gap %s" % gap)
+		if expected:
+			_check(rest.get("rid") == target.get_rid() and rest.get("normal", Vector3.ZERO).dot(Vector3.UP) > 0.99,
+				"capsule margin keeps the terrain witness")
+			_check_pairs(pairs, Vector3.DOWN, gap, "capsule terrain margin")
 	# Both start in front; only the second center is still in front at the rim.
 	for height: float in [0.25, 0.75]:
 		var query := _query(CapsuleShape3D.new(), target.position + Vector3(2, height, 0))
