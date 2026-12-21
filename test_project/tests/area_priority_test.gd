@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_priority()
+	await _test_live_field_order()
 	await _test_point_gravity_center()
 	await _test_gravity_direction_length()
 	await _test_override_composition()
@@ -55,6 +56,35 @@ func _test_priority() -> void:
 	outer.queue_free()
 	inner.queue_free()
 	body.queue_free()
+	await physics_frame
+
+
+func _test_live_field_order() -> void:
+	# Distinct powers of two make a missing or duplicated field visible.
+	var fields: Array[Area3D] = []
+	for i in 4:
+		var field := _make_area(Vector3.ZERO, Vector3.ONE * 20)
+		field.gravity_direction = Vector3.RIGHT
+		field.gravity = 1 << i
+		field.priority = [2, 8, 8, 12][i]
+		field.gravity_space_override = Area3D.SPACE_OVERRIDE_COMBINE_REPLACE if i in [1, 2] else Area3D.SPACE_OVERRIDE_COMBINE
+		fields.append(field)
+	var body := _make_body(Vector3.ZERO)
+	for tick in 4: await physics_frame
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	var winner := fields[1] if fields[1].get_rid().get_id() > fields[2].get_rid().get_id() else fields[2]
+	var other := fields[1] if winner == fields[2] else fields[2]
+	_check(state.total_gravity.x == 8.0 + winner.gravity, "equal priority uses descending RID")
+	fields[0].priority = 20
+	_check(state.total_gravity.x == 9.0 + winner.gravity, "moving a field to the front counts it once")
+	fields[3].priority = 1
+	_check(state.total_gravity.x == 1.0 + winner.gravity, "moving a field behind the cutoff takes effect immediately")
+	winner.gravity_space_override = Area3D.SPACE_OVERRIDE_DISABLED
+	_check(state.total_gravity.x == 1.0 + other.gravity, "disabling the winner exposes the other tied field")
+	winner.gravity_space_override = Area3D.SPACE_OVERRIDE_COMBINE_REPLACE
+	_check(state.total_gravity.x == 1.0 + winner.gravity, "restoring the winner preserves the tie break")
+	body.free()
+	for field in fields: field.free()
 	await physics_frame
 
 

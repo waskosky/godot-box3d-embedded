@@ -12,6 +12,7 @@
 
 #include <box3d/box3d.h>
 
+#include <algorithm>
 #include <limits>
 
 namespace {
@@ -404,11 +405,16 @@ void Box3DSpace3D::_set_body_override(Box3DBodyImpl3D* p_body, Box3DAreaImpl3D* 
 	if (p_enabled) {
 		auto& list = body_override_areas[p_body];
 		p_body->mark_environment_dirty();
-		if (!list.has(p_area)) {
+		// Only this area's priority may have changed. Removing its old entry
+		// leaves the other fields in priority and RID order.
+		list.erase(p_area);
+		if (list.is_empty()) {
 			list.push_back(p_area);
+		} else {
+			auto* first = list.ptr();
+			auto* slot = std::lower_bound(first, first + list.size(), p_area, AreaPriorityComparator{});
+			list.insert(static_cast<uint32_t>(slot - first), p_area);
 		}
-		// Also called when the priority of an area already in the list changes.
-		list.sort_custom<AreaPriorityComparator>();
 	} else if (auto* list = body_override_areas.getptr(p_body)) {
 		p_body->mark_environment_dirty();
 		list->erase(p_area);

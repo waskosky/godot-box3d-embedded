@@ -114,6 +114,33 @@ getters still resolve current settings on demand.
 Active sensors still perform native overlap queries on every step. Game, Web
 and device frame times need separate measurements with matching builds.
 
+## Updating overlapping fields
+
+The per-body index added in `67e1e61` used to sort the entire list after each
+addition or priority change. Each edit now removes any entry for that area
+and finds its new position by binary search. Finding the old entry and
+shifting pointers still take linear time. The [priority test](../test_project/tests/area_priority_test.gd)
+checks that reads between steps see the new order, including descending RID
+for ties and disabling and restoring a field that stops further accumulation.
+
+On Linux x86-64 with Godot 4.8, a Release adapter and one Box3D worker,
+64 sleeping bodies shared all fields. The table shows median thread CPU
+time in milliseconds for reversing every priority and then restoring it.
+The run order was ABBA then BAAB, with A at `be82609` and B using ordered
+insertion. Both builds used native Box3D `67b1841`.
+
+| Fields | Previous | Ordered insertion |
+| ---: | ---: | ---: |
+| 8 | 0.161 | 0.138 |
+| 32 | 1.507 | 0.571 |
+| 64 | 13.236 | 1.545 |
+| 128 | 62.186 | 3.101 |
+
+One- and two-field timing ranges overlapped. In a separate Callgrind run
+the adapter executed 0.98% more instructions for the two-field priority
+batch and 92.8% fewer for 64 fields. These measurements cover batches of
+live edits. They do not estimate ordinary frame times or Web performance.
+
 ## Validation
 
 The focused [detection regression](../test_project/tests/area_detection_contract_test.gd)
