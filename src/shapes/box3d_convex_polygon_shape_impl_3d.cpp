@@ -41,13 +41,15 @@ void Box3DConvexPolygonShapeImpl3D::_rebuild_hull() {
 	LocalVector<b3Vec3> b3_points;
 	b3_points.resize(count);
 
-	Vector3 min_point = points[0];
-	Vector3 max_point = points[0];
+	// Read through the const view so bounds calculation keeps the shared point buffer.
+	const Vector3* vertices = points.ptr();
+	Vector3 min_point = vertices[0];
+	Vector3 max_point = vertices[0];
 
 	for (int i = 0; i < count; i++) {
-		b3_points[i] = godot_to_b3(points[i]);
-		min_point = min_point.min(points[i]);
-		max_point = max_point.max(points[i]);
+		b3_points[i] = godot_to_b3(vertices[i]);
+		min_point = min_point.min(vertices[i]);
+		max_point = max_point.max(vertices[i]);
 	}
 
 	aabb = AABB(min_point, max_point - min_point);

@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _test_shared_shape_live_update()
 	_test_shared_cylinder_fixtures()
+	_test_packed_shape_data()
 	await _test_live_concave_update()
 	await _test_live_heightmap_update()
 	await _test_shape_attachment_mutations()
@@ -78,6 +79,28 @@ func _test_shared_cylinder_fixtures() -> void:
 	PhysicsServer3D.free_rid(shape)
 	_check(PhysicsServer3D.body_get_shape_count(body) == 0, "freeing the cylinder removes its last fixture")
 	PhysicsServer3D.free_rid(body)
+
+
+func _test_packed_shape_data() -> void:
+	# A caller can edit either array after submission without changing the shape.
+	var hull := PhysicsServer3D.convex_polygon_shape_create()
+	var points := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK])
+	PhysicsServer3D.shape_set_data(hull, points)
+	points[0] = Vector3.LEFT
+	var point_copy: PackedVector3Array = PhysicsServer3D.shape_get_data(hull)
+	point_copy[1] = Vector3.DOWN
+	var saved_points: PackedVector3Array = PhysicsServer3D.shape_get_data(hull)
+	_check(saved_points[0] == Vector3.ZERO and saved_points[1] == Vector3.RIGHT, "hull points survive edits to input and readback")
+	PhysicsServer3D.free_rid(hull)
+
+	var mesh := PhysicsServer3D.concave_polygon_shape_create()
+	var faces := _horizontal_quad(0.0)
+	PhysicsServer3D.shape_set_data(mesh, {"faces": faces})
+	faces[0] += Vector3.UP
+	var face_copy: PackedVector3Array = PhysicsServer3D.shape_get_data(mesh).faces
+	face_copy[1] += Vector3.UP
+	_check(PhysicsServer3D.shape_get_data(mesh).faces == _horizontal_quad(0.0), "mesh faces survive edits to input and readback")
+	PhysicsServer3D.free_rid(mesh)
 
 
 func _test_live_concave_update() -> void:

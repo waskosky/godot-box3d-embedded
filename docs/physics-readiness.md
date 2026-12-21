@@ -494,6 +494,34 @@ fixture/query differences. Unsupported scaling is warned about, not normalized
 or implicitly declared supported. The [behavior notes](behavior-differences.md)
 also explain finite world boundaries and material migration.
 
+## Triangle mesh construction and shared input arrays
+
+The November terrain correction shares exact vertices for edge detection
+and preserves input face numbers after Box3D reorders triangles. The adapter
+now stores those temporary lookups in contiguous sets. It releases the
+vertex set before the native build and builds the face lookup only for a
+successful mesh. Duplicate triangles still report the first matching input,
+including after live edits and on transformed copies. The [ray test](../test_project/tests/ray_query_options_test.gd)
+covers both directions and discarded degenerate faces.
+
+Reading packed arrays through mutable indexing also forced a private copy
+during bounds calculation. Meshes and convex hulls now read the shared
+buffer through its const view. The [lifecycle test](../test_project/tests/shape_lifecycle_test.gd)
+checks that writes to either input or readback leave the submitted shape
+unchanged. In a separate Godot 4.8 allocation check, four meshes submitted
+from the same 24,576-vector array retained 1,310,848 bytes above baseline
+before the change and 131,072 bytes after it. The native mesh allocations
+are outside this Godot counter.
+
+For an 8,192-triangle grid on Linux x86-64, median collision resource and
+node construction took 12.89 ms on `9fc2dc6` and 7.00 ms on `f9c03a5`.
+The seven builds per launch used precomputed faces, with six launches per
+version, Godot 4.8 headless Release extension and one physics worker.
+A separate 131,072-triangle stress case peaked at 176.0 and 156.5 MiB
+process RSS respectively, with warm baselines near 121 MiB. These figures
+measure construction on a shared host. They do not establish a speedup
+for single triangles, steady simulation, Web or mobile workloads.
+
 ## Godot 4.8 and terrain queries
 
 See [matching builds and browser results](web-preview.md#godot-48-and-terrain-queries).
