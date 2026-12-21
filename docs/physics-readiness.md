@@ -1485,6 +1485,27 @@ CCD response and determinism suites passed. Full native CI and the
 subsequently passed desktop functional qualification. The earlier published
 static templates do not contain these changes.
 
+## Shape indices in multi-point contact reports
+
+The earlier point limit bounds the number of native contact pairs fetched.
+When a report includes multiple points from one pair, all its manifolds
+share two shape IDs. The adapter now resolves both current shape indices
+and the collider identity once per pair. Each manifold still supplies its
+normal and friction distribution. Each point keeps its own anchors, impulse
+and velocities. The [compound contact test](../test_project/tests/multi_shape_index_test.gd)
+checks both indices and the rotating surface velocity at each point before
+and after removing an earlier shape.
+
+On Linux x86-64 with Godot 4.8, one worker and Release builds, a static
+floor reported all 4,096 points from 1,024 sleeping boxes. Shape lookups
+fell from 8,192 to 2,048 per tick. Across four launches per build, median
+thread CPU time per tick fell from 473 to 385 µs with one floor shape,
+617 to 420 µs with 32, and 732 to 423 µs with 64. The last baseline was
+noisy (571–1,020 µs). Single-point sphere contacts still took two lookups
+per pair. With reporting disabled the adapter instruction count was
+unchanged. These results apply to the native fixture. Web and device
+performance remain unmeasured for this change.
+
 ## Joint RID state, motor lifetime, and bounded contact reporting
 
 The joint-state update keeps the collision-exclusion setting on a joint RID

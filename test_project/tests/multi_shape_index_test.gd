@@ -89,6 +89,7 @@ func _run() -> void:
 		_check(body_state.get_contact_collider_shape(contact_index) == 1, "contact reports the ground's active second shape")
 
 	_mixed_shape_motion()
+	await _contact_point_slots()
 	await _large_compound_changes()
 	if failures == 0:
 		print("RESULT: PASS - queries and contacts report multi-shape indices")
@@ -138,6 +139,47 @@ func _mixed_shape_motion() -> void:
 	ps.free_rid(mover)
 	ps.free_rid(target)
 	ps.free_rid(space)
+
+
+func _contact_point_slots() -> void:
+	var support := StaticBody3D.new()
+	support.position = Vector3(0, -0.5, -20)
+	support.constant_angular_velocity = Vector3.UP
+	_add_box(support, Vector3.RIGHT * 2, Vector3(3, 1, 3), false)
+	_add_box(support, Vector3.LEFT * 2, Vector3(3, 1, 3), false)
+	root.add_child(support)
+
+	var rider := RigidBody3D.new()
+	rider.position = Vector3(0, 0.5, -20)
+	rider.lock_rotation = true
+	rider.max_contacts_reported = 8
+	_add_box(rider, Vector3.ZERO, Vector3.ONE, true)
+	_add_box(rider, Vector3.LEFT * 2, Vector3.ONE, false)
+	_add_box(rider, Vector3.RIGHT * 2, Vector3.ONE, false)
+	root.add_child(rider)
+	for tick in 4: await physics_frame
+
+	var state := PhysicsServer3D.body_get_direct_state(rider.get_rid())
+	for offset in [1, 0]:
+		var counts := [0, 0]
+		var valid := true
+		for i in state.get_contact_count():
+			var point := state.get_contact_collider_position(i)
+			var side := 0 if point.x < 0.0 else 1
+			counts[side] += 1
+			var velocity := Vector3.UP.cross(point - support.position)
+			valid = valid and state.get_contact_local_shape(i) == side + offset \
+					and state.get_contact_collider_shape(i) == 1 - side \
+					and state.get_contact_collider(i) == support.get_rid() \
+					and state.get_contact_collider_velocity_at_position(i).is_equal_approx(velocity)
+		_check(valid and counts[0] > 1 and counts[1] > 1, "each point retains both slots and its own surface velocity at offset %d" % offset)
+		if offset == 1:
+			rider.get_child(0).free()
+			await physics_frame
+			await physics_frame
+
+	rider.free()
+	support.free()
 
 
 func _large_compound_changes() -> void:

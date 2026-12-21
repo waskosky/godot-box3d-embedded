@@ -989,10 +989,20 @@ void Box3DBodyImpl3D::refresh_contacts() {
 
 		const b3Vec3 other_center = b3Body_GetWorldCenter(other_id);
 
+		// All manifolds in this pair share the same two fixtures. Resolve
+		// their current slots once, including after compound shape removals.
+		Box3DContactPoint3D contact;
+		contact.local_shape = find_shape_index(self_shape_id);
+		contact.collider_shape = other_object != nullptr ? other_object->find_shape_index(other_shape_id) : -1;
+		if (other != nullptr) {
+			contact.collider_rid = other->get_rid();
+			contact.collider_instance_id = other->get_instance_id();
+		}
+
 		for (int m = 0; m < pair.manifoldCount && (int32_t)contacts.size() < max_contacts_reported; m++) {
 			const b3Manifold& manifold = pair.manifolds[m];
 			// Godot points the normal from the collider back toward this body, opposite Box3D's A to B.
-			const Vector3 normal = self_is_a
+			contact.local_normal = self_is_a
 					? -b3_to_godot(manifold.normal)
 					: b3_to_godot(manifold.normal);
 			real_t normal_sum = 0.0;
@@ -1008,22 +1018,16 @@ void Box3DBodyImpl3D::refresh_contacts() {
 				const b3Vec3 self_point = b3Add(self_center, self_is_a ? point.anchorA : point.anchorB);
 				const b3Vec3 other_point = b3Add(other_center, self_is_a ? point.anchorB : point.anchorA);
 
-				Box3DContactPoint3D contact;
 				contact.local_position = b3_to_godot(self_point);
-				contact.local_normal = normal;
 				// totalNormalImpulse covers every sub-step; normalImpulse is only the last.
 				// Native friction acts at the manifold center, not separately at
 				// every point. Distribute once by support weight to preserve the sum.
 				const real_t weight = normal_sum > 0.0 ? point.totalNormalImpulse / normal_sum : 1.0 / manifold.pointCount;
-				contact.impulse = normal * (real_t)point.totalNormalImpulse + friction * weight;
-				contact.local_velocity = get_velocity_at_position(b3_to_godot(self_point));
+				contact.impulse = contact.local_normal * (real_t)point.totalNormalImpulse + friction * weight;
+				contact.local_velocity = get_velocity_at_position(contact.local_position);
 				contact.collider_position = b3_to_godot(other_point);
-				contact.local_shape = find_shape_index(self_shape_id);
-				contact.collider_shape = other_object != nullptr ? other_object->find_shape_index(other_shape_id) : -1;
 				if (other != nullptr) {
-					contact.collider_velocity = other->get_velocity_at_position(b3_to_godot(other_point));
-					contact.collider_rid = other->get_rid();
-					contact.collider_instance_id = other->get_instance_id();
+					contact.collider_velocity = other->get_velocity_at_position(contact.collider_position);
 				}
 				contacts.push_back(contact);
 			}
