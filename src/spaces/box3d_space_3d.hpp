@@ -79,6 +79,7 @@ public:
 	void queue_pre_step(Box3DBodyImpl3D* p_body);
 	void remove_pre_step(Box3DBodyImpl3D* p_body);
 	void queue_kinematic_extents(b3BodyId p_body);
+	void queue_compound_extents(SelfList<b3BodyId>& p_link);
 	struct Buoyancy {
 		b3BodyId body;
 		b3Vec3 normal;
@@ -236,6 +237,7 @@ private:
 	b3WorldId world_id = b3_nullWorldId;
 	b3BodyId world_anchor_body = b3_nullBodyId;
 	b3BodyId pending_kinematic_extents = b3_nullBodyId;
+	SelfList<b3BodyId>::List pending_compound_extents;
 	uint32_t backface_fixture_count = 0;
 	Box3DPhysicsDirectSpaceState3D* direct_state = nullptr;
 	Box3DAreaImpl3D* default_area = nullptr;

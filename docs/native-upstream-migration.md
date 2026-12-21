@@ -26,9 +26,9 @@ entry and the first physics step, in ms. Two launches per build in ABBA order.
 | RigidBody3D | 97.5–103.4 | 106.6–113.4 | 4.4–5.0 |
 | StaticBody3D | 5.96–6.02 | 6.82–6.86 | 3.95–4.46 |
 
-Only consecutive edits to the same kinematic body or area share the extent
-scan. For these two, the time from finishing setup to the next physics
-frame was under 0.53 ms in all live samples, already included above.
+At that revision only consecutive edits to the same kinematic body or area
+shared the extent scan. For both, the time from finishing setup to the next
+physics frame was under 0.53 ms in all live samples, already included above.
 The rigid and static controls were slower in this small shared-host sample;
 these numbers do not measure steady-state or Web performance.
 
@@ -38,6 +38,23 @@ See the [desktop jobs](https://github.com/waskosky/godot-box3d-embedded/actions/
 and [fresh static host build and browser reports](https://github.com/waskosky/godot-box3d-embedded/actions/runs/49901019573)
 for their separate results. The earlier `b35f3f6` builds do not contain the
 native center correction.
+
+### Alternating between live compounds
+
+The adapter now links pending extent updates through each existing shape
+index. A space still has one shared slot for smaller owners. Detaching the
+owner removes its link. Dropping below 64 slots hands any outstanding edit
+back to the shared slot, even if only a disabled shape was removed.
+
+In a local Linux x86-64 Godot 4.8 Release comparison against `b236f45`, two
+kinematic bodies each had 1,024 boxes. Alternating owners for every transform
+edit took 121.7 ms before and 7.6 ms after, including the first physics step.
+The number of full extent scans fell from 2,048 to two. Alternating appends
+took 68.9 and 10.3 ms respectively, with 127 scans remaining during assembly.
+These are median elapsed times across four launches per build in ABBA then
+BAAB order at fixed 60 Hz with one worker. Grouped and small controls varied
+on the shared host. This measures a synthetic edit burst. Browser performance
+and steady-state frame rates remain unmeasured for this change.
 
 ## Rays at shared edges
 

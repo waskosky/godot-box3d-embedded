@@ -6,6 +6,7 @@
 
 #include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
+#include <godot_cpp/templates/self_list.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 
 #include <box3d/id.h>
@@ -122,7 +123,12 @@ private:
 	LocalVector<Box3DShapeInstance3D> shapes;
 	// Small bodies need no allocation. Index live IDs on mutation, never on a query.
 	static constexpr uint32_t INDEXED_SHAPE_COUNT = 64;
-	using ShapeSlots = HashMap<uint64_t, uint64_t>; // Native ID -> stable attachment order.
+	struct ShapeSlots {
+		HashMap<uint64_t, uint64_t> order; // Native ID -> stable attachment order.
+		SelfList<b3BodyId> pending_extents;
+
+		explicit ShapeSlots(b3BodyId* p_id) : pending_extents(p_id) {}
+	};
 	std::unique_ptr<ShapeSlots> shape_slots;
 
 	// Cached so the transform is available even while detached from a space (no body_id).

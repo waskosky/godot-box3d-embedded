@@ -540,24 +540,44 @@ void Box3DSpace3D::_update_hinge_motor_limits(float p_step) {
 	}
 }
 
+static void apply_kinematic_extents(b3BodyId p_body) {
+	// Transfers destroy the old ID. A mode change can install explicit rigid
+	// mass and inertia that a deferred extent calculation must never replace.
+	if (b3Body_IsValid(p_body) && b3Body_GetType(p_body) == b3_kinematicBody) {
+		b3Body_ApplyMassFromShapes(p_body);
+	}
+}
+
 void Box3DSpace3D::queue_kinematic_extents(b3BodyId p_body) {
-	// Coalesce consecutive edits without allocating a queue or retaining owners.
+	// Small owners still share one allocation-free slot per space.
 	if (!B3_ID_EQUALS(pending_kinematic_extents, p_body)) {
-		_flush_kinematic_extents();
+		if (B3_IS_NON_NULL(pending_kinematic_extents)) {
+			apply_kinematic_extents(pending_kinematic_extents);
+		}
 		pending_kinematic_extents = p_body;
 	}
 }
 
-void Box3DSpace3D::_flush_kinematic_extents() {
-	if (B3_IS_NULL(pending_kinematic_extents)) {
+void Box3DSpace3D::queue_compound_extents(SelfList<b3BodyId>& p_link) {
+	// The existing shape index owns the link and unlinks it on detach.
+	if (p_link.in_list()) {
 		return;
 	}
-	// Detach/transfer destroys the ID. Changing mode recomputes mass itself;
-	// never overwrite a subsequent rigid body's explicit mass or inertia.
-	if (b3Body_IsValid(pending_kinematic_extents) && b3Body_GetType(pending_kinematic_extents) == b3_kinematicBody) {
-		b3Body_ApplyMassFromShapes(pending_kinematic_extents);
+	if (B3_ID_EQUALS(pending_kinematic_extents, *p_link.self())) {
+		pending_kinematic_extents = b3_nullBodyId;
 	}
-	pending_kinematic_extents = b3_nullBodyId;
+	pending_compound_extents.add_last(&p_link);
+}
+
+void Box3DSpace3D::_flush_kinematic_extents() {
+	if (B3_IS_NON_NULL(pending_kinematic_extents)) {
+		apply_kinematic_extents(pending_kinematic_extents);
+		pending_kinematic_extents = b3_nullBodyId;
+	}
+	while (auto* link = pending_compound_extents.first()) {
+		link->remove_from_list();
+		apply_kinematic_extents(*link->self());
+	}
 }
 
 void Box3DSpace3D::step(float p_step) {

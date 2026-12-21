@@ -16,6 +16,7 @@ func _run() -> void:
 	await _test_shape_attachment_mutations()
 	_test_compound_mass_before_step()
 	await _test_live_kinematic_edits()
+	await _test_interleaved_kinematic_edits()
 	await _test_free_attached_shape_rid()
 	await _test_live_shape_wake()
 	_test_symmetric_shape_edits()
@@ -230,6 +231,60 @@ func _test_live_kinematic_edits() -> void:
 	_check(not PhysicsServer3D.body_get_direct_state(arm).sleeping, "sleep uses the new extent of the rotating arm")
 	PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(arm)
+
+
+func _test_interleaved_kinematic_edits() -> void:
+	var ps := PhysicsServer3D
+	var space := ps.space_create()
+	ps.space_set_active(space, true)
+	var box := BoxShape3D.new()
+	var arms: Array[RID] = []
+	for i in 3:
+		var arm := ps.body_create()
+		ps.body_set_mode(arm, ps.BODY_MODE_KINEMATIC)
+		ps.body_set_collision_mask(arm, 0)
+		ps.body_set_state(arm, ps.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, 0, 4 * i)))
+		ps.body_add_shape(arm, box.get_rid())
+		for slot in 62:
+			ps.body_add_shape(arm, box.get_rid(), Transform3D.IDENTITY, true)
+		ps.body_set_space(arm, space)
+		arms.append(arm)
+
+	# The tip creates the 64-slot index. Change each tip again before stepping.
+	for arm in arms:
+		ps.body_add_shape(arm, box.get_rid(), Transform3D(Basis(), Vector3.RIGHT))
+	for arm in arms:
+		ps.body_set_shape_transform(arm, 63, Transform3D(Basis(), Vector3.RIGHT * 20))
+	# Discard one index without changing any live geometry. Keep the second
+	# arm indexed, and give the third explicit rigid mass before the flush.
+	ps.body_remove_shape(arms[0], 1)
+	ps.body_set_param(arms[2], ps.BODY_PARAM_MASS, 4.0)
+	ps.body_set_mode(arms[2], ps.BODY_MODE_RIGID)
+	for i in 2:
+		var tip := Vector3(20, 0, 4 * i)
+		var ray := PhysicsRayQueryParameters3D.create(tip + Vector3.UP, tip + Vector3.DOWN)
+		var hit := ps.space_get_direct_state(space).intersect_ray(ray)
+		_check(hit.get("rid") == arms[i] and hit.get("shape") == 62 + i, "tip and slot are current before stepping")
+		ps.body_set_state(arms[i], ps.BODY_STATE_ANGULAR_VELOCITY, Vector3.UP * 0.01)
+
+	# Transfer and free a queued area while the other owners are still pending.
+	var other := ps.space_create()
+	var area := ps.area_create()
+	for slot in 63:
+		ps.area_add_shape(area, box.get_rid(), Transform3D.IDENTITY, true)
+	ps.area_set_space(area, space)
+	ps.area_add_shape(area, box.get_rid())
+	ps.area_set_space(area, other)
+	ps.area_set_shape_transform(area, 63, Transform3D(Basis(), Vector3.UP))
+	ps.free_rid(area)
+	ps.free_rid(other)
+
+	for tick in 60: await physics_frame
+	for i in 2:
+		_check(not ps.body_get_direct_state(arms[i]).sleeping, "both arms use the updated tip extent for sleep")
+	_check(ps.body_get_direct_state(arms[2]).inverse_mass == 0.25, "indexed edits preserve subsequent rigid mass")
+	for arm in arms: ps.free_rid(arm)
+	ps.free_rid(space)
 
 
 func _test_free_attached_shape_rid() -> void:

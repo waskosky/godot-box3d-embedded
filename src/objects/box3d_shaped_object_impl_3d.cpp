@@ -314,9 +314,6 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 		}
 	}
 	shapes.resize(write);
-	if (write < INDEXED_SHAPE_COUNT) {
-		shape_slots.reset();
-	}
 	if (space != nullptr && first < write) {
 		space->refresh_shape_indices(this, int32_t(first));
 	}
@@ -336,9 +333,6 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 		shape->remove_owner(this);
 	}
 	shapes.remove_at(p_index);
-	if (shapes.size() < INDEXED_SHAPE_COUNT) {
-		shape_slots.reset();
-	}
 	if (space != nullptr && p_index < (int32_t)shapes.size()) {
 		space->refresh_shape_indices(this, p_index);
 	}
@@ -408,7 +402,6 @@ void Box3DShapedObjectImpl3D::clear_shapes() {
 		}
 	}
 	shapes.clear();
-	shape_slots.reset();
 	_finish_shape_mutation(live_change);
 }
 
@@ -476,7 +469,7 @@ int32_t Box3DShapedObjectImpl3D::find_shape_index(b3ShapeId p_shape_id) const {
 	// LocalVector can relocate its elements, so resolve the stable Box3D ID rather than
 	// storing shape-instance pointers as user data.
 	if (shape_slots) {
-		const uint64_t* order = shape_slots->getptr(b3StoreShapeId(p_shape_id));
+		const uint64_t* order = shape_slots->order.getptr(b3StoreShapeId(p_shape_id));
 		if (!order) {
 			return -1;
 		}
@@ -609,13 +602,25 @@ void Box3DShapedObjectImpl3D::rebuild_shapes() {
 }
 
 void Box3DShapedObjectImpl3D::_finish_shape_mutation(bool p_live_change) {
+	if (shape_slots && shapes.size() < INDEXED_SHAPE_COUNT) {
+		// Removing only disabled slots can discard the index while an earlier
+		// edit is still pending. Transfer its work before the link disappears.
+		if (!p_live_change && shape_slots->pending_extents.in_list()) {
+			space->queue_kinematic_extents(body_id);
+		}
+		shape_slots.reset();
+	}
 	if (!p_live_change || !has_body_id()) {
 		return;
 	}
 	// A kinematic (including an area) always has zero mass and local center.
 	// Queries already see its updated fixtures; only the solver needs extents.
 	if (b3Body_GetType(body_id) == b3_kinematicBody) {
-		space->queue_kinematic_extents(body_id);
+		if (shape_slots) {
+			space->queue_compound_extents(shape_slots->pending_extents);
+		} else {
+			space->queue_kinematic_extents(body_id);
+		}
 	} else {
 		_apply_shape_mass();
 	}
@@ -670,12 +675,12 @@ void Box3DShapedObjectImpl3D::_sync_shape_instance(Box3DShapeInstance3D& p_insta
 			space->register_backface_fixture();
 		}
 		if (shape_slots) {
-			shape_slots->insert(b3StoreShapeId(shape_id), p_instance.get_attachment_order());
+			shape_slots->order.insert(b3StoreShapeId(shape_id), p_instance.get_attachment_order());
 		} else if (shapes.size() >= INDEXED_SHAPE_COUNT) {
-			shape_slots = std::make_unique<ShapeSlots>();
+			shape_slots = std::make_unique<ShapeSlots>(&body_id);
 			for (const auto& instance : shapes) {
 				if (instance.has_shape_id()) {
-					shape_slots->insert(b3StoreShapeId(instance.get_shape_id()), instance.get_attachment_order());
+					shape_slots->order.insert(b3StoreShapeId(instance.get_shape_id()), instance.get_attachment_order());
 				}
 			}
 		}
@@ -695,7 +700,7 @@ void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_in
 	if (p_instance.has_shape_id()) {
 		_unlink_shape_instance(p_instance);
 		if (shape_slots) {
-			shape_slots->erase(b3StoreShapeId(p_instance.get_shape_id()));
+			shape_slots->order.erase(b3StoreShapeId(p_instance.get_shape_id()));
 		}
 		b3DestroyShape(p_instance.get_shape_id(), false);
 		p_instance.set_shape_id(b3_nullShapeId);

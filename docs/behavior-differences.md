@@ -136,9 +136,12 @@ and computes mass or extents once. This matters most for large rigid bodies:
 each live edit must update the center and inertia before the next impulse.
 Do not detach an existing body just to batch edits; this tears down contacts.
 
-On `integration/next` after preview 9, consecutive live edits to the same
-kinematic body or area share one solver extent calculation. Geometry is
-queryable immediately. Group edits by owner when possible.
+Consecutive live edits to a kinematic body or area share one solver extent
+calculation. Once an owner has a live shape index (at least 64 slots), edits
+can alternate between indexed owners and still share one calculation per
+owner before the next step. Queries see each edit immediately. Group edits
+by owner when possible, especially during initial assembly and for smaller
+compounds. Changing to rigid mode still applies mass and inertia immediately.
 
 Changing `RigidBody3D.lock_rotation` now wakes a settled body when the
 effective rotation constraint changes. Repeating the same mode does not.
