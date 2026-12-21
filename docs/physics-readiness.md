@@ -213,6 +213,29 @@ exported Wasm files matched their templates and differed from the previous
 build. Inner ZIP SHA-256:
 `0bbe3a859bcc91a27d50e62e04b32dba8d3e0e19ff1045212cad2528c2f3baf0`.
 
+## Idle impact listeners
+
+Native Box3D `67b1841` skips incoming velocity snapshots when all touching
+pairs have hit events turned off. Workers combine flags for both fresh and
+recycled contacts during the existing collision pass. If linking a contact
+wakes a sleeping group, its other contacts can enter the solver after that
+pass. The solver keeps the previous behavior on those steps. A single
+subscribed pair still captures both bodies' velocities.
+
+With 4,096 awake spheres, one touching an unsubscribed floor and a different
+one listening, peak native step scratch fell from 118,784 bytes on `5e41c4d`
+to 24,608 bytes. The same fixture with no listeners used 24,608 bytes on
+both builds. With the floor listening both used 118,784 bytes. These Linux
+x86-64 Release measurements cover temporary stack space. Step times varied
+too much to establish a speedup. In a dense control with 4,095 floor contacts
+and the floor listening, Callgrind counted 0.03% more instructions per step.
+
+The native `TestIdleHitListener` checks scratch usage and both incoming
+velocities on a recycled contact. A local comparison at one and four workers
+and SIMD widths four and eight matched all 5,652 hits and 31,096 body states.
+The Linux Godot 4.8 focused tests, 811 CCD controls and combined native smoke
+passed. Static Web hosts still require a fresh link and browser qualification.
+
 ## Spawn synchronization, impact anchors and compound drag
 
 [Adapter b39dba2](https://github.com/waskosky/godot-box3d-embedded/commit/b39dba2637d6682ba1ce61086ac4717315ea66f3)
