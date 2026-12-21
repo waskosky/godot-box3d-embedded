@@ -4,9 +4,30 @@
 #include "../objects/box3d_shaped_object_impl_3d.hpp"
 
 #include <box3d/collision.h>
-#include <godot_cpp/templates/hash_map.hpp>
+#include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/vector3i.hpp>
+
+namespace {
+// Keep the first index for each exact key. The set stores entries contiguously
+// and returns the existing entry on duplicate insertion.
+template <typename T>
+struct MeshEntry {
+	T key;
+	int32_t index = -1;
+
+	static uint32_t hash(const MeshEntry& p_entry) {
+		return HashMapHasherDefault::hash(p_entry.key);
+	}
+
+	bool operator==(const MeshEntry& p_other) const {
+		return HashMapComparatorDefault<T>::compare(key, p_other.key);
+	}
+};
+
+template <typename T>
+using MeshIndex = HashSet<MeshEntry<T>, MeshEntry<T>>;
+} // namespace
 
 Box3DConcavePolygonShapeImpl3D::~Box3DConcavePolygonShapeImpl3D() {
 	if (mesh != nullptr) {
@@ -63,41 +84,31 @@ b3MeshData* Box3DConcavePolygonShapeImpl3D::build_mesh(
 	}
 
 	const int triangle_count = face_count / 3;
+	const Vector3* face_vertices = p_faces.ptr();
 
 	LocalVector<b3Vec3> vertices;
 	LocalVector<int32_t> indices;
 	indices.resize(face_count);
-	HashMap<Vector3, int32_t> shared_vertices;
-
-	// Adjacency requires shared vertex IDs. Merge exact duplicates only: nearby
-	// surfaces must not be welded together by an arbitrary tolerance.
-	for (int i = 0; i < face_count; i++) {
-		const Vector3 vertex = p_faces[i];
-		const int32_t* existing = shared_vertices.getptr(vertex);
-		if (existing != nullptr) {
-			indices[i] = *existing;
-		} else {
-			const int32_t index = (int32_t)vertices.size();
-			shared_vertices.insert(vertex, index);
-			vertices.push_back(godot_to_b3(p_transform.xform(vertex)));
+	{
+		// Index the untransformed points so adjacent faces share exact vertices
+		// even on baked attachments. Release the table before building the BVH.
+		MeshIndex<Vector3> shared_vertices;
+		for (int i = 0; i < face_count; i++) {
+			const Vector3& vertex = face_vertices[i];
+			const int32_t next = (int32_t)vertices.size();
+			const int32_t index = shared_vertices.insert({vertex, next})->index;
+			if (index == next) {
+				vertices.push_back(godot_to_b3(p_transform.xform(vertex)));
+			}
 			indices[i] = index;
 		}
 	}
 
-	// Box3D meshes use the opposite winding order to Godot's concave shapes, so emit
-	// each triangle reversed (v0, v2, v1) to make trimesh collision register.
-	HashMap<Vector3i, int32_t> source_triangles;
+	// Box3D meshes use the opposite winding order to Godot's concave shapes.
 	for (int t = 0; t < triangle_count; t++) {
 		const int32_t second = indices[t * 3 + 1];
 		indices[t * 3 + 1] = indices[t * 3 + 2];
 		indices[t * 3 + 2] = second;
-		if (p_input_faces != nullptr) {
-			const Vector3i triangle(indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]);
-			// Coincident duplicate triangles are indistinguishable; keep the first input face.
-			if (!source_triangles.has(triangle)) {
-				source_triangles.insert(triangle, t);
-			}
-		}
 	}
 
 	b3MeshDef def = {};
@@ -113,14 +124,20 @@ b3MeshData* Box3DConcavePolygonShapeImpl3D::build_mesh(
 
 	b3MeshData* result = b3CreateMesh(&def, nullptr, 0);
 	if (result != nullptr && p_input_faces != nullptr) {
-		// The BVH reorders (and may discard degenerate) triangles. Preserve Godot's
-		// input face indices explicitly instead of encoding them in unwelded vertex IDs.
+		// The BVH reorders triangles and drops degenerates. Use the original
+		// positions, including gaps, and keep the first identical input face.
+		MeshIndex<Vector3i> source_triangles;
+		source_triangles.reserve(result->triangleCount);
+		for (int32_t t = 0; t < triangle_count; ++t) {
+			const Vector3i triangle(indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]);
+			source_triangles.insert({triangle, t});
+		}
 		p_input_faces->resize(result->triangleCount);
 		const b3MeshTriangle* triangles = b3GetMeshTriangles(result);
 		for (int32_t t = 0; t < result->triangleCount; t++) {
 			const b3MeshTriangle& triangle = triangles[t];
-			const int32_t* face = source_triangles.getptr(Vector3i(triangle.index1, triangle.index2, triangle.index3));
-			(*p_input_faces)[t] = face != nullptr ? *face : -1;
+			const auto face = source_triangles.find({Vector3i(triangle.index1, triangle.index2, triangle.index3)});
+			(*p_input_faces)[t] = face ? face->index : -1;
 		}
 	}
 	return result;
@@ -138,11 +155,12 @@ void Box3DConcavePolygonShapeImpl3D::_rebuild_mesh() {
 		return;
 	}
 
-	Vector3 min_point = faces[0];
-	Vector3 max_point = faces[0];
-	for (int i = 0; i < face_count; i++) {
-		min_point = min_point.min(faces[i]);
-		max_point = max_point.max(faces[i]);
+	const Vector3* face_vertices = faces.ptr();
+	Vector3 min_point = face_vertices[0];
+	Vector3 max_point = face_vertices[0];
+	for (int i = 1; i < face_count; i++) {
+		min_point = min_point.min(face_vertices[i]);
+		max_point = max_point.max(face_vertices[i]);
 	}
 
 	aabb = AABB(min_point, max_point - min_point);

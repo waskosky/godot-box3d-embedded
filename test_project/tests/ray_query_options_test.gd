@@ -171,6 +171,8 @@ func _shared_mesh_faces() -> void:
 		var faces: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
 		faces.append_array(first if edit == 0 else second)
 		faces.append_array(second if edit == 0 else first)
+		# Duplicate hits still map to the first identical input after reordering.
+		faces.append_array(second)
 		mesh.set_faces(faces)
 		await physics_frame
 		await physics_frame
