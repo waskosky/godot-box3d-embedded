@@ -13,6 +13,12 @@
 #include <box3d/collision.h>
 
 Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Transform3D& p_transform, double p_margin) {
+	set_shape(p_shape, p_transform, p_margin);
+}
+
+void Box3DShapeProxy3D::set_shape(const Box3DShapeImpl3D* p_shape, const Transform3D& p_transform, double p_margin) {
+	// Retain the vector's capacity, never the previous shape's geometry.
+	proxy = {};
 	if (p_shape == nullptr) {
 		return;
 	}
@@ -28,7 +34,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = 2;
 			proxy.radius = 0.0f;
-			supported = true;
 			break;
 		}
 
@@ -39,7 +44,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = 1;
 			proxy.radius = (float)sphere->get_radius() + margin;
-			supported = true;
 			break;
 		}
 
@@ -53,7 +57,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = 2;
 			proxy.radius = radius + margin;
-			supported = true;
 			break;
 		}
 
@@ -73,7 +76,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = 8;
 			proxy.radius = margin;
-			supported = true;
 			break;
 		}
 
@@ -94,7 +96,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = 2 * sides;
 			proxy.radius = margin;
-			supported = true;
 			break;
 		}
 
@@ -116,7 +117,6 @@ Box3DShapeProxy3D::Box3DShapeProxy3D(const Box3DShapeImpl3D* p_shape, const Tran
 			proxy.points = points.ptr();
 			proxy.count = count;
 			proxy.radius = margin;
-			supported = true;
 			break;
 		}
 

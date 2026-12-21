@@ -88,12 +88,56 @@ func _run() -> void:
 		_check(body_state.get_contact_local_shape(contact_index) == 1, "contact reports the body's active second shape")
 		_check(body_state.get_contact_collider_shape(contact_index) == 1, "contact reports the ground's active second shape")
 
+	_mixed_shape_motion()
 	await _large_compound_changes()
 	if failures == 0:
 		print("RESULT: PASS - queries and contacts report multi-shape indices")
 	else:
 		print("RESULT: FAIL - ", failures, " multi-shape index assertion(s) failed")
 	quit(1 if failures > 0 else 0)
+
+
+func _mixed_shape_motion() -> void:
+	var ps := PhysicsServer3D
+	var space := ps.space_create()
+	var target := ps.body_create()
+	var wall := BoxShape3D.new()
+	ps.body_set_mode(target, ps.BODY_MODE_STATIC)
+	ps.body_add_shape(target, wall.get_rid())
+	ps.body_set_space(target, space)
+	var mover := ps.body_create()
+	ps.body_set_mode(mover, ps.BODY_MODE_KINEMATIC)
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 0.4
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.25
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.5, 1, 1)
+	# Alternate large and small point clouds with different radii. Only the
+	# attachment aligned with the target can block each hypothetical move.
+	var shapes := [cylinder, sphere, cylinder, box]
+	var widths := [cylinder.radius, sphere.radius, cylinder.radius, box.size.x * 0.5]
+	for i in shapes.size():
+		ps.body_add_shape(mover, shapes[i].get_rid(), Transform3D(Basis(), Vector3(0, 0, 3 * i)))
+	ps.body_set_space(mover, space)
+	var p := PhysicsTestMotionParameters3D.new()
+	p.recovery_as_collision = true
+	for i in shapes.size():
+		var result := PhysicsTestMotionResult3D.new()
+		p.from = Transform3D(Basis(), Vector3(-3, 0, -3 * i))
+		p.motion = Vector3.RIGHT * 5
+		var hit := ps.body_test_motion(mover, p, result)
+		_check(hit and result.get_collision_local_shape() == i and
+				absf(result.get_collision_unsafe_fraction() - (2.5 - widths[i]) / 5.0) < 0.003,
+				"mixed sweep uses the geometry of slot %d" % i)
+		p.from.origin.x = -0.5 - widths[i] + 0.02
+		p.motion = Vector3.ZERO
+		hit = ps.body_test_motion(mover, p, result)
+		_check(hit and result.get_collision_local_shape() == i and result.get_travel().x < -0.015,
+				"mixed recovery uses the geometry of slot %d" % i)
+	ps.free_rid(mover)
+	ps.free_rid(target)
+	ps.free_rid(space)
 
 
 func _large_compound_changes() -> void:

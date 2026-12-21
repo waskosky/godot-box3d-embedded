@@ -931,6 +931,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	bool found_supported_shape = false;
 	bool recovered = false;
 
+	// Each synchronous overlap or cast finishes reading the points before the
+	// next attachment or recovery attempt writes them.
+	Box3DShapeProxy3D shape_proxy;
+
 	// Gather real contact planes before casting the requested motion.
 	for (int32_t attempt = 0; attempt < 4; attempt++) {
 		LocalVector<RecoveryPlane> planes;
@@ -989,7 +993,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 			if (!p_body.has_shape_id(i)) {
 				continue;
 			}
-			const Box3DShapeProxy3D shape_proxy(shape, body_rotation * p_body.get_shape_transform(i), margin);
+			shape_proxy.set_shape(shape, body_rotation * p_body.get_shape_transform(i), margin);
 			if (!shape_proxy.is_supported()) {
 				continue;
 			}
@@ -1052,7 +1056,7 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		}
 
 		const Transform3D shape_transform = recovered_transform * p_body.get_shape_transform(i);
-		const Box3DShapeProxy3D shape_proxy(shape, shape_transform, margin);
+		shape_proxy.set_shape(shape, shape_transform, margin);
 		if (!shape_proxy.is_supported()) {
 			continue;
 		}

@@ -357,6 +357,22 @@ fell from 3.62 to 1.86 µs per query. With 512 exceptions it fell from
 from 736 to 649 µs. These stress cases measure individual headless queries.
 Matching Web and device qualification remains open.
 
+### Temporary points in body motion queries
+
+Recovery and sweeps build point clouds in different coordinate frames.
+Each native query finishes reading the points before the next attachment
+is processed. A single `body_test_motion` call now reuses that storage
+across attachments and recovery attempts. Every build resets the point
+count and radius, then transforms the current shape. The buffer grows as
+needed and is released when the call returns. The [mixed compound test](../test_project/tests/multi_shape_index_test.gd)
+alternates cylinders, a sphere and a box for both sweeps and recovery.
+
+In a local Godot 4.8 Linux x86-64 comparison with `18b193d`, a clear sweep
+of 64 capsules went from 128 point buffer allocations to one. A single
+moving capsule went from two to one. The 24 direct query controls kept
+the same allocation counts and requested bytes. These counts cover the
+adapter's vector allocations. Web and device measurements remain open.
+
 ## Sleep requests and zero loads
 
 ### Batch order
