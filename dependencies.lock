@@ -9,7 +9,7 @@ GODOT_CPP_REF="fbbf9ec4efd8f1055d00edb8d926eef8ba4c2cce"
 
 BOX3D_REPOSITORY="https://github.com/waskosky/box3d.git"
 BOX3D_LABEL="adapter/native-api-next"
-BOX3D_REF="67b184155a49dcddd5bf1872051a46f9a7c01676"
+BOX3D_REF="2d413a104bd1c1b03e2e6f78798b6691ab634f69"
 
 GODOT_ENGINE_REPOSITORY="https://github.com/godotengine/godot.git"
 GODOT_ENGINE_LABEL="4.8-stable"

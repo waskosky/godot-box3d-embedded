@@ -585,6 +585,29 @@ process RSS respectively, with warm baselines near 121 MiB. These figures
 measure construction on a shared host. They do not establish a speedup
 for single triangles, steady simulation, Web or mobile workloads.
 
+### Native mesh construction memory
+
+Box3D `2d413a1` releases the tree builder's temporary geometry before
+computing edge adjacency. It also releases temporary vertex ring data
+before growing the final mesh. The builder already puts triangles and
+materials in depth-first order. It now checks that order and the stack
+limit in place. The native `MeshTraversalOrder` test covers both tree
+builders, a dropped triangle, material mapping and ordered volume queries.
+
+For a rolling 65 × 65 grid with edge identification, peak live bytes
+requested from the Box3D allocator during one build fell from 2,613,616
+to 1,359,052. The finished mesh still occupied 390,608 bytes. The same
+Godot 4.8 Linux x86-64 test on a 17 × 17 grid went from 170,488 to
+85,612 bytes. All 207 native comparison meshes matched byte for byte.
+These counts exclude caller storage, allocator overhead and other live
+meshes. Process and browser peaks remain unmeasured for this change.
+
+In four native Release launches per version, rolling 65 × 65 build
+times varied from 3.21–3.82 ms before to 3.43–4.75 ms after. Median
+thread CPU time rose 19% for this case and fell 12% at 129 × 129.
+The timing ranges overlap. Treat this as a peak memory improvement
+with uncertain construction time on the shared host.
+
 ## Capsule contact queries on terrain
 
 Box3D `5e41c4d` exposes the distance from the capsule segment to the
