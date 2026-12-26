@@ -45,10 +45,13 @@ GODOT_BIN=/path/to/godot scripts/run_headless_tests.sh --portable-linux \
 ```
 
 The builder uses archived source, a pinned SCons wheel and a digest-pinned
-manylinux image. Compilation runs offline. It checks for a statically linked
-C++ runtime and glibc imports no newer than 2.28 before testing the exact
-library at `build/portable-linux/libgodot-box3d.so`. Check the complete
-application on its intended OS separately.
+manylinux image. Compilation runs offline. The pinned bindings apply
+`use_static_cpp` only to Windows. On Linux the portable build uses the
+system C++ runtime. Check the dynamic library list and the reviewed symbol
+ceilings in `scripts/check_linux_imports.py` before testing the exact library
+at `build/portable-linux/libgodot-box3d.so`. These are glibc 2.17,
+GLIBCXX 3.4.21, GCC 3.4 and CXXABI 1.3.9. Check the complete application on
+its intended OS separately.
 
 For macOS AddressSanitizer runs, configure a separate build with
 `-DCMAKE_C_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g"` and the same

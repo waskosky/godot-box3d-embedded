@@ -15,9 +15,23 @@ import zipfile
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
+import check_linux_imports
 import package_addon
 import prepare_static_web_replay as replay
 import web_template_cache_key as templates
+
+
+class LinuxImportsTests(unittest.TestCase):
+    def test_reviewed_abi_and_rejections(self):
+        report = "".join(f"(NEEDED) Shared library: [{name}]\n" for name in check_linux_imports.LIBRARIES)
+        report += "Name: GLIBC_2.17\nName: GLIBCXX_3.4.21\nName: GCC_3.4\nName: CXXABI_1.3.9\n"
+        check_linux_imports.check(report)
+        for extra in ("(NEEDED) Shared library: [libother.so]", "Name: GLIBCXX_3.4.22",
+                      "Name: GLIBC_2.18", "Name: GLIBC_PRIVATE", "Name: CXXABI_1.3.10"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                check_linux_imports.check(report + extra)
+        with self.assertRaises(ValueError):
+            check_linux_imports.check(report.split("Name:")[0])
 
 
 class HeadlessSelectionTests(unittest.TestCase):

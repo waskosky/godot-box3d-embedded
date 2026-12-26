@@ -27,17 +27,10 @@ docker run --rm --platform linux/amd64 --network none \
 	--volume "$work:/src" --workdir /src --env PYTHONPATH=/src/scons \
 	--env SOURCE_DATE_EPOCH=1704067200 "$image" \
 	/opt/python/cp312-cp312/bin/python -m SCons -j2 platform=linux \
-	target=template_release arch=x86_64 use_static_cpp=yes
+	target=template_release arch=x86_64
 
 library="$work/bin/linux/libgodot-box3d.linux.template_release.x86_64.so"
-readelf -d "$library" > "$work/dynamic"
-if grep -E 'NEEDED.*libstdc\+\+' "$work/dynamic"; then
-	echo 'Unexpected dynamic C++ runtime dependency.' >&2
-	exit 1
-fi
-max_version=$(readelf --version-info "$library" | grep -Eo 'GLIBC_[0-9.]+' | sort -V | tail -1)
-printf 'Highest required glibc version: %s\n' "$max_version"
-test "$(printf '%s\n' "$max_version" GLIBC_2.28 | sort -V | tail -1)" = GLIBC_2.28
+LC_ALL=C readelf -d -V "$library" | python3 scripts/check_linux_imports.py
 mkdir -p build/portable-linux
 install -m 755 "$library" build/portable-linux/libgodot-box3d.so
 sha256sum build/portable-linux/libgodot-box3d.so
