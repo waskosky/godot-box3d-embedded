@@ -119,6 +119,20 @@ jobs:
           name: godot-box3d-${{ runner.os }}
           path: bin/
 
+      - name: Build and test portable Linux library
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/integration/next'
+        env:
+          GODOT_BIN: ${{ runner.temp }}/godot/${{ matrix.godot-executable }}
+        run: scripts/run_headless_tests.sh --portable-linux heightmap_geometry_test.gd mesh_terrain_contacts_test.gd
+
+      - name: Upload portable Linux library separately from the CMake release
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/integration/next'
+        uses: actions/upload-artifact@v7
+        with:
+          name: portable-linux-x86_64
+          path: build/portable-linux/libgodot-box3d.so
+          if-no-files-found: error
+
   compatibility:
     runs-on: ubuntu-latest
 

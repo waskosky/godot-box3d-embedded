@@ -5,19 +5,22 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 usage() {
 	printf '%s\n' \
-		'Usage: scripts/run_headless_tests.sh [--ccd] [NAME_test.gd ...]' \
+		'Usage: scripts/run_headless_tests.sh [--ccd] [--portable-linux] [NAME_test.gd ...]' \
 		'No names: run the full headless suite and native CCD controls.' \
 		'With names: run only those tests plus the mandatory backend gate.' \
 		'Add --ccd to include native CCD controls in a focused run.' \
-		'The matching extension is always built incrementally before testing.'
+		'Add --portable-linux to build and test the committed portable Linux distribution.' \
+		'The matching extension is always built before testing.'
 }
 
 selected_tests=()
 run_ccd=false
+portable_linux=false
 for argument in "$@"; do
 	case "$argument" in
 		-h|--help) usage; exit 0 ;;
 		--ccd) run_ccd=true ;;
+		--portable-linux) portable_linux=true ;;
 		*)
 			if [[ "$argument" == */* || "$argument" != *_test.gd || ! -f "$repo_root/test_project/tests/$argument" ]]; then
 				printf 'ERROR: Expected an existing test basename, got: %s\n' "$argument" >&2
@@ -78,8 +81,16 @@ if [[ -f "$repo_root/.gitmodules" ]]; then
 	git -C "$repo_root" submodule update --init --recursive
 fi
 
-cmake -S "$repo_root" -B "$build_dir"
-cmake --build "$build_dir" --target godot-box3d --parallel "$jobs"
+if [[ "$portable_linux" == false || "$run_ccd" == true ]]; then
+	cmake -S "$repo_root" -B "$build_dir"
+fi
+if [[ "$portable_linux" == true ]]; then
+	[[ "$(uname -sm)" == 'Linux x86_64' ]] || { echo 'Portable tests require Linux x86_64.' >&2; exit 2; }
+	"$repo_root/scripts/build_portable_linux.sh"
+	extension_library="$repo_root/build/portable-linux/$extension_filename"
+else
+	cmake --build "$build_dir" --target godot-box3d --parallel "$jobs"
+fi
 if [[ "$run_ccd" == true ]]; then
 	cmake --build "$build_dir" --target check-ccd-response --parallel "$jobs"
 fi
@@ -91,7 +102,7 @@ fi
 
 mkdir -p "$test_addon_bin" "$godot_metadata_dir"
 # A real copy is portable to Windows runners, where creating symbolic links usually requires
-# elevated privileges or Developer Mode. The CMake build remains the source of truth.
+# elevated privileges or Developer Mode. Always copy from the selected build.
 rm -f "$test_addon_bin/$extension_filename"
 cp -f "$extension_library" "$test_addon_bin/$extension_filename"
 
