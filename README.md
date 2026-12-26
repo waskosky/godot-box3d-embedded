@@ -41,8 +41,9 @@ When upgrading from preview 2, revisit [material tuning](docs/behavior-differenc
 and [hinge motor limits](docs/behavior-differences.md#hinge-motor-impulse-budget).
 An unchanged motor cap now permits 60 times the previous maximum torque at
 60 Hz and time scale 1. To preserve a previous torque setting, use
-`max_impulse = desired_torque * physics_step_seconds`. Scaling remains unsupported;
-the new warnings do not add scaling support. Preview 4's terrain upgrade fixes
+`max_impulse = desired_torque * physics_step_seconds`. General scaling remains
+unsupported. On `integration/next`, [heightmaps](docs/heightmap-geometry.md)
+accept positive local X/Z sample spacing with unit Y. Preview 4's terrain upgrade fixes
 the reproduced dense-mesh support and internal-edge cases, but large terrain
 construction and shared-resource edits cost more. Adjacency is within a mesh,
 not across separate terrain tiles. [Preview 3](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.3)

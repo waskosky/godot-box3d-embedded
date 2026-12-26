@@ -8,7 +8,8 @@
 
 // Godot centers the grid on its shape origin. Box3D's height-field API only creates
 // corner-origin fixtures without a local transform, so use a centered static mesh.
-// Identity attachments share it; transformed attachments own a baked mesh copy.
+// Identity attachments share a mesh on demand. Transformed attachments build
+// only the geometry they own, directly from the original samples.
 class Box3DHeightMapShapeImpl3D final : public Box3DShapeImpl3D {
 public:
 	~Box3DHeightMapShapeImpl3D() override;
@@ -23,7 +24,9 @@ public:
 
 	AABB get_aabb() const override;
 
-	const b3MeshData* get_mesh() const { return mesh; }
+	const b3MeshData* get_mesh() const;
+
+	static bool is_grid_basis(const Basis& p_basis);
 
 	b3MeshData* build_mesh(const Transform3D& p_transform) const;
 
@@ -32,10 +35,10 @@ public:
 	int get_depth() const { return depth; }
 
 private:
-	void _rebuild();
+	void _clear_mesh();
 
 	PackedFloat32Array heights;
 	int width = 0;
 	int depth = 0;
-	b3MeshData* mesh = nullptr;
+	mutable std::atomic<b3MeshData*> mesh{nullptr};
 };

@@ -69,6 +69,7 @@ func _run() -> void:
 		if not fixture.body.position.is_finite() or absf(fixture.body.position.y - fixture.expected_y) > 0.025:
 			_fail("rigid body did not rest on its centered, transformed heightmap: %s (expected y %.4f)" % [fixture.body.position, fixture.expected_y])
 	await _check_cell_geometry()
+	await _check_repeated_lines()
 	if failures == 0:
 		print("RESULT: PASS - centered/transformed heightmaps support bodies, preserve shared owners and honor cell diagonals/NaN holes")
 	quit(1 if failures else 0)
@@ -96,6 +97,59 @@ func _check_grid(fixture: Dictionary) -> void:
 func _fail(message: String) -> void:
 	failures += 1
 	print("RESULT: FAIL - ", message)
+
+
+func _check_repeated_lines() -> void:
+	# Rectangular grid with a one-cell ridge crossing two long, identical strips.
+	# Attach a scaled owner first. An identity owner should see the same edits
+	# even when the resource never had an untransformed fixture before.
+	var shape := HeightMapShape3D.new()
+	shape.map_width = 17
+	shape.map_depth = 9
+	var data := PackedFloat32Array()
+	for z in 9:
+		for x in 17:
+			data.append((2.0 if x == 8 else 0.0) + (0.5 if z == 4 else 0.0))
+	shape.map_data = data
+	var owners: Array[StaticBody3D] = []
+	for index in 2:
+		var floor_body := StaticBody3D.new()
+		floor_body.position = Vector3(100 + 50 * index, 0, 0)
+		var collision := CollisionShape3D.new()
+		if index == 0:
+			collision.position = Vector3(3, 1, -2)
+			collision.scale = Vector3(2, 1, 0.75)
+		collision.shape = shape
+		floor_body.add_child(collision)
+		root.add_child(floor_body)
+		owners.append(floor_body)
+		await physics_frame
+	var space := root.world_3d.direct_space_state
+	for edit in 3:
+		if edit == 1:
+			data.fill(-1.0)
+			data[4 * 17 + 8] = NAN
+		elif edit == 2:
+			data.fill(1.25)
+		shape.map_data = data
+		await physics_frame
+		for owner in owners:
+			var collision: CollisionShape3D = owner.get_child(0)
+			for sample in [Vector3(-7.75, 0, -3.75), Vector3(6.25, 0.375, -0.25),
+					Vector3(-0.25, 1.75, -0.5), Vector3(0.5, 1, 2.75), Vector3(7.875, 0, 3.125)]:
+				var point: Vector3 = collision.global_transform * sample
+				var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 5, point - Vector3.UP * 5)
+				var hit := space.intersect_ray(ray)
+				if edit == 1 and sample.x == -0.25:
+					if not hit.is_empty():
+						_fail("simplified heightmap filled a hole at %s" % sample)
+					continue
+				if edit > 0:
+					point.y = collision.global_position.y + (-1.0 if edit == 1 else 1.25)
+				if hit.is_empty() or hit.rid != owner.get_rid() or hit.position.distance_to(point) > 0.002:
+					_fail("repeated lines changed heightmap geometry at %s on edit %d" % [sample, edit])
+	for owner in owners:
+		owner.free()
 
 
 func _check_cell_geometry() -> void:

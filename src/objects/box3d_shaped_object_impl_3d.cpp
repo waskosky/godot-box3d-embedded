@@ -68,7 +68,10 @@ b3ShapeId sync_box3d_shape(
 	def.baseMaterial = box3d_surface_material(p_friction, p_restitution);
 
 	const Transform3D& local = p_instance.get_transform();
-	box3d_warn_if_scaled(local.basis);
+	// Positive X/Z spacing on a height map is baked into every vertex below.
+	if (type != PhysicsServer3D::SHAPE_HEIGHTMAP || !Box3DHeightMapShapeImpl3D::is_grid_basis(local.basis)) {
+		box3d_warn_if_scaled(local.basis);
+	}
 
 	const auto apply_hull = [&](const b3HullData* p_hull, bool p_bake_transform = false) -> b3ShapeId {
 		if (p_hull == nullptr) {
@@ -180,12 +183,12 @@ b3ShapeId sync_box3d_shape(
 
 		case PhysicsServer3D::SHAPE_HEIGHTMAP: {
 			auto* height_shape = static_cast<Box3DHeightMapShapeImpl3D*>(shape);
-			const b3MeshData* mesh = height_shape->get_mesh();
-			if (mesh == nullptr) {
-				return b3_nullShapeId;
-			}
 			def.invokeContactCreation = true;
 			if (local == Transform3D()) {
+				const b3MeshData* mesh = height_shape->get_mesh();
+				if (mesh == nullptr) {
+					return b3_nullShapeId;
+				}
 				return b3CreateMeshShape(p_body_id, &def, mesh, b3Vec3{1.0f, 1.0f, 1.0f});
 			}
 			b3MeshData* baked = height_shape->build_mesh(local);

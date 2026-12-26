@@ -18,17 +18,30 @@ Grid cells use Godot's diagonal and winding; triangles touching
 non-finite heights are omitted, so NaN vertices create holes without entering
 the native mesh builder. An entirely empty grid creates no collision fixture.
 
-This fixes collision placement; it is not the compressed native-heightfield
-fast path. Mesh construction and baked copies can use more memory on large maps.
+Construction is lazy. Setting the dimensions and heights before adding an
+owner stores only samples. The first identity owner or bounds request builds
+the shared mesh. An owner with a local transform builds its own mesh directly
+from the samples, skipping the unused identity copy. Live geometry edits
+detach the owners before releasing the old mesh and rebuilding their fixtures.
+
+For positive axis-aligned X/Z spacing and unit Y, the adapter removes only
+interior lines of runs of three or more identical, finite rows or columns.
+Both ends stay at their original coordinates. The surface between matching
+lines varies along just one axis, so this preserves its slopes without a
+height tolerance or a new seam inside the tile. An isolated changed sample
+keeps its row and column. Complete grids use Box3D's row-major cell hierarchy.
+Grids missing triangles and rotated copies use the general mesh hierarchy.
+The height array and its dimensions are unchanged on readback.
+
+Mesh construction and baked copies can use more memory on large maps.
 Qualify representative terrain sizes before treating this as a performance
 improvement. Dynamic concave bodies and concave sensor visitors remain unsupported.
 
 `test_project/tests/heightmap_geometry_test.gd` checks independently calculated
 surface heights/normals, both sides of the centered grid, bounds, shared owners,
 body/attachment rotations, an attachment move, rigid support, a non-planar cell,
-NaN holes and an all-hole grid. Live shared-resource invalidation is a separate
-adapter concern; the integrated lifecycle candidate covers it without bundling
-that unrelated change into this geometry candidate.
+NaN holes and an all-hole grid. It also checks a rectangular grid with
+repeated lines, a scaled first owner, a shared identity owner and live edits.
 
 ## Bounded construction diagnostic
 
@@ -43,7 +56,10 @@ It times resource construction, an identity owner, a translated/rotated attachme
 and two separate writes to shared height data: an equal copy (`unchanged_update_ms`)
 and a real edit (`shared_update_ms`). It also times cleanup. Rays verify the updated
 surface placement for both owners. `TERRAIN_PROFILE` contains machine-readable
-results. Godot static-memory values exclude Box3D/GPU allocations; use an external
+results. Compare `first_install_ms` (resource plus first identity owner) across
+revisions so moving work between those phases cannot count as a speedup.
+`triangles_per_owner` describes the input grid before any line removal.
+Godot static-memory values exclude Box3D/GPU allocations. Use an external
 process-memory measurement too, and do not interpret retained capacity as a leak.
 
 On 2026-11-09 UTC, three cycles per size with Godot 4.7 and the Release adapter
@@ -64,6 +80,29 @@ not a comparative benchmark, Web timing budget or proof of leak freedom.
 The results support measuring real terrain sizes before choosing chunking,
 background construction or a native-heightfield path. No terrain representation
 or scheduling behavior is changed by this diagnostic.
+
+### Grid builder comparison
+
+December 26, 2026. Godot 4.8, single-threaded Web release on Android 8,
+Adreno 530, Chrome 132.0.6834.164. A separate diagnostic set shape data,
+attached one static owner and entered the physics space. The table shows
+median total milliseconds, three samples after one warm-up. The control
+was `8698c2d`. The candidate used native revision `eee3254`. Both kept
+the same engine, fixture, renderer and browser host.
+
+| Input | Control | Grid builder |
+|---|---:|---:|
+| 129 × 129, small raised patch surrounded by level ground | 72.94 | 2.21 |
+| 129 × 129, uneven throughout | 90.55 | 40.74 |
+| 65 × 65, uneven throughout | 24.07 | 9.94 |
+| 65 × 65, uneven with two-unit X/Z spacing | 37.87 | 11.98 |
+
+The uneven cases benefit even when no line can disappear. In a separate
+alternating native WebAssembly probe on the same device, the median time to
+partition 32,768 triangles was 46.65 ms with general splits and 2.28 ms
+with grid splits. All 4,096 rays hit in each trial. The remaining build work
+includes shared edges and vertex rings. These short measurements exclude
+game logic and rendering. Large live height edits still need a frame budget.
 
 ### Place a shared tile without building a second mesh
 
