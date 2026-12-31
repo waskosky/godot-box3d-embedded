@@ -19,6 +19,7 @@ Stock Godot physics nodes keep working. You change a project setting, not your s
 - [Behavior differences]({{ '/behavior-differences/' | relative_url }})
 - [Comparison with box3d-godot]({{ '/comparison/' | relative_url }})
 - [Building from source]({{ '/building/' | relative_url }})
+- [Double precision for large worlds (development plan)]({{ '/double-precision-plan/' | relative_url }})
 
 ## Why this exists
 
