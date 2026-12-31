@@ -19,6 +19,10 @@ and still affected. Do not combine an old static template with a new addon.
 
 ## Start with Godot 4.8
 
+Use a **single-precision** Godot build with the current addon and templates.
+The [double-precision development plan](docs/double-precision-plan.md)
+describes a proposed option for large 3D worlds.
+
 Use [Web preview 9](https://github.com/waskosky/godot-box3d-embedded/releases/tag/v0.2.7-embedded.9) with
 [Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/).
 Copy `addons/godot-box3d/` from the [native editor addon](https://github.com/waskosky/godot-box3d-embedded/releases/download/v0.2.7-embedded.9/godot-box3d-embedded-native-editor.zip)
